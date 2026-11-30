@@ -1988,6 +1988,7 @@
             setupStep === 'choose' ? 'setupChoose' : setupStep === 'review' ?
               'setupReview' : 'setupVerify',
         ));
+        title.id = 'first-run-step-title';
         title.tabIndex = -1;
         const setupActions = document.createElement('div');
         setupActions.className = 'inline-actions';
@@ -2024,9 +2025,8 @@
           showSetupPermission();
           button('setupLater', close);
         } else if (setupStep === 'choose') {
-          Ui.appendText(firstRun, 'p', t('setupChooseHelp'));
           const choices = Ui.append(firstRun, 'fieldset', 'setup-choices');
-          Ui.appendText(choices, 'legend', t('optionsSourceLabel'));
+          choices.setAttribute('aria-labelledby', title.id);
           const next = button('setupNext', () => {
             if (sourceSelect.value !== setupSource) {
               localServiceReady = false;

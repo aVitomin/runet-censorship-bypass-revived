@@ -305,7 +305,7 @@
         }
       }
       const stored = await createProductionDatasetStore().loadVerifications(
-          identity.providerKey,
+          identity.providerKey, {artifactSha256: identity.artifactSha256},
       );
       const matching = [stored.active, stored.previousLkg, stored.packagedBaseline]
           .find((verification) => verification && verification.ok === true &&
@@ -345,7 +345,10 @@
     extensionApi: browser.extension,
     proxySettings: browser.proxy.settings,
     settingsController: routingSettingsController,
-    siteController,
+    siteController: {
+      get: (tabUrl) => siteControlApi.targetFromUrl(tabUrl).controllable ?
+        siteController.get(tabUrl) : null,
+    },
     activationSnapshot: () => activationController.snapshot(),
     fetch: root.fetch.bind(root),
     AbortController: root.AbortController,
@@ -433,7 +436,9 @@
     if (verifiedSourceDates.has(key)) {
       return {identity, sourceUpdatedAt: verifiedSourceDates.get(key)};
     }
-    const loaded = await createProductionDatasetStore().loadVerifications(identity.providerKey);
+    const loaded = await createProductionDatasetStore().loadVerifications(
+        identity.providerKey, {artifactSha256: identity.artifactSha256},
+    );
     const verified = [loaded.active, loaded.previousLkg, loaded.packagedBaseline].find((value) =>
       value && value.ok && value.dataset.identity.artifactSha256 === identity.artifactSha256 &&
       value.dataset.identity.datasetVersion === identity.datasetVersion);
@@ -720,12 +725,9 @@
 
   async function configurationStatus(snapshot = null) {
 
-    const saved = snapshot ? snapshot.saved : await settingsController.get();
+    const {saved, records, effective} = snapshot ||
+      await settingsController.getConfigurationSnapshot();
     const activation = activationController.snapshot();
-    const records = snapshot ? snapshot.records :
-      await productConfigApi.readEffectiveRecords(browser.storage.local);
-    const effective = snapshot ? snapshot.effective :
-      records ? await settingsController.getEffective() : null;
     const live = await browser.proxy.settings.get({});
     const privateAccess = await readPrivateWindowAccess();
     const active = activation.active && activation.runtimeState === 'READY' &&
@@ -761,21 +763,10 @@
 
   }
 
-  async function verifiedConfigurationSnapshot() {
-
-    // Reuse only this operation's verified snapshots. A subsequent request
-    // rereads and verifies durable state, including its dataset identity.
-    const saved = await settingsController.get();
-    const records = await productConfigApi.readEffectiveRecords(browser.storage.local);
-    const effective = records ? await settingsController.getEffective() : null;
-    return {saved, records, effective};
-
-  }
-
   async function getOptionsState() {
 
     try {
-      const snapshot = await verifiedConfigurationSnapshot();
+      const snapshot = await settingsController.getConfigurationSnapshot();
       const {saved, effective} = snapshot;
       const [capabilities, operational, providerUpdate, configuration] = await Promise.all([
         capabilitiesStatus(saved),
@@ -796,7 +787,7 @@
   async function getPopupState(message) {
 
     try {
-      const snapshot = await verifiedConfigurationSnapshot();
+      const snapshot = await settingsController.getConfigurationSnapshot();
       const routingSettings = snapshot.effective || snapshot.saved;
       const [capabilities, site, operational, configuration, routingData] = await Promise.all([
         capabilitiesStatus(snapshot.saved),
@@ -817,7 +808,7 @@
 
   async function popupRoutingDataMetadata(snapshot = null) {
 
-    snapshot = snapshot || await verifiedConfigurationSnapshot();
+    snapshot = snapshot || await settingsController.getConfigurationSnapshot();
     const source = (snapshot.effective || snapshot.saved).settings.source;
     const controller = updateControllers.get(source);
     const update = controller ? await controller.publicStatus() : null;
@@ -1176,7 +1167,7 @@
       return enqueueRpcControlOperation(async () => {
         try {
           const snapshot = type === 'firefox.transfer.export' && message.support === true ?
-            await verifiedConfigurationSnapshot() : null;
+            await settingsController.getConfigurationSnapshot() : null;
           const saved = snapshot ? snapshot.saved : await settingsController.get();
           if (type === 'firefox.transfer.export') {
             const info = await browser.runtime.getBrowserInfo();

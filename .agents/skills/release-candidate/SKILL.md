@@ -27,9 +27,12 @@ signing, commit, tag, release, overwrite or cleanup permission.
    reviewer sources. Use the reviewed pinned Mozilla addons-linter on the exact
    XPI. Trace target-specific Gulp copies, including shared product assets.
 4. Scan staged paths, package trees and archives without printing secret matches.
-   Reject dependency trees, caches, profiles, logs, env files, keys, credentials,
-   private URLs, tests, source maps and nested output. Keep required runtime
-   vendor files/licenses allowed by the package contract.
+   Keep dependency trees, caches, profiles, logs, env files, keys, credentials,
+   private URLs and nested build output out of every archive. Exclude tests,
+   contributor guidance and source maps from installable ZIP and XPI packages.
+   Retain tracked tests and public contributor guidance in the Mozilla reviewer
+   source archive. Preserve the runtime vendor files and licenses required by
+   the package contract.
 5. Verify the exact trusted-main run passed every required job and uploaded both
    canonical artifact sets. PR artifacts stay disabled. Signing/store submission
    remain separate external actions within the current approved scope.

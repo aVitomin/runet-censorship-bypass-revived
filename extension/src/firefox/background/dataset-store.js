@@ -727,6 +727,10 @@
           if (!isProviderKey(providerKey)) {
             throw storeError('INVALID_PROVIDER_KEY');
           }
+          const requiredHash = options.artifactSha256;
+          if (requiredHash !== undefined && !isSha256(requiredHash)) {
+            throw storeError('INVALID_ARTIFACT_SHA256');
+          }
           const pointerState = await readPointerState(providerKey);
           const roles = [
             ['active', 'activeArtifactSha256', 'ACTIVE_ARTIFACT'],
@@ -746,6 +750,9 @@
               result[role] = rejection(`${code}_POINTER_CORRUPT`);
             } else {
               const artifactSha256 = pointerState.pointers[field];
+              // Exact Effective checks still require a current pointer and
+              // full verification of the referenced bytes.
+              if (requiredHash !== undefined && requiredHash !== artifactSha256) continue;
               if (verifiedArtifacts.has(artifactSha256)) {
                 result[role] = verifiedArtifacts.get(artifactSha256);
               } else {

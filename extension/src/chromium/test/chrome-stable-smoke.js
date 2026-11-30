@@ -1903,7 +1903,7 @@ async function waitForProxyAuthEvent(page, type, port) {
   while (Date.now() < deadline) {
     const status = await callRpc(page, 'getProxyAuthStatus');
     const event = status.lastEvents.slice().reverse().find((candidate) =>
-      candidate.type === type && String(candidate.port) === String(port),
+      candidate.type === type && (port === undefined || String(candidate.port) === String(port)),
     );
     if (event) {
       return {event, status};
@@ -2280,8 +2280,10 @@ async function assertOrigin401Ignored(
   const observed = await waitForProxyAuthEvent(
       optionsPage,
       'non_proxy_ignored',
-      infrastructure.unauthorizedOrigin.port,
   );
+  Assert.equal(observed.event.requestId, null);
+  Assert.equal(observed.event.host, null);
+  Assert.equal(observed.event.port, null);
   assertNoCredentialCanary(
       [result.errorMessage, observed],
       session.credentialCanaries,

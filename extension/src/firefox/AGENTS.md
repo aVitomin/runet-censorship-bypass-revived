@@ -22,6 +22,8 @@ declarative provider data, not Chromium's service worker or PAC execution.
   may be saved while active; popup save+apply remains one revision-safe backend
   operation with explicit confirmation for other pending Saved changes. Use
   text-only DOM construction and preserve private-access onboarding and RU/EN.
+  When popup or Options snapshot fields change, update the corresponding visual
+  QA fixture and check the affected Firefox views.
 - Gulp explicitly lists Firefox package inputs and copies shared product icons
   from `src/assets/icons`. Branding exports in `src/assets/brand` are not packaged.
 
@@ -33,5 +35,4 @@ the fixed HTTPS static-data channel is enabled and must never be represented as
 author-signature authentication. Preserve bounded parsing without downloaded
 JavaScript execution, exact source receipts and timestamp rollback checks.
 Firefox-only runtime/UI uses `verify:firefox`; shared packaged inputs use the
-root aggregate gate. Guidance
-changes alone use the root docs/metadata checks, not runtime or browser suites.
+root aggregate gate. Guidance-only edits use the root docs/metadata checks.

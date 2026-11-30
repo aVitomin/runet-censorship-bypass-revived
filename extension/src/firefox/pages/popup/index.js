@@ -183,6 +183,7 @@
       notice: null,
       routingData: null,
       routingUpdateResult: null,
+      recoveryCanClear: null,
     };
 
     function snapshot() {
@@ -206,7 +207,22 @@
       } catch (_error) {
         // An unreadable privileged tab is represented as uncontrollable.
       }
-      const result = await rpc.call({type: 'firefox.popup.get', tabUrl});
+      if (state.recoveryCanClear !== null) state.recoveryCanClear = false;
+      let result;
+      try {
+        result = await rpc.call({type: 'firefox.popup.get', tabUrl});
+      } catch (error) {
+        if (Ui.safeErrorCode(error) === 'SETTINGS_STATE_UNAVAILABLE') {
+          state.recoveryCanClear = false;
+          try {
+            const capabilities = await rpc.call({type: 'firefox.capabilities.get'});
+            state.recoveryCanClear = presentation(capabilities).action === 'DISABLE';
+          } catch (_capabilityError) {
+            // Retry stays available without a verified activation state.
+          }
+        }
+        throw error;
+      }
       if (!Ui.hasExactKeys(result, ['capabilities', 'site', 'operational',
         'configuration', 'routingData'])) throw Ui.rpcError('UI_RPC_FAILED');
       const capabilities = Ui.validateCapabilities(result.capabilities);
@@ -220,6 +236,7 @@
       state.configuration = configuration;
       state.routingData = routingData;
       state.tabUrl = tabUrl;
+      state.recoveryCanClear = null;
 
     }
 
@@ -274,7 +291,9 @@
 
     async function operate(kind, draft = null, applyAll = false) {
 
-      if (state.pending || kind === 'ENABLE' && !state.configuration) {
+      if (state.pending ||
+          (kind === 'ENABLE' && (!state.configuration || state.recoveryCanClear !== null)) ||
+          (kind === 'DISABLE' && state.recoveryCanClear === false)) {
         return false;
       }
       state = Object.assign({}, state, {
@@ -575,19 +594,18 @@
       settings.textContent = t('actionSettings');
       settings.disabled = state.pending;
       settings.addEventListener('click', () => openSettings());
-      if (!state.capabilities || !state.site || !state.operational) {
+      const recovering = state.recoveryCanClear !== null;
+      if (recovering || !state.capabilities || !state.site || !state.operational) {
         const loading = Ui.append(root, 'section', 'card control-card');
-        Ui.appendText(
-            loading,
-            'p',
-            state.errorCode ? t('popupLoadFailed') : t('popupLoading'),
-            `status ${state.errorCode ? 'error' : ''}`,
-        );
-        if (state.errorCode && !state.pending) {
-          const retry = Ui.append(loading, 'button', 'primary');
-          retry.type = 'button';
-          retry.textContent = t('actionRetry');
-          retry.addEventListener('click', () => controller.refresh());
+        const failed = recovering || Boolean(state.errorCode);
+        Ui.appendText(loading, 'p', t(failed ? 'popupLoadFailed' : 'popupLoading'),
+            failed ? 'status error' : 'status');
+        if (failed && !state.pending) {
+          const actions = Ui.append(loading, 'div', 'actions');
+          action(actions, 'actionRetry', () => controller.refresh(), false, true);
+          if (state.recoveryCanClear) {
+            action(actions, 'popupTurnOff', () => controller.clear(), false);
+          }
         }
         return;
       }

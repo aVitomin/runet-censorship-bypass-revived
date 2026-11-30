@@ -571,8 +571,13 @@ async function reconcileProxyOwnershipOnWorkerStart(reconstructedState) {
       return {allowed: true, result, state: await mv3State.loadState()};
     }
   }
-  if (await mv3Effective.hasHistory() ||
-      mv3ProxyAuth.buildProxyAuthConfig(reconstructedState).credentialCount) {
+  const {proxyApply, proxyControl} = reconstructedState;
+  // Saved credentials alone cannot turn an inactive browser configuration on.
+  const inactiveWithoutControl = mv3Effective.isInactiveApplyState(proxyApply) &&
+      mv3ProxySettings.isControlReleased(proxyControl.levelOfControl);
+  if (await mv3Effective.hasHistory(inactiveWithoutControl) ||
+      (!inactiveWithoutControl &&
+        mv3ProxyAuth.buildProxyAuthConfig(reconstructedState).credentialCount)) {
     if (!['cleared', 'clearing'].includes(reconstructedState.proxyApply.status)) {
       reconstructedState = await mv3State.saveStatePatch({
         proxyApply: createProxyApplyState('error', {
@@ -1552,10 +1557,11 @@ function handleWebRequestAuthRequired(details, asyncCallback) {
   };
 
   (details && details.isProxy === true ? mv3Effective.authState(details) : Promise.resolve({}))
-      .then((state) => mv3ProxyAuth.handleProxyAuthRequired(details, state))
-      .then((result) => {
-        respond(result.response);
-        return mv3State.recordProxyAuthEvent(result.event);
+      .then((state) => state === null ? {response: {}, event: null} :
+        mv3ProxyAuth.handleProxyAuthRequired(details, state))
+      .then(({response, event}) => {
+        respond(response);
+        return event ? mv3State.recordProxyAuthEvent(event) : undefined;
       })
       .catch(() => {
         respond(details && details.isProxy === true ? {cancel: true} : {});
@@ -4763,6 +4769,7 @@ async function createProxyClearSuccess(
   if (!saved.ifSaved) {
     return createProxyClearStaleResult(saved.state);
   }
+  await mv3Effective.completeClear(proxyControl.levelOfControl);
   return {
     ok: true,
     status: 'cleared',

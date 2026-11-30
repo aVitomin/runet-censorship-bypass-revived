@@ -6,7 +6,7 @@
 
 ### Chromium
 
-1. Откройте настройки расширения и перейдите в **Обзор**. В мастере выберите
+1. Нажмите значок расширения и откройте **Настройки → Обзор**. В мастере выберите
    источник, например Antizapret, если он доступен на вашем подключении. Нажмите
    **Сохранить источник и продолжить**. Дополнительные источники можно настроить
    в разделе **Источник правил**.
@@ -26,7 +26,7 @@
 
 ### Firefox
 
-1. Откройте **Обзор**. На новой установке сначала разрешите работу расширения
+1. Нажмите значок расширения и откройте **Настройки → Обзор**. На новой установке разрешите работу расширения
    в приватных окнах. Это требуется для общей настройки прокси Firefox.
    Если Firefox закроет вкладку, снова откройте настройки.
 2. Выберите источник.
@@ -151,7 +151,7 @@ Revived применяются только при включении маршр
 
 ### Chromium
 
-1. Open the extension's Options and go to **Overview**. In the guide, select
+1. Open the extension panel and select **Settings → Overview**. In the guide, select
    a source such as Antizapret if it works on your connection. Select **Save
    source and continue**. Open **Routing source** for the full source settings.
 2. Check what the selected source requires.
@@ -169,7 +169,7 @@ Revived применяются только при включении маршр
 
 ### Firefox
 
-1. Open **Overview**. On a new installation, first allow the extension
+1. Open **Settings → Overview** from the extension panel. On a new installation, allow the extension
    to run in private windows. Firefox requires this for browser-wide proxy
    settings. If Firefox closes Options, reopen it from the extension.
 2. Choose a source.

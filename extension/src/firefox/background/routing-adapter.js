@@ -378,6 +378,11 @@
       const requestId = details && details.requestId;
       try {
         const runtimeState = currentRuntimeState();
+        // A speculative connection can lack webRequest callbacks. While
+        // protected, block it before allocating a request or credential grant.
+        if (runtimeState !== STATES.OFF && details && details.type === 'speculative') {
+          return BLOCKED_ROUTE;
+        }
         if (runtimeState === STATES.READY) reclaimBackgroundRequests();
         if (isRetiredStrictRequest(requestId)) return BLOCKED_ROUTE;
         const session = antizapretSession();

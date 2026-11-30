@@ -280,6 +280,42 @@ describe('Firefox immutable provider dataset store', function() {
 
   });
 
+  it('verifies only the requested retained artifact without substituting another role', async function() {
+
+    const {backend, store} = makeStore();
+    const packaged = release('base');
+    const previous = release('prev', Dataset.TRUST.REMOTE_AUTHENTICATED);
+    const current = release('curr', Dataset.TRUST.REMOTE_AUTHENTICATED);
+    await store.commitPackagedBaseline(packaged);
+    await store.activateCandidate(previous);
+    await store.activateCandidate(current);
+    const all = await store.loadVerifications(PROVIDER_KEY);
+    Assert.strictEqual(all.active.dataset.identity.datasetVersion, 'curr');
+    Assert.strictEqual(all.previousLkg.dataset.identity.datasetVersion, 'prev');
+    Assert.strictEqual(all.packagedBaseline.dataset.identity.datasetVersion, 'base');
+
+    const readArtifact = backend.readArtifact;
+    const reads = [];
+    backend.readArtifact = async (hash) => {
+      reads.push(hash);
+      return readArtifact(hash);
+    };
+    const artifactSha256 = previous.envelope.artifactSha256;
+    const selected = await store.loadVerifications(PROVIDER_KEY, {artifactSha256});
+    Assert.strictEqual(selected.active, null);
+    Assert.strictEqual(selected.previousLkg.ok, true);
+    Assert.strictEqual(selected.packagedBaseline, null);
+    Assert.deepStrictEqual(reads, [artifactSha256]);
+
+    backend.artifacts.delete(artifactSha256);
+    const missing = await store.loadVerifications(PROVIDER_KEY, {artifactSha256});
+    Assert.strictEqual(missing.active, null);
+    Assert.strictEqual(missing.previousLkg.code, 'LKG_ARTIFACT_MISSING');
+    Assert.strictEqual(missing.packagedBaseline, null);
+    Assert.deepStrictEqual(reads, [artifactSha256, artifactSha256]);
+
+  });
+
   for (const damage of ['bytes', 'trust', 'provider']) {
     it(`rechecks ${damage} after a successful load and store recreation`, async function() {
 

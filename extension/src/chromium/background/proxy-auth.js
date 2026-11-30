@@ -9,6 +9,7 @@
   const SESSION_STORAGE_KEY = 'mv3ProxyAuthAttempts';
   let attemptOperationQueue = Promise.resolve();
   let attemptsTracked = 0;
+  let attemptsKnownEmpty = false;
 
   function normalizeHost(host) {
 
@@ -297,6 +298,7 @@
 
   function readAttemptEntries() {
 
+    attemptsKnownEmpty = false;
     return new Promise((resolve, reject) => {
       let area;
       try {
@@ -310,6 +312,7 @@
               items && items[SESSION_STORAGE_KEY],
           );
           attemptsTracked = entries.length;
+          attemptsKnownEmpty = entries.length === 0;
           resolve(entries);
         });
       } catch (error) {
@@ -322,6 +325,7 @@
   function writeAttemptEntries(entries) {
 
     const normalized = normalizeAttemptEntries(entries);
+    attemptsKnownEmpty = false;
     return new Promise((resolve, reject) => {
       let area;
       try {
@@ -332,6 +336,7 @@
             return;
           }
           attemptsTracked = normalized.length;
+          attemptsKnownEmpty = normalized.length === 0;
           resolve(normalized);
         });
       } catch (error) {
@@ -501,6 +506,9 @@
   function clearProxyAuthAttempts(details = {}) {
 
     return runAttemptOperation(async () => {
+      // Only this queue writes the journal. A new worker must read it before
+      // skipping cleanup, and failed reads or writes leave emptiness unknown.
+      if (attemptsKnownEmpty) return;
       const storedEntries = await readAttemptEntries();
       const entries = cleanupAttemptEntries(storedEntries);
       if (!details.requestId) {

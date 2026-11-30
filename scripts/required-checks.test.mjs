@@ -13,6 +13,8 @@ const project = '.\\extension';
 test('keeps documentation-only work focused', () => {
   const plan = planForPaths([
     'docs/development/TESTING.md',
+    'docs/development/RELEASE_PROCESS.md',
+    'docs/development/FIREFOX_RELEASE_BUILD.md',
     '.agents/skills/pac-regression/SKILL.md',
   ]);
   assert.deepEqual(plan.skills, []);
@@ -52,11 +54,17 @@ test('selects supply-chain review for dependency and workflow changes', () => {
   assert.ok(plan.checks.includes('node .\\scripts\\verify-supply-chain.mjs'));
 });
 
-test('selects dual-browser release checks', () => {
-  const plan = planForPaths(['docs/development/RELEASE_PROCESS.md']);
-  assert.deepEqual(plan.skills, ['release-candidate']);
-  assert.ok(plan.checks.includes(`npm --prefix ${project} run release:chromium`));
-  assert.ok(plan.checks.includes(`npm --prefix ${project} run release:firefox`));
+test('selects dual-browser release checks when a release packager changes', () => {
+  for (const browser of ['chromium', 'firefox']) {
+    const plan = planForPaths([
+      'docs/development/RELEASE_PROCESS.md',
+      `${TOOLING_ROOT}/scripts/package-${browser}-release.js`,
+    ]);
+    assert.deepEqual(plan.skills, ['release-candidate']);
+    assert.ok(plan.checks.includes(`npm --prefix ${project} run verify`));
+    assert.ok(plan.checks.includes(`npm --prefix ${project} run release:chromium`));
+    assert.ok(plan.checks.includes(`npm --prefix ${project} run release:firefox`));
+  }
 });
 
 test('Chromium PAC selects one final gate, not included focused suites', () => {
@@ -70,9 +78,11 @@ test('Chromium PAC selects one final gate, not included focused suites', () => {
 for (const [browser, file] of [
   ['chromium', 'background/service-worker.js'],
   ['chromium', 'manifest.tmpl.json'],
+  ['chromium', 'pages/popup/index.js'],
   ['firefox', 'background/event-page.js'],
   ['firefox', 'background/proxy-control.js'],
   ['firefox', 'manifest.json'],
+  ['firefox', 'pages/popup/index.js'],
 ]) {
   test(`keeps ${browser}/${file} within its browser gate`, () => {
     const plan = planForPaths([`${SOURCES[browser]}/${file}`]);

@@ -702,7 +702,8 @@
           if (config.providerKey !== 'manual') {
             let available = false;
             try {
-              available = await datasetIdentityAvailable(config.datasetIdentity);
+              const verifyAvailability = options.verifyAvailability || datasetIdentityAvailable;
+              available = await verifyAvailability(config.datasetIdentity);
             } catch (_error) {
               // Saved remains repairable after data loss.
             }
@@ -781,13 +782,40 @@
 
         }
 
-        async function getUnchecked(records = null) {
+        async function getUnchecked(records = null, verifyAvailability) {
 
-          const current = await currentSnapshot({records, requireDataset: Boolean(records)});
+          const current = await currentSnapshot({
+            records, requireDataset: Boolean(records), verifyAvailability,
+          });
           return Object.freeze({
             revision: current.commit.revision,
             settings: clone(current.commit.settings),
           });
+
+        }
+
+        async function getConfigurationSnapshot() {
+
+          // Saved and Effective may bind different datasets. Reuse the proof
+          // only for the same identity within this queued read.
+          const verifications = new Map();
+          function verifyAvailability(identity) {
+
+            const key = JSON.stringify([
+              identity.providerKey, identity.datasetVersion, identity.artifactSha256,
+            ]);
+            if (!verifications.has(key)) {
+              verifications.set(key, Promise.resolve().then(() =>
+                datasetIdentityAvailable(identity)));
+            }
+            return verifications.get(key);
+
+          }
+
+          const saved = await getUnchecked(null, verifyAvailability);
+          const records = await ProductConfig.readEffectiveRecords(storageArea);
+          const effective = records ? await getUnchecked(records, verifyAvailability) : null;
+          return {saved, records, effective};
 
         }
 
@@ -903,6 +931,7 @@
 
           }),
           get: () => enqueue(() => getUnchecked()),
+          getConfigurationSnapshot: () => enqueue(getConfigurationSnapshot),
           getEffective: () => enqueue(async () => getUnchecked(
               await ProductConfig.readEffectiveRecords(storageArea),
           )),

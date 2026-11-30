@@ -48,6 +48,31 @@ function adapterForDecision(decision, options = {}) {
 
 describe('Firefox fail-closed routing adapter', function() {
 
+  it('blocks speculative connections while protected without keeping request state', function() {
+
+    const route = () => Assert.fail('Speculative connections must skip routing');
+    const session = {datasetRuntime: {routingInputForRequest: route}};
+    const details = {requestId: 'speculative', type: 'speculative', tabId: 7,
+      url: 'https://fixture.test/'};
+    for (const activeSession of [null, session]) {
+      let state = Adapter.STATES.READY;
+      const adapter = Adapter.createAdapter({
+        runtimeStateForRequest: () => state,
+        routingInputForRequest: route,
+        antizapretSession: () => state === Adapter.STATES.READY ? activeSession : null,
+      });
+      Assert.deepStrictEqual(adapter.onProxyRequest(details),
+          [{type: 'http', host: '127.0.0.1', port: 9}, null]);
+      Assert.deepStrictEqual(adapter.onBeforeRequest(details), {cancel: true});
+      Assert.strictEqual(adapter.authorizationCount(), 0);
+      Assert.strictEqual(adapter.authContextCount(), 0);
+      state = Adapter.STATES.OFF;
+      Assert.strictEqual(adapter.onProxyRequest(details), undefined);
+      Assert.deepStrictEqual(adapter.onBeforeRequest(details), {cancel: false});
+    }
+
+  });
+
   it('discards an Antizapret DNS result from the previous Effective configuration', async function() {
 
     let resolveDns;

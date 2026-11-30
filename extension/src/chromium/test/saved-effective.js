@@ -27,6 +27,21 @@ async function save(h, patch = {}) {
 
 }
 
+async function interruptedPromotion() {
+
+  const h = await active();
+  start(h, 'managed-before-interruption');
+  Assert.equal((await challenge(h, 'managed-before-interruption')).authCredentials.password, 'synthetic-A');
+  await save(h);
+  const candidate = await h.context.mv3Effective.prepare(h.getState());
+  await h.context.mv3Effective.beginSwitch(candidate);
+  h.failNextProxySettingsSet('Synthetic apply failure');
+  Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, false);
+  Assert.equal(h.getLocalStorage()[h.context.mv3Effective.STORAGE_KEY].blocked, true);
+  return h;
+
+}
+
 function challenge(h, requestId, host = 'proxy.example') {
 
   return new Promise((resolve) => h.events.webAuth.dispatch({
@@ -549,6 +564,172 @@ describe('Chromium Saved and Effective generations', function() {
 
   });
 
+  it('leaves normal browser-owned proxy sign-in alone before the first Apply', async function() {
+    const h = await createRuntimeHarness({
+      initialState: {proxyApply: {status: 'idle'}},
+      initialProxyDetails: {
+        levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'},
+      },
+    });
+    start(h, 'browser-owned');
+    const reply = await challenge(h, 'browser-owned');
+    Assert.deepEqual(Object.keys(reply), []);
+    await h.waitForAsyncWork();
+    Assert.equal((await h.callRpc('getProxyAuthStatus')).lastEvents.length, 0);
+
+  });
+
+  it('leaves browser-owned sign-in alone after restarting with unapplied credentials', async function() {
+    const h = await createRuntimeHarness({
+      initialState: {proxyApply: {status: 'idle'}},
+      initialProxyDetails: {
+        levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'},
+      },
+    });
+    const revision = await save(h);
+    const restarted = await createRuntimeHarness({
+      initialLocalStorage: h.getLocalStorage(), initialProxyDetails: h.getProxyDetails(),
+    });
+    Assert.equal(restarted.getState().proxyApply.status, 'idle');
+    Assert.equal(restarted.getState().savedRevision, revision);
+    Assert.equal(await effective(restarted), null);
+    Assert.equal(restarted.counts.proxySettingsWrites, 0);
+    Assert.equal(restarted.counts.proxySettingsClears, 0);
+    start(restarted, 'browser-after-save');
+    Assert.deepEqual(Object.keys(await challenge(restarted, 'browser-after-save')), []);
+    await restarted.waitForAsyncWork();
+    Assert.equal((await restarted.callRpc('getProxyAuthStatus')).lastEvents.length, 0);
+  });
+
+  it('defers new browser-owned challenges after a completed Clear', async function() {
+    const h = await active();
+    start(h, 'managed-before-clear');
+    Assert.equal((await challenge(h, 'managed-before-clear')).authCredentials.password, 'synthetic-A');
+
+    const cleared = await h.callRpc('clearProxy');
+    Assert.equal(cleared.status, 'cleared');
+    start(h, 'browser-after-clear');
+    Assert.deepEqual(Object.keys(await challenge(h, 'browser-after-clear')), []);
+    Assert.equal((await challenge(h, 'managed-before-clear')).cancel, true);
+
+  });
+
+  it('hands off new proxy challenges after Clear resolves an interrupted promotion', async function() {
+    const h = await interruptedPromotion();
+    const storageKey = h.context.mv3Effective.STORAGE_KEY;
+
+    h.failNextProxySettingsClear('Synthetic clear failure');
+    Assert.equal((await h.callRpc('clearProxy')).cleanupStatus, 'pending');
+    Assert.equal(h.getProxyDetails().levelOfControl, 'controlled_by_this_extension');
+    start(h, 'browser-before-native-clear');
+    Assert.equal((await challenge(h, 'browser-before-native-clear')).cancel, true);
+
+    Assert.equal((await h.callRpc('clearProxy')).cleanupStatus, 'complete');
+    h.setProxyDetails({
+      levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'},
+    });
+    start(h, 'browser-after-native-clear');
+    Assert.deepEqual(Object.keys(await challenge(h, 'browser-after-native-clear')), []);
+    const {blocked, effectiveId, transaction} = h.getLocalStorage()[storageKey];
+    Assert.equal(blocked, false);
+    Assert.equal(effectiveId, null);
+    Assert.equal(transaction, null);
+    Assert.equal((await challenge(h, 'managed-before-interruption')).cancel, true);
+
+    const restarted = await createRuntimeHarness({
+      initialLocalStorage: h.getLocalStorage(), initialProxyDetails: h.getProxyDetails(),
+      initialSessionStorage: h.getSessionStorage(),
+    });
+    start(restarted, 'browser-after-worker-restart');
+    Assert.deepEqual(Object.keys(await challenge(restarted, 'browser-after-worker-restart')), []);
+    Assert.equal((await challenge(restarted, 'managed-before-interruption')).cancel, true);
+  });
+
+  it('finishes a durable Clear interrupted before retiring the blocked generation', async function() {
+    const h = await interruptedPromotion();
+    const storageKey = h.context.mv3Effective.STORAGE_KEY;
+    Assert.ok(h.getLocalStorage()[storageKey].effectiveId);
+    await h.context.mv3State.saveStatePatch({proxyApply: {status: 'cleared', clearedAt: Date.now()}});
+    const restarted = await createRuntimeHarness({
+      initialLocalStorage: h.getLocalStorage(),
+      initialSessionStorage: h.getSessionStorage(),
+      initialProxyDetails: {
+        levelOfControl: 'controlled_by_other_extensions', value: {mode: 'system'},
+      },
+    });
+    const {blocked, effectiveId, transaction} = restarted.getLocalStorage()[storageKey];
+    Assert.equal(restarted.getState().proxyApply.status, 'cleared');
+    Assert.equal(effectiveId, null);
+    Assert.equal(transaction, null);
+    Assert.equal(blocked, false);
+    Assert.equal(restarted.counts.proxySettingsWrites, 0);
+    start(restarted, 'external-after-interrupted-clear');
+    Assert.deepEqual(Object.keys(await challenge(restarted, 'external-after-interrupted-clear')), []);
+    Assert.equal((await challenge(restarted, 'managed-before-interruption')).cancel, true);
+  });
+
+  it('defers external sign-in when first Apply was rejected for foreign ownership', async function() {
+    const foreignProxy = {
+      levelOfControl: 'controlled_by_other_extensions', value: {mode: 'system'},
+    };
+    const seed = await createRuntimeHarness({initialProxyDetails: foreignProxy});
+    const initialLocalStorage = seed.getLocalStorage();
+    const storageKey = seed.context.mv3Effective.STORAGE_KEY;
+    delete initialLocalStorage[storageKey];
+    initialLocalStorage.mv3State.proxyApply = {status: 'idle'};
+    const h = await createRuntimeHarness({initialLocalStorage, initialProxyDetails: foreignProxy});
+    const before = await h.callRpc('getConfigurationStatus');
+    const result = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: before.savedRevision, expectedEffectiveId: before.effectiveId,
+    });
+    Assert.equal(result.ok, false);
+    Assert.equal(h.getState().proxyApply.error.code, 'PROXY_NOT_CONTROLLABLE');
+    Assert.equal(h.getLocalStorage()[storageKey], undefined);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+    start(h, 'external-after-refused-apply');
+    Assert.deepEqual(Object.keys(await challenge(h, 'external-after-refused-apply')), []);
+
+    await save(h);
+    const restarted = await createRuntimeHarness({
+      initialLocalStorage: h.getLocalStorage(), initialProxyDetails: h.getProxyDetails(),
+    });
+    Assert.equal(restarted.getState().proxyApply.error.code, 'PROXY_NOT_CONTROLLABLE');
+    start(restarted, 'external-after-refused-apply-restart');
+    Assert.deepEqual(Object.keys(await challenge(restarted, 'external-after-refused-apply-restart')), []);
+    restarted.setProxyDetails({levelOfControl: 'unknown', value: {mode: 'system'}});
+    start(restarted, 'unknown-after-refused-apply');
+    Assert.equal((await challenge(restarted, 'unknown-after-refused-apply')).cancel, true);
+  });
+
+  it('keeps an owned PAC challenge blocked until native Clear has finished', async function() {
+    const h = await active();
+    await h.context.mv3State.saveStatePatch({proxyApply: {status: 'clearing'}});
+    await h.context.mv3Effective.recover();
+    Assert.equal(h.getProxyDetails().levelOfControl, 'controlled_by_this_extension');
+    start(h, 'during-clear');
+    Assert.equal((await challenge(h, 'during-clear')).cancel, true);
+
+  });
+
+  it('redacts endpoint identifiers from previously recorded website-auth events', async function() {
+    const h = await createRuntimeHarness({
+      initialState: {proxyAuth: {lastEvents: [{
+        type: 'non_proxy_ignored', isProxy: false, requestId: 'ordinary-request',
+        at: 100, host: 'website.example', port: '443',
+      }]}},
+      initialProxyDetails: {
+        levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'},
+      },
+    });
+    const {lastEvents} = await h.callRpc('getProxyAuthStatus');
+    Assert.equal(lastEvents.length, 1);
+    Assert.equal(lastEvents[0].type, 'non_proxy_ignored');
+    Assert.equal(lastEvents[0].requestId, null);
+    Assert.equal(lastEvents[0].host, null);
+    Assert.equal(lastEvents[0].port, null);
+
+  });
+
   it('never supplies generation credentials to an unknown endpoint or unbound request', async function() {
 
     const h = await active();
@@ -593,6 +774,13 @@ describe('Chromium Saved and Effective generations', function() {
     const journal = storage[h.context.mv3Effective.STORAGE_KEY];
     const retained = journal.records.find((record) => record.id === before.id);
     const v4 = await h.context.mv3PacCook.hashPacMods(retained.config.pacMods, 4);
+    const v5 = await h.context.mv3PacCook.hashPacMods(retained.config.pacMods, 5);
+    Assert.equal(await h.context.mv3PacCook.matchesPreviousPacMods(
+        'antizapret-local', retained.config.pacMods, v4,
+    ), false);
+    Assert.equal(await h.context.mv3PacCook.matchesPreviousPacMods(
+        'antizapret-local', retained.config.pacMods, v5,
+    ), true);
     Assert.notEqual(v4, retained.cookedPacCache.pacModsSha256);
     Assert.equal(v4, await h.context.mv3PacCook.hashPacMods(saved.pacMods, 4));
     const artifact = await h.context.mv3PacArtifacts.getCookedPacArtifact({

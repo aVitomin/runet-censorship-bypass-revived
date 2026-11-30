@@ -4,7 +4,7 @@
 
 # Runet Censorship Bypass — Revived
 
-Выбирайте, как Chromium и Firefox подключаются к сайтам. Для каждого сайта можно выбрать **Авто**, **Через прокси** или **Напрямую**. Расширение управляет настройками браузера и использует прокси выбранного источника или ваше подключение.
+Выбирайте, какие сайты открывать через прокси, а какие напрямую. Revived применяет правила к отдельному сайту или домену с поддоменами. Режим **Авто** использует выбранный источник правил.
 
 [Руководство](docs/user/GUIDE.md) · [Помощь](SUPPORT.md) · [Новости](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105) · [English](#english)
 
@@ -12,7 +12,7 @@
 
 | Браузер | Из магазина | Вручную с GitHub |
 | --- | --- | --- |
-| Chrome, Brave, Edge и другие настольные браузеры на Chromium | [Chrome Web Store · 1.1.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.1.1/runet-censorship-bypass-chromium-1.1.1-34f3f65.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.1.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.1.1/runet-censorship-bypass-chromium-1.1.1-34f3f65.zip) |
 | Firefox для компьютера | [Firefox Add-ons · 1.1.1](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) | [Подписанный Firefox XPI · 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.1.1/runet-censorship-bypass-firefox-1.1.1-signed.xpi) |
 
 Магазинная версия обновляется через браузер. Распакованная сборка Chromium обновляется вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.1.1).
@@ -22,7 +22,7 @@
 ## Быстрый старт
 
 1. Установите расширение и закрепите его значок. В Firefox разрешите работу в приватных окнах, чтобы расширение могло управлять прокси в браузере.
-2. В **Обзоре** выберите источник правил. В Chromium онлайн-источник Antizapret может использовать свои прокси. В Firefox для Antizapret понадобится своё подключение. Для Antifilter нужен свой прокси в обоих браузерах. [Как выбрать источник и прокси](docs/user/GUIDE.md#первый-запуск).
+2. Нажмите значок расширения и откройте **Настройки → Обзор**. Выберите источник правил. В Chromium онлайн-источник Antizapret может использовать прокси провайдера. В Firefox для Antizapret понадобится своё подключение. Для Antifilter нужен свой прокси в обоих браузерах. [Как выбрать источник](docs/user/GUIDE.md#первый-запуск).
 3. Сохраните настройки и нажмите **Применить**. Откройте сайт, который подходит под правило, и проверьте его режим в панели расширения.
 
 ## Как пользоваться
@@ -43,7 +43,7 @@
 
 ## Помощь и приватность
 
-Состояние **Защита включена** означает, что расширение управляет маршрутизацией. Доступность сайта зависит от выбранных правил, источника и подключения.
+Статус панели показывает, управляет ли расширение маршрутизацией. Доступность сайта зависит от выбранных правил, источника и подключения.
 
 [Сообщить о проблеме](SUPPORT.md) · [Какие данные получает прокси](docs/release/PRIVACY.md) · [Сообщить об уязвимости приватно](SECURITY.md) · [Поддержать проект](DONATE.md)
 
@@ -68,11 +68,11 @@ Revived — независимый форк [Anticensority](https://github.com/a
 
 ## English
 
-Choose how Chromium and Firefox connect to websites. **Auto** follows the selected source and your rules, **Proxy** uses a configured connection, and **Direct** bypasses the extension proxy for that site. Save records your changes. Apply activates them.
+Choose which sites connect through a proxy and which connect directly. Use **Auto** to follow your rules and the selected source. Set rules for one host or a domain and its subdomains. Save records changes. Apply activates them.
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
-| Chrome, Brave, Edge and other desktop Chromium browsers | [Chrome Web Store · 1.1.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.1.1/runet-censorship-bypass-chromium-1.1.1-34f3f65.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.1.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.1.1/runet-censorship-bypass-chromium-1.1.1-34f3f65.zip) |
 | Desktop Firefox | [Firefox Add-ons · 1.1.1](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.1.1/runet-censorship-bypass-firefox-1.1.1-signed.xpi) |
 
 Store installations update through the browser. Update an unpacked Chromium installation manually. The expected minimums are Chromium 108 and Firefox 140. Firefox needs private-window permission for browser-wide proxy control. Antizapret in Firefox and Antifilter in both browsers need your own proxy connection. Chromium can use the proxies of the online Antizapret source.

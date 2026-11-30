@@ -6,8 +6,7 @@
 
   // IndexedDB artifact storage supports provider PACs larger than storage.local.
   const MAX_PAC_BYTES = 16 * 1024 * 1024;
-  const PAC_COOK_SEMANTICS_VERSION = 5;
-  const PREVIOUS_PAC_COOK_SEMANTICS_VERSION = 4;
+  const PAC_COOK_SEMANTICS_VERSION = 6;
   const COOK_START = '\n\n//%#@@@@@@ MV3_PAC_COOK_START @@@@@@#%';
   const COOK_END = '//%#@@@@@@ MV3_PAC_COOK_END @@@@@@#%';
 
@@ -99,8 +98,9 @@
 
   async function matchesPreviousPacMods(providerKey, pacMods, digest) {
 
-    return providerKey !== 'antizapret-local' && digest ===
-      await hashPacMods(pacMods, PREVIOUS_PAC_COOK_SEMANTICS_VERSION);
+    if (digest === await hashPacMods(pacMods, 5)) return true;
+    // Version 4 predates the current local Antizapret generator.
+    return providerKey !== 'antizapret-local' && digest === await hashPacMods(pacMods, 4);
 
   }
 
@@ -331,7 +331,7 @@
     if (mv3Whitelist.length && !mv3AnyHostMatches(host, mv3Whitelist)) {
       return "DIRECT";
     }
-    if (mv3OnionProxies && String(host || "").toLowerCase().endsWith(".onion")) {
+    if (mv3OnionProxies && mv3NormalizeHost(host).endsWith(".onion")) {
       return mv3OnionProxies;
     }
     // A disabled provider cannot affect the result; avoid its DNS lookups and work.
@@ -528,7 +528,7 @@ ${COOK_END}`;
         stableStringify({
           pacCookSemanticsVersion: PAC_COOK_SEMANTICS_VERSION,
           pacMods: normalizePacMods({}),
-        }).includes('"pacCookSemanticsVersion":5'),
+        }).includes('"pacCookSemanticsVersion":6'),
       directRuleReturnsDirect:
         buildWrapper(normalizePacMods({
           localTor: {enabled: true},

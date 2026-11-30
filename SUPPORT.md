@@ -6,7 +6,9 @@
 
 ## Первый запуск
 
-- **Chromium.** В настройках откройте **Источник правил** и выберите
+Нажмите значок расширения и откройте **Настройки → Обзор**.
+
+- **Chromium.** Выберите
   **Antizapret**, если сервис доступен на вашем подключении. При включённых
   прокси источника подходящие сайты могут открываться через прокси Antizapret.
 - **Firefox.** Разрешите работу расширения в приватных окнах. Для
@@ -38,11 +40,11 @@
 | Что произошло | Что проверить |
 | --- | --- |
 | Сайт не открывается через прокси | Запущен ли прокси, Tor, Tor Browser или WARP; верны ли адрес и порт; выбрано ли подключение для правил **Прокси** |
-| Изменения не действуют | В 1.0 сохраните настройки, затем нажмите **Применить**. Одного сохранения недостаточно |
+| Изменения не действуют | Сохраните настройки и нажмите **Применить**. До применения действуют прежние правила |
 | **Авто** работает иначе, чем ожидалось | Этот режим следует источнику и общим правилам. Он может направить сайт через прокси |
 | Firefox просит разрешение | В **Дополнения и темы → Расширения** разрешите работу в приватных окнах, вернитесь в настройки, нажмите **Проверить снова**, затем **Применить** |
 | Прокси контролирует другая программа | Проверьте другие расширения и политики браузера. Повторное сохранение правил не возвращает управление |
-| База не изменилась после проверки | Новых данных могло не быть. В Firefox 1.0 при ручном источнике обновление остаётся подготовленным и не меняет выбранный режим |
+| База не изменилась после проверки | Посмотрите дату данных и время последней успешной проверки. При ручном источнике обновление базы не переключает маршрутизацию |
 
 Сначала посмотрите состояние в **Обзоре** и **Обслуживании**. Успешная проверка
 одного подключения не подтверждает доступность всех сайтов. Удалять расширение
@@ -59,9 +61,9 @@
    Просмотрите отчёт перед отправкой. Укажите выбранный источник, включены ли
    прокси от источника и используются ли свои прокси, Tor, WARP или системный VPN.
    Для пользовательского источника достаточно слова «пользовательский», без URL.
-2. Выберите две публичные страницы без личных параметров в адресе.
+2. Выберите одну страницу, на которой заметна задержка. Для отчёта используйте публичный адрес без личных параметров.
    Откройте **F12 → Сеть / Network** и отключите кеш на время замеров.
-3. Сделайте по три перезагрузки каждой страницы в обычном режиме, затем в
+3. Сделайте по три перезагрузки страницы в исходном режиме, затем в
    **Напрямую → Применить** для этого сайта, затем с выключенным через панель
    прокси расширения. Запишите **Load / Загрузка** внизу панели сети.
 
@@ -76,7 +78,7 @@
 а сторонние ресурсы могут идти другим маршрутом.
 
 Не применяйте ради теста другие ожидающие изменения. Перед переключением
-запишите исходные правила, а после проверки восстановите и примените их.
+запишите исходное правило и состояние маршрутизации. После проверки восстановите их.
 Полный экспорт настроек, HAR и NetLog для такого обращения не нужны.
 
 ## Сообщить об ошибке
@@ -89,7 +91,7 @@
 3. При необходимости — видимое состояние и снимок экрана без личных данных.
 
 Добавьте **Импорт / Экспорт → Экспорт для поддержки**. Это отдельный очищенный
-отчёт о среде и состоянии. В новых отчётах также отдельно указаны тип источника
+отчёт о среде и состоянии. В отчёте отдельно указаны тип источника
 и флаги сохранённых и действующих настроек. При выключенном или неподтверждённом
 управлении действующие настройки не указаны. Эти флаги не подтверждают доступность
 самого прокси или маршруты всех ресурсов страницы. Просмотрите файл перед отправкой.
@@ -108,7 +110,9 @@
 
 ### First use
 
-- **Chromium.** Open **Routing source** in Options and choose **Antizapret** if
+Open the extension panel and select **Settings → Overview**.
+
+- **Chromium.** Choose **Antizapret** if
   its service is available on your connection. With source proxies enabled,
   matching sites can use Antizapret proxies.
 - **Firefox.** Allow the extension to run in private windows. For **Antizapret**,
@@ -142,16 +146,17 @@ Firefox requires private-window permission for its browser-wide proxy setting.
 
 For slow pages, collect **Import / Export → Export for support** and note your
 source, source-proxy setting and any other proxy/VPN. Do not include custom URLs.
-With DevTools Network open and cache disabled, reload two public pages three
-times each in normal mode, explicit **Direct → Apply**, and extension proxy OFF.
+Choose one public page where you see the delay. With DevTools Network open
+and cache disabled, reload it three times in its original mode, with explicit
+**Direct → Apply**, and with extension routing off.
 Record Load times or failures; note if visible content arrives later. Keep the
 network and other VPN/proxy settings unchanged. Direct covers the selected site,
 not every third-party resource; OFF does not disable a system VPN. Do not apply
-unrelated pending changes. Restore the original rules after testing.
+unrelated pending changes. Restore the original rule and routing state after testing.
 
 [Report a bug](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new?template=bug_report.yml)
 with browser/OS/extension versions, installation method, steps and expected/actual
-results. New support exports distinguish saved and verified applied source types
+results. Support reports distinguish saved and verified applied source types
 and routing flags; applied settings are unavailable when control is off or
 unverified. Flags do not prove proxy reachability or every resource's route.
 Inspect the report before sharing. Do not attach settings exports, profiles,

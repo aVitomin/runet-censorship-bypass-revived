@@ -78,11 +78,14 @@ retrieving artifacts from an older run.
 Download the successful run's required target artifact for the exact SHA, rather
 than independently rebuilding release bytes. Verify run/name/SHA, MV3/version,
 manifest at package root, exact runtime list/hashes, icons and package integrity.
-Exclude docs/screenshots/tests/maps/nested archives/profiles/logs, `.env`, `.local`,
-`.tmp`, credentials and private URLs.
+Keep docs, screenshots, tests, source maps and nested archives out of installable
+packages. Check all archives for profiles, logs, `.env`, `.local`, `.tmp`,
+credentials and private URLs.
 
-For Firefox, verify unsigned XPI checksum, Gecko ID, data-collection declaration,
-reviewer source and exact extracted-byte match with the locally reproduced tree.
+For Firefox, verify the unsigned XPI checksum, Gecko ID and data-collection
+declaration. The reviewer archive includes tracked tests and public contributor
+guidance. Build from the reviewer source and match every runtime file against
+the extracted XPI.
 See [Firefox release build](FIREFOX_RELEASE_BUILD.md) and
 [AMO reviewer notes](FIREFOX_AMO_REVIEW.md). Mozilla signs the submitted XPI;
 signing credentials do not belong in Git or CI.
@@ -100,19 +103,10 @@ actual QA; no need to test every derivative, but untested support is not confirm
 
 ## 5. ZIP and checksums
 
-Use the canonical ZIP when present. If packaging the verified trusted directory,
-archive its contents, not the directory itself; root manifest and extracted
-runtime must match exactly. `release:chromium` is the local reproducibility command
-and creates candidates under `dist/chromium-release` after two byte-equal builds;
-it does not replace the trusted-main release artifact. Manual packaging example:
-
-```powershell
-$Package = '.\trusted-artifact'
-$Archive = '.\dist\runet-censorship-bypass-chromium-<version>-<short-sha>.zip'
-New-Item -ItemType Directory -Force .\dist | Out-Null
-Compress-Archive -Path "$Package\*" -DestinationPath $Archive
-Get-FileHash $Archive -Algorithm SHA256
-```
+Use the canonical Chromium ZIP and SHA-256 file from the successful trusted-main
+run. If either file is missing, fix the artifact step and rerun the workflow on
+the exact release commit. `release:chromium` produces local candidates under
+`dist/chromium-release` and verifies that two clean builds produce identical ZIP bytes.
 
 Keep generated checksum files in local/CI evidence. Public release assets contain
 installable Chromium ZIP and Mozilla-signed Firefox XPI only; do not upload separate

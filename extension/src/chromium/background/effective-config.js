@@ -229,6 +229,36 @@
 
   }
 
+  function hasManagedConfiguration(store) {
+
+    return Boolean(store && (store.effectiveId || store.transaction || store.blocked));
+
+  }
+
+  function isInactiveApplyState({status, error}) {
+
+    // An Apply refused by Chrome's other controller never acquired ownership.
+    if (status === 'idle' || status === 'cleared') return true;
+    return Boolean(status === 'error' && error && error.code === 'PROXY_NOT_CONTROLLABLE' &&
+      error.details && mv3ProxySettings.isControlReleased(error.details.levelOfControl));
+
+  }
+
+  async function completeClear(levelOfControl) {
+
+    if (!mv3ProxySettings.isControlReleased(levelOfControl)) return;
+    await enqueue(async () => {
+      const store = await read();
+      if (!hasManagedConfiguration(store)) return;
+      // Startup can resume Clear before its earlier journal retirement ran.
+      store.effectiveId = null;
+      store.transaction = null;
+      store.blocked = false;
+      await write(await collect(store));
+    });
+
+  }
+
   async function current() {
 
     return enqueue(async () => {
@@ -250,9 +280,12 @@
 
   }
 
-  async function hasHistory() {
+  async function hasHistory(ignoreInactive = false) {
 
-    return enqueue(async () => Boolean(await read()));
+    return enqueue(async () => {
+      const store = await read();
+      return ignoreInactive ? hasManagedConfiguration(store) : Boolean(store);
+    });
 
   }
 
@@ -391,6 +424,15 @@
       const bindings = await readBindings();
       const bound = bindings.entries.find((entry) => entry.requestId === String(details.requestId));
       const store = await read();
+      // Clear drops the Effective ID before releasing the native setting.
+      // Delegate only when the journal, persisted status and live ownership agree.
+      if ((!bound || bound.generationId === null) && !hasManagedConfiguration(store)) {
+        const {proxyApply} = await mv3State.loadState();
+        if (isInactiveApplyState(proxyApply)) {
+          const {levelOfControl} = await mv3ProxySettings.getProxySettings();
+          if (mv3ProxySettings.isControlReleased(levelOfControl)) return null;
+        }
+      }
       const record = bound && recordFor(store, bound.generationId);
       if (!record || store.blocked || !await matchesBrowser(recordFor(store), await mv3ProxySettings.getProxySettings())) throw failure('AUTH_GENERATION_UNPROVEN');
       // Only the endpoint is available from Chrome; never guess a generation from it.
@@ -468,9 +510,10 @@
 
   exports.mv3Effective = Object.freeze({
     STORAGE_KEY, SESSION_KEY, MAX_REQUESTS, MAX_GENERATIONS,
-    abortPrepared, authState, beginSwitch, bindRequest, collectArtifacts, commit,
+    abortPrepared, authState, beginSwitch, bindRequest, collectArtifacts, commit, completeClear,
     current, getBindingStatus,
-    hasHistory, overlay, prepare, protectsArtifact, recover, releaseRequest, retained, sameSaved,
+    hasHistory, isInactiveApplyState, overlay, prepare, protectsArtifact, recover, releaseRequest,
+    retained, sameSaved,
   });
 
 })(self);
