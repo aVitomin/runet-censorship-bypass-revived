@@ -885,7 +885,7 @@ describe('Chromium options UI', function() {
         {method: 'runPeriodicUpdateNow', params: {applyIfSafe: true}},
       ]);
       const card = harness.root.querySelector('#provider-data-status');
-      expect(card.textContent).to.include(active ? 'Applied' : 'Protection remains off');
+      expect(card.textContent).to.include(active ? 'Applied' : 'Routing stays off');
       expect(card.textContent).to.not.include('private-generation');
       expect(snapshot.configuration.pending).to.equal(active);
     }
@@ -923,7 +923,7 @@ describe('Chromium options UI', function() {
     const harness = await createHarness({snapshot});
     const card = harness.root.querySelector('#provider-data-status');
     expect(card.querySelector('[data-provider-status]').textContent).to.equal('Action required');
-    expect(card.textContent).to.not.include('Protection remains off');
+    expect(card.textContent).to.not.include('Routing stays off');
     expect(card.textContent).to.not.include('current provider data is active');
 
   });
@@ -945,7 +945,7 @@ describe('Chromium options UI', function() {
       pending: true, blocked: false, applying: false, pendingCategories: ['proxyConnections']};
     const harness = await createHarness({snapshot});
     const bar = harness.root.querySelector('#global-action-bar');
-    expect(bar.textContent).to.include('Protection active — changes not applied');
+    expect(bar.textContent).to.include('Routing on — saved changes pending');
     expect(bar.textContent).to.include('Proxy connections changed');
     await findButton(bar, 'Apply').onclick();
     expect(harness.calls.find((entry) => entry.method === 'applySavedConfiguration').params)

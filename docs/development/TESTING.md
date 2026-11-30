@@ -190,6 +190,24 @@ Focused checklists: [Action status](qa/ACTION_STATUS_BROWSER_QA.md),
 Never use a personal profile or random public proxy. Sanitize NetLog, PAC,
 history and screenshots before sharing.
 
+### Visual layout matrix
+
+Build both packages, then pass the installed browsers to the screenshot runner:
+
+```powershell
+node ./scripts/cross-browser-visual-qa.mjs --chromium-bin '<Chrome executable>' --firefox-bin '<Firefox executable>'
+```
+
+The runner captures nine site-panel states and seven Options sections for each
+browser in English and Russian at device scales 100%, 125% and 150%. It checks
+horizontal overflow, clipped controls and required UI elements. Results go in
+a new run directory under `.local/cross-browser-visual-qa`.
+
+Chromium's popup uses a read-only snapshot. Firefox's copied background
+provides read-only popup and Options snapshots. Both load the actual packaged
+pages. Use the native browser checks for permissions, proxy behavior and
+first-run actions.
+
 ## Firefox browser smoke
 
 After `verify:firefox`, select installed Firefox with optional `FIREFOX_BIN`:

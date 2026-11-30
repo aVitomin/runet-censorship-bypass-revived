@@ -60,7 +60,7 @@
     "message": "Could not complete the source check."
   },
   "providerLifecycleControlHelp": {
-    "message": "Check the protection status above. Updated routing data alone does not confirm that routing is active."
+    "message": "Check the routing status above. Updated data alone does not confirm that routing is active."
   },
   "providerLifecycleHelp": {
     "message": "Check for updates → Verify data → Prepare → Apply update."
@@ -105,7 +105,7 @@
     "message": "The data passed verification and the update is ready to apply. Saved settings have not been applied."
   },
   "providerLifecyclePreparedOffHelp": {
-    "message": "The data passed verification and preparation. Protection remains off; use the settings Apply action when you want to turn it on."
+    "message": "The data is ready. Routing stays off until you apply settings."
   },
   "providerLifecycleApplied": {
     "message": "Applied"
@@ -117,7 +117,7 @@
     "message": "Failed"
   },
   "providerLifecycleFailedHelp": {
-    "message": "The update could not be checked, prepared or applied. Review the protection status before trying again."
+    "message": "Could not complete the update. Check the routing status before trying again."
   },
   "providerLifecycleVerificationFailed": {
     "message": "Routing data verification failed."
@@ -126,16 +126,16 @@
     "message": "The source returned invalid routing data."
   },
   "providerLifecyclePreparationFailed": {
-    "message": "The update could not be prepared or applied. Check the protection status."
+    "message": "Could not prepare or apply the update. Check the routing status."
   },
   "providerLifecycleBusyHelp": {
     "message": "The update operation is in progress. Existing routing continues during preparation; saved settings stay pending."
   },
   "providerLifecycleSafetyHelp": {
-    "message": "Checking verifies and prepares routing data without changing active routing. Applying an update retains current user settings and keeps saved changes pending. Updates do not enable inactive protection or test proxy availability."
+    "message": "Checking prepares routing data. Updating it keeps the applied settings and leaves saved changes pending. It leaves routing off if it was off. Check the proxy connection separately."
   },
   "providerLifecycleApplyRechecks": {
-    "message": "Apply update checks and prepares data again before safely applying it. If protection is off, data is only prepared; use the settings Apply action to turn protection on."
+    "message": "Apply update checks and prepares the data again. If routing is off, the data is prepared for the next time you apply settings."
   },
   "providerLifecycleCheck": {
     "message": "Check for updates"
@@ -150,7 +150,7 @@
     "message": "Import / Export"
   },
   "transferHelp": {
-    "message": "Manual transfer of saved settings, not synchronization. Files contain site rules and proxy addresses, but no usernames or passwords. Export ignores unsaved edits. Import saves settings without applying or turning protection on."
+    "message": "Move saved settings manually. The file contains site rules and proxy addresses. Usernames, passwords and unsaved edits are excluded. Import saves settings for review before Apply."
   },
   "transferExport": {
     "message": "Export settings"
@@ -258,16 +258,16 @@
     "message": "Review in Options"
   },
   "unifiedActive": {
-    "message": "Protection active"
+    "message": "Routing on"
   },
   "unifiedPending": {
-    "message": "Protection active — changes not applied"
+    "message": "Routing on — saved changes pending"
   },
   "unifiedApplying": {
     "message": "Applying…"
   },
   "unifiedInactive": {
-    "message": "Inactive"
+    "message": "Routing off"
   },
   "unifiedBlocked": {
     "message": "Action required"
@@ -315,7 +315,7 @@
     "message": "Independent Anticensority fork. Control website routing with Auto, Proxy and Direct rules."
   },
   "popupTitle": {
-    "message": "Runet Censorship Bypass — Revived"
+    "message": "Routing status"
   },
   "popupControlLoading": {
     "message": "Checking extension proxy state"
@@ -610,16 +610,16 @@
     "message": "An advanced routing setting needs attention. Open Settings for details."
   },
   "actionTitleLoading": {
-    "message": "Checking extension proxy state…"
+    "message": "Checking Firefox routing…"
   },
   "actionTitleExternal": {
     "message": "Proxy settings are controlled by another extension or browser policy. Open the extension for recovery steps."
   },
   "actionTitleApplying": {
-    "message": "Applying changes…"
+    "message": "Turning on Firefox routing…"
   },
   "actionTitleClearing": {
-    "message": "Turning off extension proxy…"
+    "message": "Turning off Firefox routing…"
   },
   "actionTitleRefreshing": {
     "message": "Updating routing data…"
@@ -628,13 +628,13 @@
     "message": "Checking configured connection…"
   },
   "actionTitleOff": {
-    "message": "Extension proxy is off. The browser uses system proxy settings."
+    "message": "Routing off. Firefox uses its underlying proxy settings."
   },
   "actionTitleStale": {
     "message": "Extension proxy is on — Saved settings are newer than active routing rules. Open the extension to apply."
   },
   "actionTitleError": {
-    "message": "Extension proxy is on — An operation needs attention. Open the extension to retry."
+    "message": "Firefox routing needs attention. Open the extension for details."
   },
   "actionTitleControlError": {
     "message": "Extension proxy state could not be confirmed. Open the extension to check again."
@@ -643,16 +643,16 @@
     "message": "Extension proxy is on — The last connection check failed. Open the extension to test again."
   },
   "actionTitleActiveAuto": {
-    "message": "Extension proxy is on — Current site: Auto"
+    "message": "Routing on — Current site: Auto"
   },
   "actionTitleActiveProxy": {
-    "message": "Extension proxy is on — Current site: Proxy"
+    "message": "Routing on — Current site: Proxy"
   },
   "actionTitleActiveDirect": {
-    "message": "Extension proxy is on — Current site: Direct"
+    "message": "Routing on — Current site: Direct"
   },
   "actionTitleActiveUnavailable": {
-    "message": "Extension proxy is on — Current page routing is unavailable"
+    "message": "Routing on — Current page unavailable for routing"
   },
   "providerAntizapretDescription": {
     "message": "Uses Antizapret’s own proxies for sites covered by its rules. Availability depends on your connection."
@@ -1135,7 +1135,7 @@
     "message": "Custom source saved. Select Apply to activate the changes."
   },
   "optionsCustomProviderDeleted": {
-    "message": "Custom source deleted. Active proxy settings are unchanged until you select Apply or turn protection off."
+    "message": "Custom source deleted. The current routes stay in use until you apply changes or turn routing off."
   },
   "optionsSelectedProviderCleared": {
     "message": "The selected custom source was disabled. Select another source. An already applied proxy remains active until you clear or replace it."
@@ -2101,7 +2101,7 @@
     "message": "Settings are ready to apply"
   },
   "optionsApplyWorkflowHelp": {
-    "message": "Apply validates, prepares, verifies, and activates routing settings as one protected workflow."
+    "message": "Apply validates, prepares and activates the saved routing settings."
   },
   "optionsApplyConfiguration": {
     "message": "Apply"
@@ -2197,7 +2197,7 @@
     "message": "The source data date is unknown. A successful check does not confirm freshness."
   },
   "routingDataAge_OLD": {
-    "message": "The source data is over 30 days old. This warning does not turn protection off."
+    "message": "The source data is over 30 days old. Routing stays on if it was on."
   },
   "routingDataNoSource": {
     "message": "No downloadable list is selected. Choose a source in Settings."
@@ -2209,13 +2209,13 @@
     "message": "Routing data updated and applied. Pending settings were not applied."
   },
   "routingDataResult_PREPARED": {
-    "message": "Data prepared. Protection remains off or unchanged until you apply it."
+    "message": "Data prepared. Routing stays as it was."
   },
   "routingDataResult_DEFERRED": {
-    "message": "Data prepared, but could not be applied now. Review the protection status."
+    "message": "Data prepared. Applying it is unavailable right now. Check the routing status."
   },
   "routingDataResult_FAILED": {
-    "message": "Could not complete the update. Check the protection status and try again or open Settings."
+    "message": "Could not finish the update. Check the routing status and try again."
   },
   "routingDataResult_UNAVAILABLE": {
     "message": "Updating is unavailable for the current source."

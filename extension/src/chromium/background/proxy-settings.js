@@ -8,6 +8,14 @@
     'controlled_by_this_extension',
   ]);
 
+  function isControlReleased(levelOfControl) {
+
+    return levelOfControl === 'controllable_by_this_extension' ||
+      levelOfControl === 'controlled_by_other_extensions' ||
+      levelOfControl === 'not_controllable';
+
+  }
+
   function createError(code, message, details) {
 
     return {
@@ -229,6 +237,7 @@
   exports.mv3ProxySettings = Object.freeze({
     getProxySettings,
     getProxyControlState,
+    isControlReleased,
     applyPacScript,
     clearProxySettings,
     selfTest,

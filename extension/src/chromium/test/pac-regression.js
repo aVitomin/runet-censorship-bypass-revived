@@ -143,7 +143,7 @@ Mocha.describe('Chromium PAC routing regressions', function() {
     for (const noDirect of [false, true]) {
       const result = await cook({noDirect}, RAW_ALWAYS_PROXY_PAC);
       Chai.expect(result.ok).to.equal(true);
-      for (const host of ['service.onion', 'child.service.onion']) {
+      for (const host of ['service.onion', 'service.onion.', 'child.service.onion']) {
         Chai.expect(evaluatePac(result.cookedPacData, host))
             .to.equal('SOCKS5 localhost:9050; SOCKS5 localhost:9150');
       }
@@ -156,6 +156,7 @@ Mocha.describe('Chromium PAC routing regressions', function() {
     }
     const direct = await cook({rules: [{pattern: 'service.onion', action: 'DIRECT'}]});
     Chai.expect(evaluatePac(direct.cookedPacData, 'service.onion')).to.equal('DIRECT');
+    Chai.expect(evaluatePac(direct.cookedPacData, 'service.onion.')).to.equal('DIRECT');
     const whitelist = await cook({whitelist: ['allowed.test']});
     Chai.expect(evaluatePac(whitelist.cookedPacData, 'service.onion')).to.equal('DIRECT');
 

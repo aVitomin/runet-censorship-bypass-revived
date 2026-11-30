@@ -37,8 +37,7 @@
 Каждая версия и каждый форк отдельно не проверялись;
 [основания и фактические проверки](../development/BROWSER_COMPATIBILITY.md) указаны отдельно.
 
-Проверенные браузеры и границы QA: [технические сведения о 1.0.3](../development/releases/1.0.3.md),
-[1.0.2](../development/releases/1.0.2.md) и [1.0.1](../development/releases/1.0.1.md).
+Сценарии обновления в Chrome и Firefox приведены в [таблице проверок](../development/BROWSER_COMPATIBILITY.md#recorded-browser-qa).
 
 ## Ручная установка Chromium: ZIP
 
@@ -88,7 +87,7 @@ SHA-256 XPI:
 
 ## Первый запуск
 
-1. Откройте настройки расширения и перейдите в **Обзор**. При первой установке
+1. Нажмите значок расширения и откройте **Настройки → Обзор**. При первой установке
    мастер поможет выбрать источник. Пока вы настраиваете расширение, маршрутизация выключена.
 2. Если выбрали **Antizapret**, дальнейшие действия зависят от браузера.
    - **Chromium.** Онлайн-источник может использовать прокси провайдера. Для файла
@@ -171,7 +170,8 @@ Switching it to a store installation may require settings transfer; exported
 settings omit credentials and custom-source URLs. Disable the old installation
 before applying the new one.
 
-On first install, open **Overview**. If you choose **Antizapret**:
+On first install, open the extension panel and select **Settings → Overview**.
+If you choose **Antizapret**:
 
 - **Chromium.** The online source can use the provider’s proxies. To use a saved
   PAC, open **Routing source → Antizapret (local file) → Import a trusted Antizapret PAC file**.

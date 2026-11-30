@@ -847,8 +847,9 @@ describe('Firefox production control package', function() {
 
   it('keeps popup routes and diagnostics Effective while showing the latest queued Saved revision', async function() {
     let checks = 0;
+    let available = true;
     const page = await unifiedFixture(true, {datasetIdentityAvailable: () => {
-      checks += 1; return true;
+      checks += 1; return available;
     }});
     const request = {type: 'firefox.popup.get', tabUrl: 'https://sub.example.com/private?synthetic=1'};
     const saved = (await page.send({type: 'firefox.settings.get'})).result;
@@ -885,9 +886,15 @@ describe('Firefox production control package', function() {
     }
     checks = 0;
     Assert.strictEqual((await page.send(request)).ok, true);
-    Assert.strictEqual(checks, 2, 'one verification for Saved and one for Effective');
+    Assert.strictEqual(checks, 1, 'Saved and Effective share the same dataset identity');
     Assert.strictEqual(page.proxySettingsCalls.set, writes);
     Assert.strictEqual(page.proxySettingsCalls.clear, 0);
+    available = false;
+    checks = 0;
+    Assert.deepStrictEqual(await page.send(request),
+        {ok: false, error: {code: 'SETTINGS_STATE_UNAVAILABLE'}});
+    Assert.strictEqual(checks, 1, 'the next request verifies the dataset again');
+    available = true;
     Assert.strictEqual((await page.send({type: 'firefox.activation.apply', expectedRevision: 2})).ok, true);
     const applied = (await page.send(request)).result;
     Assert.strictEqual(applied.site.route.mode, 'PROXY');
@@ -938,7 +945,7 @@ describe('Firefox production control package', function() {
         {mode: 'KEEP', username: 'account-a'});
     checks = 0;
     Assert.strictEqual((await page.send({type: 'firefox.options.get'})).ok, true);
-    Assert.strictEqual(checks, 2, 'one verification for Saved and one for Effective');
+    Assert.strictEqual(checks, 1, 'Saved and Effective share the same dataset identity');
     Assert.strictEqual(page.proxySettingsCalls.set, writes);
     Assert.strictEqual(page.proxySettingsCalls.clear, 0);
   });

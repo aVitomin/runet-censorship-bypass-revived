@@ -557,10 +557,10 @@ describe('Firefox production UI controllers', function() {
         Assert.doesNotMatch(text, /secret-hash|private-generation|journal|cooking|promotion/i);
         Assert.doesNotMatch(status.textContent, /healthy|connected|anonymous/i);
         if (label === 'providerLifecycleAppliedOff') {
-          Assert.match(text, language === 'en' ? /Protection remains off/ : /Защита остаётся выключенной/);
+          Assert.match(text, language === 'en' ? /Routing stays off/ : /Маршрутизация остаётся выключенной/);
         }
         if (label === 'unifiedBlocked') {
-          Assert.doesNotMatch(text, /Protection remains off|Защита остаётся выключенной/);
+          Assert.doesNotMatch(text, /Routing stays off|Маршрутизация остаётся выключенной/);
         }
       }
     }
@@ -1096,6 +1096,79 @@ describe('Firefox production UI controllers', function() {
         Assert.strictEqual(after[key], before[key]);
       }
     }
+  });
+
+  it('offers only Retry and Turn Off when the verified Firefox snapshot is unavailable', async function() {
+    const root = fakeParent();
+    const document = root.ownerDocument;
+    document.getElementById = () => root;
+    root.querySelector = () => null;
+    Object.defineProperty(root, 'firstChild', {get: () => root.children[0]});
+    root.removeChild = () => root.children.shift();
+
+    const calls = [];
+    let on = true;
+    Popup.mount(document, {
+      i18n: {getMessage: (name) => name},
+      runtime: {async sendMessage(message) {
+        calls.push(message);
+        if (message.type === 'firefox.activation.clear') {
+          on = false;
+          return {ok: true, result: {intent: 'OFF'}};
+        }
+        if (message.type === 'firefox.capabilities.get') {
+          const snapshot = on ? capabilities({runtimeState: 'FAILED', durableIntent: 'ON',
+            recoveryStatus: 'FAILED', recoveryFailureCode: 'NO_USABLE_PROVIDER_DATASET',
+            providerDatasetAvailable: false}) : capabilities();
+          return {ok: true, result: snapshot};
+        }
+        return {ok: false, error: {code: 'SETTINGS_STATE_UNAVAILABLE'}};
+      }},
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const descendants = (node) => [node, ...node.children.flatMap(descendants)];
+    const actions = () => descendants(root.children[1]).filter((node) => node.tagName === 'button');
+    Assert.deepStrictEqual(actions().map((node) => node.textContent), ['actionRetry', 'popupTurnOff']);
+    Assert.ok(!descendants(root).some((node) => node.className.split(' ').includes('site-card')));
+
+    await actions().find((node) => node.textContent === 'popupTurnOff').listeners.click();
+    Assert.deepStrictEqual(calls, [
+      {type: 'firefox.popup.get', tabUrl: ''},
+      {type: 'firefox.capabilities.get'},
+      {type: 'firefox.activation.clear'},
+      {type: 'firefox.popup.get', tabUrl: ''},
+      {type: 'firefox.capabilities.get'},
+      {type: 'firefox.popup.get', tabUrl: ''},
+      {type: 'firefox.capabilities.get'},
+    ]);
+    Assert.deepStrictEqual(actions().map((node) => node.textContent), ['actionRetry']);
+  });
+
+  it('disables Apply after a previously verified Firefox snapshot becomes unavailable', async function() {
+    const calls = [];
+    const complete = {capabilities: capabilities(), site: siteState(),
+      operational: operationalResult(), configuration: unifiedUi().configuration(),
+      routingData: routingData()};
+    let unavailable = false;
+    const controller = Popup.createController({getActiveTabUrl: async () => '',
+      rpc: {async call(message) {
+        calls.push(message.type);
+        if (message.type === 'firefox.capabilities.get') throw failure('UI_RPC_FAILED');
+        if (unavailable) throw failure('SETTINGS_STATE_UNAVAILABLE');
+        return complete;
+      }},
+    });
+    Assert.strictEqual(await controller.refresh(), true);
+    unavailable = true;
+    Assert.strictEqual(await controller.refresh(), false);
+    Assert.strictEqual(controller.snapshot().errorCode, 'SETTINGS_STATE_UNAVAILABLE');
+    const {apply} = controller;
+    Assert.strictEqual(await apply(null, false), false);
+    Assert.strictEqual(await controller.clear(), false);
+    Assert.deepStrictEqual(calls, ['firefox.popup.get', 'firefox.popup.get', 'firefox.capabilities.get']);
+    unavailable = false;
+    Assert.strictEqual(await controller.refresh(), true);
+    Assert.strictEqual(controller.snapshot().recoveryCanClear, null);
   });
 
   it('loads an uncontrollable popup target when the active tab cannot be read', async function() {
@@ -2080,8 +2153,8 @@ describe('Firefox production UI controllers', function() {
     Assert.strictEqual(catalogs[1].providerLifecycleName.message, 'Данные маршрутизации');
     Assert.strictEqual(catalogs[0].popupModePROXY.message, 'Proxy');
     Assert.strictEqual(catalogs[1].popupModePROXY.message, 'Через прокси');
-    Assert.strictEqual(catalogs[0].diagnosticsRuntimeState.message, 'Protection state');
-    Assert.strictEqual(catalogs[1].diagnosticsRuntimeState.message, 'Состояние защиты');
+    Assert.strictEqual(catalogs[0].diagnosticsRuntimeState.message, 'Routing state');
+    Assert.strictEqual(catalogs[1].diagnosticsRuntimeState.message, 'Состояние маршрутизации');
     Assert.strictEqual(catalogs[0].popupSiteEditingRequiresOff, undefined);
     Assert.strictEqual(catalogs[1].popupSiteEditingRequiresOff, undefined);
 
@@ -2095,12 +2168,10 @@ describe('Firefox production UI controllers', function() {
             'utf8',
         ),
     ));
-    Assert.match(catalogs[0].providerUpdateHelp.message, /protection active/i);
-    Assert.doesNotMatch(catalogs[0].providerUpdateHelp.message, /protection off/i);
-    Assert.match(catalogs[0].providerUpdateActiveHelp.message, /saved changes stay pending/i);
-    Assert.match(catalogs[1].providerUpdateHelp.message, /включённой защите/i);
-    Assert.doesNotMatch(catalogs[1].providerUpdateHelp.message, /выключенной защите/i);
-    Assert.match(catalogs[1].providerUpdateActiveHelp.message, /ожидающими применения/i);
+    Assert.match(catalogs[0].providerUpdateHelp.message, /keeps routing and applied settings/i);
+    Assert.match(catalogs[0].providerUpdateActiveHelp.message, /leave saved changes pending/i);
+    Assert.match(catalogs[1].providerUpdateHelp.message, /сохраняет состояние маршрутизации/iu);
+    Assert.match(catalogs[1].providerUpdateActiveHelp.message, /сохранённые изменения ждут применения/iu);
     Assert.match(catalogs[0].providerUpdateChannel_HTTPS.message, /no author signature/i);
     Assert.match(catalogs[1].providerUpdateChannel_HTTPS.message, /без подписи автора/i);
     Assert.notStrictEqual(catalogs[0].providerUpdateSourceDate.message,

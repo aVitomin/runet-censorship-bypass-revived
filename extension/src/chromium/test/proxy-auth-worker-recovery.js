@@ -134,6 +134,33 @@ Mocha.describe('Chromium proxy-auth worker retry recovery', function() {
 
       });
 
+  Mocha.it('reuses an empty journal only until an attempt is stored or the worker restarts',
+      async function() {
+
+        const harness = await createRuntimeHarness();
+        const auth = harness.context.mv3ProxyAuth;
+        const details = createDetails('terminal-request');
+        const reads = harness.counts.storageGets;
+
+        await auth.clearProxyAuthAttempts(details);
+        await auth.clearProxyAuthAttempts(details);
+        Chai.expect(harness.counts.storageGets).to.equal(reads + 1);
+
+        const state = createAuthState(harness, [
+          createProxy(AUTH_HOST, AUTH_PORT, 'retry-user', createSecret('cleanup')),
+        ]);
+        await authorize(harness, state, details);
+        const restarted = await createRuntimeHarness({
+          initialSessionStorage: harness.getSessionStorage(),
+        });
+        Chai.expect(getAuthEntries(restarted)).to.have.length(1);
+        await restarted.context.mv3ProxyAuth.clearProxyAuthAttempts(details);
+        Chai.expect(getAuthEntries(restarted)).to.have.length(0);
+        await auth.clearProxyAuthAttempts(details);
+        Chai.expect(getAuthEntries(harness)).to.have.length(0);
+
+      });
+
   Mocha.it('completion clears only the completed request', async function() {
 
     const secret = createSecret('completion');
@@ -297,6 +324,9 @@ Mocha.describe('Chromium proxy-auth worker retry recovery', function() {
         Chai.expect(serialized.includes(secret)).to.equal(false);
         Chai.expect(serialized.includes(username)).to.equal(false);
         Chai.expect(getAuthEntries(harness)).to.deep.equal([]);
+        const reads = harness.counts.storageGets;
+        await harness.context.mv3ProxyAuth.clearProxyAuthAttempts(details);
+        Chai.expect(harness.counts.storageGets).to.equal(reads + 1);
 
       });
 

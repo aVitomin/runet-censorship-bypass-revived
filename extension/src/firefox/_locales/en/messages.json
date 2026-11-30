@@ -52,7 +52,7 @@
     "message": "Could not complete the source check."
   },
   "providerLifecycleControlHelp": {
-    "message": "Check the protection status above. Updated routing data alone does not confirm that routing is active."
+    "message": "Check the routing status above. Updated data alone does not confirm that routing is active."
   },
   "providerLifecycleHelp": {
     "message": "Check for updates → Verify data → Prepare → Apply update."
@@ -97,13 +97,13 @@
     "message": "Data updated"
   },
   "providerLifecycleAppliedOffHelp": {
-    "message": "The routing data was updated. Protection remains off."
+    "message": "Routing data updated. Routing stays off."
   },
   "providerLifecycleFailed": {
     "message": "Failed"
   },
   "providerLifecyclePreparationFailed": {
-    "message": "The update could not be prepared or applied. Check the protection status."
+    "message": "Could not prepare or apply the update. Check the routing status."
   },
   "providerLifecycleBusyHelp": {
     "message": "The update operation is in progress. Existing routing continues during preparation; saved settings stay pending."
@@ -121,7 +121,7 @@
     "message": "Import / Export"
   },
   "transferHelp": {
-    "message": "Manual transfer of saved settings, not synchronization. Files contain site rules and proxy addresses, but no usernames or passwords. Export ignores unsaved edits. Import saves settings without applying or turning protection on."
+    "message": "Move saved settings manually. The file contains site rules and proxy addresses. Usernames, passwords and unsaved edits are excluded. Import saves settings for review before Apply."
   },
   "transferExport": {
     "message": "Export settings"
@@ -277,16 +277,16 @@
     "message": "Review in Options"
   },
   "unifiedActive": {
-    "message": "Protection active"
+    "message": "Routing on"
   },
   "unifiedPending": {
-    "message": "Protection active — changes not applied"
+    "message": "Routing on — saved changes pending"
   },
   "unifiedApplying": {
     "message": "Applying…"
   },
   "unifiedInactive": {
-    "message": "Inactive"
+    "message": "Routing off"
   },
   "unifiedBlocked": {
     "message": "Action required"
@@ -334,7 +334,7 @@
     "message": "Independent Anticensority fork. Control website routing with Auto, Proxy and Direct rules."
   },
   "popupTitle": {
-    "message": "Protection status"
+    "message": "Routing status"
   },
   "popupSubtitle": {
     "message": "Firefox routing control"
@@ -346,28 +346,28 @@
     "message": "The extension state could not be read."
   },
   "popupStateOff": {
-    "message": "Protection is off"
+    "message": "Routing off"
   },
   "popupStateInitializing": {
-    "message": "Protection is starting"
+    "message": "Starting routing"
   },
   "popupStateActive": {
-    "message": "Protection is active"
+    "message": "Routing on"
   },
   "popupStateRecovered": {
-    "message": "Protection recovered"
+    "message": "Routing restored"
   },
   "popupStateBlocked": {
-    "message": "Protection is blocked"
+    "message": "Routing blocked"
   },
   "popupStateExternal": {
     "message": "Another controller has priority"
   },
   "popupHelpOff": {
-    "message": "Enable protection when you are ready."
+    "message": "Apply your settings to turn routing on."
   },
   "popupHelpInitializing": {
-    "message": "Requests that need protection remain blocked until recovery finishes."
+    "message": "Requests covered by the proxy routing rules stay blocked until recovery finishes."
   },
   "popupHelpActive": {
     "message": "Firefox is using the verified local routing configuration."
@@ -376,13 +376,13 @@
     "message": "The routing session was restored after the background page restarted."
   },
   "popupHelpBlocked": {
-    "message": "Routing is unavailable, so requests that need protection remain blocked. You can disable protection safely."
+    "message": "Routing is unavailable. Requests covered by the proxy rules stay blocked. You can turn off routing in the extension."
   },
   "popupHelpPrivateBlocked": {
     "message": "Private-window access was removed. Routing is blocked and can be disabled safely."
   },
   "popupHelpPrivateRequired": {
-    "message": "Allow this extension in private windows before enabling protection."
+    "message": "Allow the extension in private windows before applying settings."
   },
   "popupHelpExternal": {
     "message": "Firefox proxy control changed externally. This extension stopped routing and will not overwrite the other setting."
@@ -394,7 +394,7 @@
     "message": "Private-window access is required."
   },
   "popupErrorPrivateAccessCheck": {
-    "message": "Firefox did not return the private-window permission state. Protection was not enabled."
+    "message": "Firefox did not report the private-window permission. Check it and try again."
   },
   "popupErrorDataset": {
     "message": "Verified routing data is unavailable or damaged."
@@ -409,7 +409,7 @@
     "message": "Settings changed elsewhere. The current site state was reloaded; review it and try again."
   },
   "popupErrorGeneric": {
-    "message": "The operation could not be completed. Check the protection status above."
+    "message": "Could not complete the operation. Check the routing status above."
   },
   "popupOperationPending": {
     "message": "Operation in progress"
@@ -427,7 +427,7 @@
     "message": "Private-window access is required"
   },
   "permissionPrivateAccessExplanation": {
-    "message": "This extension currently controls Firefox's browser-wide proxy settings, which also affect private windows. Access is required so protection is not reported while private windows remain outside the extension's control."
+    "message": "Firefox shares proxy settings across regular and private windows. Allow the extension in private windows to enable routing."
   },
   "permissionPrivateAccessUnknown": {
     "message": "Firefox did not return the current permission state. Activation remains unavailable until the extension can verify it."
@@ -607,10 +607,10 @@
     "message": "Firefox"
   },
   "optionsProtectionState": {
-    "message": "Protection"
+    "message": "Routing"
   },
   "quickStartAnticensority": {
-    "message": "Anticensority uses built-in routing data. For listed sites, one compatible local Anticensority service, Tor Browser, or Tor is enough."
+    "message": "Proxy routes use Tor, Tor Browser, or another compatible local service."
   },
   "setupOpen": {
     "message": "Set up routing"
@@ -618,14 +618,11 @@
   "setupChoose": {
     "message": "Choose a routing source"
   },
-  "setupChooseHelp": {
-    "message": "Choose a source that works with the connection you can use."
-  },
   "setupAntifilterHelp": {
-    "message": "Use the Antifilter site list with your own proxy connection. Download the list and allow it to use your Proxy-rule connections."
+    "message": "Use the Antifilter site list with your own proxy."
   },
   "setupManualHelp": {
-    "message": "Use your own site rules. A Proxy rule needs an enabled proxy connection."
+    "message": "Set your own site rules. Add a connection to use Proxy."
   },
   "setupNext": {
     "message": "Continue"
@@ -724,7 +721,7 @@
     "message": "Built-in Anticensority routing data"
   },
   "optionsMaintenanceHelp": {
-    "message": "Check and verify routing data, then prepare an update. Applying verified data can keep protection active and does not apply saved changes."
+    "message": "Check for routing data updates. Applying verified data retains the active settings and leaves saved changes pending."
   },
   "optionsLocalDatasetTitle": {
     "message": "Current routing data"
@@ -733,7 +730,7 @@
     "message": "Routing data update"
   },
   "providerUpdateHelp": {
-    "message": "Update routing data checks the source and applies verified changes when protection is ready or off. Updates keep protection active and do not apply saved settings. Automatic checks run every 12 hours; blocked updates remain prepared for later."
+    "message": "Sources that support automatic updates are checked every 12 hours. An update keeps routing and applied settings in their current state. Saved settings stay pending. If blocked, the update stays ready for later."
   },
   "providerUpdateChannel": {
     "message": "Validation"
@@ -769,10 +766,10 @@
     "message": "Apply update"
   },
   "providerUpdateActionRequired": {
-    "message": "Resolve the protection status shown above before installing this update."
+    "message": "Resolve the routing problem shown above before applying the update."
   },
   "providerUpdateActiveHelp": {
-    "message": "Verified updates keep current user settings in use; saved changes stay pending. Applying does not turn protection off or enable it if it is off. Source data dates are separate from check dates. Data validation does not prove proxy availability."
+    "message": "Updates retain applied settings and leave saved changes pending. Routing stays on or off as it was. The source date and check time are shown separately. Check your proxy connection separately."
   },
   "providerUpdateChecked": {
     "message": "Routing data check completed."
@@ -844,7 +841,7 @@
     "message": "The saved settings could not be loaded."
   },
   "optionsReadOnlyHelp": {
-    "message": "Settings are read-only while Firefox protection is initializing or blocked. Resolve the reported state before editing."
+    "message": "Settings are read-only while Firefox starts routing or routing is blocked. Resolve the status shown above."
   },
   "optionsReadOnlyShort": {
     "message": "Read-only while initializing or blocked."
@@ -865,7 +862,7 @@
     "message": "Settings changed in another tab. The latest saved settings were loaded; review your changes before saving again."
   },
   "optionsErrorReadOnly": {
-    "message": "This operation is unavailable in the current protection state. Check the status shown above and try again."
+    "message": "This action is unavailable in the current routing state. Check the status and try again."
   },
   "optionsErrorValidation": {
     "message": "Review the highlighted routing or proxy values. The background validator rejected the configuration."
@@ -988,37 +985,37 @@
     "message": "Proxy settings are controlled externally. Open the extension for safe recovery."
   },
   "actionTitleApplying": {
-    "message": "Applying Firefox protection…"
+    "message": "Turning on Firefox routing…"
   },
   "actionTitleClearing": {
-    "message": "Turning off Firefox protection…"
+    "message": "Turning off Firefox routing…"
   },
   "actionTitleChecking": {
     "message": "Checking configured connection…"
   },
   "actionTitleLoading": {
-    "message": "Checking Firefox protection state…"
+    "message": "Checking Firefox routing…"
   },
   "actionTitleOff": {
-    "message": "Protection is off. Firefox uses its underlying proxy settings."
+    "message": "Routing off. Firefox uses its underlying proxy settings."
   },
   "actionTitleError": {
-    "message": "Firefox protection needs attention. Open the extension for details."
+    "message": "Firefox routing needs attention. Open the extension for details."
   },
   "actionTitleHealthWarning": {
     "message": "The last connection check failed. Open the extension to test again."
   },
   "actionTitleActiveAuto": {
-    "message": "Protection is active — Current site: Auto"
+    "message": "Routing on — Current site: Auto"
   },
   "actionTitleActiveProxy": {
-    "message": "Protection is active — Current site: Proxy"
+    "message": "Routing on — Current site: Proxy"
   },
   "actionTitleActiveDirect": {
-    "message": "Protection is active — Current site: Direct"
+    "message": "Routing on — Current site: Direct"
   },
   "actionTitleActiveUnavailable": {
-    "message": "Protection is active — Current page routing is unavailable"
+    "message": "Routing on — Current page unavailable for routing"
   },
   "healthConnectionTitle": {
     "message": "Connection check"
@@ -1057,13 +1054,13 @@
     "message": "The previous check was interrupted when the event page stopped."
   },
   "healthCode_HEALTH_CHECK_SUPERSEDED": {
-    "message": "Protection changed while the check was running."
+    "message": "Routing changed while the check was running."
   },
   "healthCode_HEALTH_CHECK_TIMEOUT": {
     "message": "The connection check timed out."
   },
   "healthCode_HEALTH_NOT_ACTIVE": {
-    "message": "Enable protection before checking the connection."
+    "message": "Turn on routing before checking the connection."
   },
   "healthCode_HEALTH_PROXY_CANDIDATE_UNAVAILABLE": {
     "message": "No enabled proxy candidate is available for this check."
@@ -1078,7 +1075,7 @@
     "message": "Sanitized diagnostics"
   },
   "diagnosticsRedactionHelp": {
-    "message": "This report excludes browsing URLs, proxy endpoints, credentials, authentication references, routing-data identifiers, and internal protection state."
+    "message": "The report excludes browsing URLs, proxy endpoints, credentials, authentication references, routing-data identifiers and internal routing state."
   },
   "diagnosticsExtensionVersion": {
     "message": "Extension version"
@@ -1087,7 +1084,7 @@
     "message": "Browser version"
   },
   "diagnosticsRuntimeState": {
-    "message": "Protection state"
+    "message": "Routing state"
   },
   "diagnosticsRecoveryState": {
     "message": "Recovery state"
@@ -1120,28 +1117,28 @@
     "message": "Download sanitized diagnostics"
   },
   "notificationsAttentionTitle": {
-    "message": "Protection notifications"
+    "message": "Routing notifications"
   },
   "notificationsAttentionEnabled": {
-    "message": "Firefox will notify you only when protection control is lost, recovery is blocked, or a requested connection check fails."
+    "message": "Firefox notifies you if the extension loses proxy control, recovery is blocked or a connection check fails."
   },
   "notificationsAttentionUnavailable": {
     "message": "Browser notifications are unavailable."
   },
   "notificationProtectionTitle": {
-    "message": "Protection needs attention"
+    "message": "Routing needs attention"
   },
   "notificationHealthTitle": {
     "message": "Connection check failed"
   },
   "notificationControlLoss": {
-    "message": "Another controller changed Firefox proxy settings. Protection stopped safely and was not resumed."
+    "message": "Firefox proxy settings changed outside Revived. Routing stopped."
   },
   "notificationPrivateAccessBlocked": {
-    "message": "Private-window access was removed. Protection is blocked and can be turned off safely."
+    "message": "Private-window access was removed. Routing is blocked. You can turn it off."
   },
   "notificationRecoveryBlocked": {
-    "message": "Firefox could not restore the protected session. Open the extension to review or turn it off."
+    "message": "Firefox could not restore routing. Open the extension to review or turn it off."
   },
   "notificationHealthFailure": {
     "message": "The requested proxy connection check failed. Open Maintenance to review the sanitized result."
@@ -1225,7 +1222,7 @@
     "message": "The source data date is unknown. A successful check does not confirm freshness."
   },
   "routingDataAge_OLD": {
-    "message": "The source data is over 30 days old. This warning does not turn protection off."
+    "message": "The source data is over 30 days old. Routing stays on if it was on."
   },
   "routingDataNoSource": {
     "message": "No downloadable list is selected. Choose a source in Settings."
@@ -1237,13 +1234,13 @@
     "message": "Routing data updated and applied. Pending settings were not applied."
   },
   "routingDataResult_PREPARED": {
-    "message": "Data prepared. Protection remains off or unchanged until you apply it."
+    "message": "Data prepared. Routing stays as it was."
   },
   "routingDataResult_DEFERRED": {
-    "message": "Data prepared, but could not be applied now. Review the protection status."
+    "message": "Data prepared. Applying it is unavailable right now. Check the routing status."
   },
   "routingDataResult_FAILED": {
-    "message": "Could not complete the update. Check the protection status and try again or open Settings."
+    "message": "Could not finish the update. Check the routing status and try again."
   },
   "routingDataResult_UNAVAILABLE": {
     "message": "Updating is unavailable for the current source."

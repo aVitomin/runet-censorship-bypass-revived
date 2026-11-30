@@ -52,6 +52,8 @@ export function planForPaths(inputPaths) {
   const runtimePaths = sourcePaths.filter((path) => !/\/(?:test|tests)\//u.test(path));
   const security = runtimePaths.some((path) =>
     /\/(?:background|provider)\//u.test(path) || isWithin(path, SOURCES.shared) ||
+    path === `${SOURCES.chromium}/pages/popup/index.js` ||
+    path === `${SOURCES.firefox}/pages/popup/index.js` ||
     /manifest(?:\.tmpl)?\.json$/u.test(path));
   const pac = runtimePaths.some((path) =>
     isWithin(path, `${TOOLING_ROOT}/src`) &&
@@ -59,8 +61,7 @@ export function planForPaths(inputPaths) {
   const dependencies = paths.some((path) =>
     /(?:^|\/)package(?:-lock)?\.json$/u.test(path) ||
     isWithin(path, '.github/workflows') || /\/vendor\//u.test(path));
-  const release = paths.some((path) =>
-    /(?:^|\/)(?:RELEASE_PROCESS|FIREFOX_RELEASE_BUILD)\.md$/u.test(path) ||
+  const release = sourcePaths.some((path) =>
     /\/scripts\/package-(?:chromium|firefox)-release\.js$/u.test(path) ||
     path === `${TOOLING_ROOT}/src/tooling/repository-root.js`);
   const tooling = sourcePaths.some((path) =>

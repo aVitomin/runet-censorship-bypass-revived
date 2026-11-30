@@ -137,10 +137,6 @@ dd {
   font-weight: var(--ui-font-weight-bold);
 }
 
-.setup-choices legend {
-  padding: 0 0 var(--ui-space-0-5);
-}
-
 .setup-choice {
   display: flex;
   gap: var(--ui-space-1);

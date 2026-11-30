@@ -7,11 +7,9 @@ Use the [current channel record](../release-current.json) for published versions
 - **English:** Runet Censorship Bypass — Revived.
 - **Russian:** Обход блокировок Рунета — Revived.
 - Chrome reads the localized name from the package manifest. Both Revived names
-  are part of version 1.0.1; keep them when updating the existing store item.
-- Keep the existing extension ID and store URL. Canonical homepage, support and
-  privacy destinations are in the
-  [link audit](LINK_AUDIT_1_0.md#revived-preparation--2026-10-28).
-  Check all three destinations when changing the listing.
+  identify the existing store item.
+- Keep the existing extension ID and store URL. Verify the links to the
+  [guide](../user/GUIDE.md), [support](../../SUPPORT.md) and [privacy notice](PRIVACY.md).
 
 ## Short description
 
@@ -25,112 +23,40 @@ them from the manifest. Check both locales in the candidate when changing the
 
 ## Long description — English
 
-Runet Censorship Bypass — Revived is an independent Anticensority fork. Choose
-how Chrome connects to sites: follow automatic rules, use a configured proxy,
-or connect directly. In **Overview**, choose a routing source. Antizapret can use the provider’s proxies for matching sites. Proxy connections come from the routing provider, your own
-proxy, or a separately running local service.
+Choose which sites use a proxy in Chrome. Set rules for one host or a domain
+and its subdomains. Choose Auto, Proxy or Direct from the site panel. Save
+records changes. Apply activates them.
 
-- Choose Auto, Proxy or Direct for a site, an exact host or a domain with subdomains.
-- Use a built-in or custom PAC source, the optional Antifilter list, or Only my rules and connections.
-- Check online sources for updates in the popup. It shows the source date and the last successful check separately.
-- Open Website resources from the popup and start capture to review hosts requested by the current regular tab. Save selected hosts as browser-wide Proxy rules and apply them when ready. Results stay in the open tool.
-- Configure your own proxies or connect to separately running Tor, Tor Browser or WARP.
-- Save settings for review, then Apply them. Existing settings stay active until Apply.
-- Transfer settings with import preview and create a separate sanitized support report.
-- Check proxy connection status.
-- Choose a light, dark or system appearance in Options; the popup uses the same theme.
+Open Settings, then Overview, to set up a source. Online Antizapret can use
+its provider's proxies. If the download fails, import a trusted Antizapret
+PAC under Antizapret (local file) and configure your own connection. Antifilter
+also needs your own proxy. For manual rules, choose Only my rules and connections.
 
-Auto follows the selected source and rules; it can use a proxy. Explicit Direct
-takes priority over Proxy. Proxy needs a suitable enabled connection. Updates
-do not turn routing on or activate pending settings. The popup asks before
-including other saved changes; unsaved Options edits are not included.
+Your selected proxy receives the destination and the traffic that its protocol
+exposes. Chrome may send configured credentials to a matching proxy during
+authentication. Some Chrome/PAC errors can lead to a direct connection.
+Revived manages routes in the browser.
 
-To get started, choose Antizapret if its service is available on your connection.
-It can use its own proxies for sites its rules match when source proxies are
-enabled. If the download is unavailable, import a trusted PAC under **Antizapret (local file)**.
-Configure and enable your own proxy, then save and apply. This mode can route public hosts through that proxy even when they are outside the list. Explicit Direct rules still apply. To update the rules, import a fresh file.
-
-Antifilter supplies an exact-host list and uses your enabled Proxy-rule
-connections with your consent. Save changes, select Apply, then reload a site
-covered by the source or your rule. Check its mode in the popup and confirm the
-page loads. Old or unknown source dates show a warning without switching routing off.
-
-Settings and configured proxy credentials are stored in your browser profile.
-The extension has no developer telemetry or cloud synchronization. When a
-request goes through a proxy, the proxy sees the destination and the traffic
-its protocol exposes. If a matching proxy requests authentication for an
-authorized route, Chrome can send the configured proxy credentials to that
-proxy. An HTTPS proxy protects the connection to the proxy with TLS. For a
-normally tunneled HTTPS site, the proxy sees the destination while the browser's
-TLS connection to the site protects page content. Source servers receive
-download requests and connection metadata such as IP address. Connection checks
-can contact the destination and redirects. Settings exports omit credentials and
-custom-source URLs and still include site rules and proxy addresses.
-
-The active indicator confirms routing control, not connectivity or anonymity.
-The extension does not guarantee bypass or encryption, and does not route other
-applications. Some Chromium/PAC errors can lead to a direct connection.
-SOCKS authentication depends on the browser.
-
-[Guide](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md) ·
-[Help](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) ·
-[Privacy](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md)
+[Guide](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary) ·
+[Help](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english) ·
+[Privacy](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english)
 
 ## Полное описание — русский
 
-«Обход блокировок Рунета — Revived» — независимый форк Anticensority.
-Выбирайте, как Chrome открывает сайты: по автоматическим правилам, через
-настроенный прокси или напрямую. Подключение обеспечивает провайдер
-маршрутизации, ваш прокси или отдельно запущенная локальная служба.
+Выбирайте, какие сайты Chrome открывает через прокси. Задавайте правила для
+отдельного хоста или домена с поддоменами. В панели сайта можно выбрать «Авто»,
+«Через прокси» или «Напрямую». Сохраните изменения и примените их.
 
-В «Обзоре» выберите источник правил. Для подходящих сайтов Antizapret может использовать прокси источника.
+Откройте «Настройки → Обзор», чтобы выбрать источник. Онлайн-источник Antizapret
+может использовать прокси провайдера. Если загрузка не удалась, импортируйте
+доверенный PAC через «Антизапрет (локальный файл)» и настройте своё подключение.
+Для Antifilter тоже нужен свой прокси. Для ручной настройки выберите «Только мои
+правила и подключения».
 
-- Режимы «Авто», «Прокси» и «Напрямую» для одного хоста или домена с поддоменами.
-- Встроенный или свой PAC-источник, дополнительный список Antifilter либо режим «Только мои правила и подключения».
-- Проверка обновлений сетевых источников из панели. Дата данных и время последней успешной проверки показаны отдельно.
-- Откройте «Ресурсы сайта» в панели и запустите сбор. Просмотрите хосты текущей обычной вкладки и сохраните выбранные хосты как правила «Прокси» для всего браузера. Чтобы правила начали действовать, нажмите «Применить». Результаты сбора хранятся только в открытом инструменте.
-- Собственные прокси и подключение к отдельно запущенным Tor, Tor Browser или WARP.
-- Сохранение настроек отдельно от применения: прежние продолжают действовать до «Применить».
-- Перенос настроек с предварительным просмотром и отдельный очищенный отчёт для поддержки.
-- Проверка подключения через прокси.
-- Светлая, тёмная или системная тема: настройки и панель используют один выбор.
-
-«Авто» следует выбранному источнику и правилам, поэтому может использовать
-прокси. Явное «Напрямую» приоритетнее «Прокси». Для «Прокси» нужно подходящее
-включённое подключение. Обновление базы не включает маршрутизацию и не применяет
-отложенные настройки. Панель спрашивает перед применением других сохранённых
-изменений; несохранённые правки настроек в применение не входят.
-
-Для первого запуска выберите Antizapret, если сервис доступен на вашем
-подключении. Если использование прокси источника включено, сайты, подходящие
-под его правила, могут открываться через прокси Antizapret. Если загрузка
-недоступна, откройте «Антизапрет (локальный файл)» и импортируйте доверенный PAC.
-Настройте и включите свой прокси, затем сохраните и примените изменения. Этот режим может направлять через ваш прокси публичные сайты вне списка.
-Явные правила «Напрямую» сохраняют приоритет. Для обновления импортируйте свежий файл.
-
-Antifilter
-предоставляет список точных имён сайтов и с вашего разрешения использует
-подключения для правил «Прокси». Сохраните изменения, нажмите «Применить»
-и перезагрузите сайт из списка источника или своего правила. Проверьте режим
-сайта в панели расширения и убедитесь, что страница загружается. Предупреждение
-о старой или неизвестной дате базы не отключает маршрутизацию.
-
-Настройки и учётные данные прокси хранятся в профиле браузера. Телеметрии
-разработчика и облачной синхронизации нет. Прокси видит адрес назначения и
-доступную его протоколу часть трафика. Если прокси, соответствующий применённому
-маршруту, запрашивает аутентификацию, Chrome может передать ему настроенные
-учётные данные. HTTPS-прокси защищает соединение с прокси с помощью TLS.
-При обычном туннелировании HTTPS прокси видит адрес назначения, а соединение
-браузера с сайтом по TLS защищает содержимое страницы. Серверы источников
-получают запросы загрузки и данные подключения, например IP-адрес. Проверки
-соединения могут обращаться к сайту и адресам переадресации. Файл настроек
-содержит правила сайтов и адреса прокси. Учётные данные и URL своих источников
-из него исключены.
-
-Активный статус подтверждает управление маршрутами, а не доступность сайтов
-или анонимность. Гарантий обхода и шифрования нет; другие приложения не
-маршрутизируются. При некоторых ошибках Chromium/PAC возможен прямой выход.
-Поддержка авторизации SOCKS зависит от браузера.
+Прокси видит адрес назначения и доступную его протоколу часть трафика.
+Chrome может передать настроенные учётные данные подходящему прокси при
+авторизации. При некоторых ошибках Chrome или PAC возможно прямое соединение.
+Revived управляет маршрутами в браузере.
 
 [Руководство](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md) ·
 [Помощь](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) ·

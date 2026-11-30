@@ -785,15 +785,16 @@
   function normalizeProxyAuthEvent(value) {
 
     const source = isObject(value) ? value : {};
+    const isProxy = source.isProxy === true;
     return {
       type: normalizeNullableString(source.type) || 'event',
       at: normalizeNullableNumber(source.at) || Date.now(),
-      requestId: normalizeNullableString(source.requestId),
-      isProxy: source.isProxy === true,
-      host: normalizeNullableString(source.host),
-      port: normalizeNullableString(source.port),
-      hasCredentials: source.hasCredentials === true,
-      username: redactProxyAuthUsername(source.username || ''),
+      requestId: isProxy ? normalizeNullableString(source.requestId) : null,
+      isProxy,
+      host: isProxy ? normalizeNullableString(source.host) : null,
+      port: isProxy ? normalizeNullableString(source.port) : null,
+      hasCredentials: isProxy && source.hasCredentials === true,
+      username: isProxy ? redactProxyAuthUsername(source.username || '') : '',
       message: normalizeNullableString(source.message),
     };
 

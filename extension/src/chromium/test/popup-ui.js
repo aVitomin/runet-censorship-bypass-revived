@@ -530,7 +530,7 @@ describe('Chromium popup UI', () => {
     })});
     harness.start();
     await flushUi();
-    expect(harness.root.textContent).to.include('Protection active');
+    expect(harness.root.textContent).to.include('Routing on');
     expect(harness.root.textContent).to.include('Proxy sign-in unavailable');
     expect(harness.root.textContent).to.include('Restart the browser');
 
@@ -555,7 +555,7 @@ describe('Chromium popup UI', () => {
     expect(harness.calls.filter((call) => call.method === 'refreshRoutingData')).to.have.length(1);
     expect(harness.calls.some((call) => /apply|save|set/i.test(call.method))).to.equal(false);
     expect(getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct').checked).to.equal(true);
-    expect(harness.root.textContent).to.include('could not be applied now');
+    expect(harness.root.textContent).to.include('Applying it is unavailable right now');
     expect(harness.root.textContent).not.to.include('synthetic-secret');
   });
 
@@ -592,7 +592,7 @@ describe('Chromium popup UI', () => {
     const harness = createPopupHarness({state});
     harness.start();
     await flushUi();
-    expect(harness.root.textContent).to.include('Protection active');
+    expect(harness.root.textContent).to.include('Routing on');
     expect(harness.root.textContent).to.include('Saved sourceAntifilter');
     expect(harness.root.textContent).to.include('Active routing dataAnticensority');
     const direct = getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct');

@@ -45,6 +45,7 @@ const POPUP_STATES = Object.freeze([
   'blocked',
   'health-warning',
 ]);
+const FIREFOX_POPUP_STATES = Object.freeze([...POPUP_STATES, 'recovery']);
 const LOCALES = Object.freeze(['en', 'ru']);
 const SCALES = Object.freeze([1, 1.25, 1.5]);
 const OPTIONS = Object.freeze({
@@ -160,6 +161,11 @@ function fixtureSource(target) {
     autoUpdate: {
       enabled: true, intervalHours: 12, lastSuccessfulUpdateAt: now, error: null
     },
+    routingData: {
+      source: 'anticensority', sourceUpdatedAt: now, lastCheckedAt: now,
+      canCheck: true, updating: false,
+      active: !['off', 'pending', 'external', 'blocked'].includes(name)
+    },
     proxyCandidates: {available: true, labels: ['Local Tor']},
     quickProxies: {
       usePacScriptProxies: true,
@@ -190,9 +196,10 @@ function fixtureSource(target) {
   function stateFor(sender) {
     const query = new URL(sender && sender.url || 'moz-extension://qa/').searchParams;
     const name = query.get('qaState') || 'off';
-    const ready = ['auto', 'proxy', 'direct', 'active', 'health-warning'].includes(name);
+    const ready = ['auto', 'proxy', 'direct', 'active', 'health-warning', 'pending'].includes(name);
     const external = name === 'external';
     const blocked = name === 'blocked';
+    const recovery = name === 'recovery';
     const mode = name === 'proxy' || name === 'health-warning' ? 'PROXY' :
       name === 'direct' ? 'DIRECT' : 'AUTO';
     const capabilities = {
@@ -200,17 +207,17 @@ function fixtureSource(target) {
       browser: 'FIREFOX',
       manifestVersion: 3,
       runtimeModel: 'BACKGROUND_EVENT_PAGE',
-      runtimeState: ready ? 'READY' : external || blocked ? 'FAILED' : 'OFF',
-      durableIntent: ready || blocked ? 'ON' : 'OFF',
-      recoveryStatus: external ? 'BLOCKED_CONTROL_LOSS' :
+      runtimeState: ready ? 'READY' : external || blocked || recovery ? 'FAILED' : 'OFF',
+      durableIntent: ready || blocked || recovery ? 'ON' : 'OFF',
+      recoveryStatus: recovery ? 'FAILED' : external ? 'BLOCKED_CONTROL_LOSS' :
         blocked ? 'BLOCKED_PRIVATE_ACCESS' : ready ? 'ACTIVE' : 'OFF',
-      recoveryFailureCode: external ? 'CONTROL_LOSS' :
+      recoveryFailureCode: recovery ? 'NO_USABLE_PROVIDER_DATASET' : external ? 'CONTROL_LOSS' :
         blocked ? 'BLOCKED_PRIVATE_ACCESS' : null,
       privateWindowAccess: blocked ? 'DENIED' : 'GRANTED',
       routingImplemented: true,
       activationSupported: true,
       providerDatasetImplemented: true,
-      providerDatasetAvailable: true,
+      providerDatasetAvailable: !recovery,
       providerUpdateImplemented: true,
       providerUpdateConfigured: false
     };
@@ -236,9 +243,9 @@ function fixtureSource(target) {
       diagnostics: {
         schemaVersion: 1,
         generatedAt: 1700000000000,
-        extensionVersion: '0.0.4.0',
+        extensionVersion: browser.runtime.getManifest().version,
         browserName: 'Firefox',
-        browserVersion: '154.0.1',
+        browserVersion: null,
         runtimeState: capabilities.runtimeState,
         durableIntent: capabilities.durableIntent,
         recoveryStatus: capabilities.recoveryStatus,
@@ -257,6 +264,9 @@ function fixtureSource(target) {
     const providerUpdate = {
       schemaVersion: 1,
       trustConfigured: false,
+      updateConfigured: false,
+      updateChannel: 'NONE',
+      sourceUpdatedAt: null,
       automaticChecksEnabled: false,
       status: 'NOT_CONFIGURED',
       updateAvailable: false,
@@ -264,24 +274,35 @@ function fixtureSource(target) {
       stagedDatasetVersion: null,
       lastCheckAt: null,
       lastSuccessfulCheckAt: null,
-      lastCheckStatus: 'NOT_CONFIGURED',
-      errorCategory: 'TRUST_NOT_CONFIGURED'
+      lastCheckStatus: 'NEVER',
+      errorCategory: null
     };
-    return {capabilities, operational, providerUpdate, site};
+    const configuration = {
+      savedRevision: 7, effectiveId: ready ? 'visual-qa-generation' : null,
+      active: ready, pending: name === 'pending', applying: false,
+      blocked: external || blocked, reason: capabilities.recoveryFailureCode,
+      pendingCategories: name === 'pending' ? ['siteRules'] : []
+    };
+    const routingData = {
+      source: 'anticensority', sourceUpdatedAt: 1700000000000,
+      lastCheckedAt: null, canCheck: true, updating: false, active: ready
+    };
+    return {capabilities, operational, providerUpdate, site, configuration, routingData, recovery};
   }
   browser.runtime.onMessage.addListener((message, sender) => {
-    const state = stateFor(sender);
+    const {capabilities, operational, providerUpdate, site, configuration, routingData, recovery} =
+      stateFor(sender);
     let result;
-    if (message.type === 'firefox.capabilities.get') {
-      result = state.capabilities;
-    } else if (message.type === 'firefox.site.get') {
-      result = state.site;
-    } else if (message.type === 'firefox.operational.get') {
-      result = state.operational;
-    } else if (message.type === 'firefox.settings.get') {
-      result = {revision: 7, settings};
-    } else if (message.type === 'firefox.provider.update.get') {
-      result = state.providerUpdate;
+    if (message.type === 'firefox.popup.get') {
+      if (recovery) {
+        return Promise.resolve({ok: false, error: {code: 'SETTINGS_STATE_UNAVAILABLE'}});
+      }
+      result = {capabilities, site, operational, configuration, routingData};
+    } else if (message.type === 'firefox.capabilities.get') {
+      result = capabilities;
+    } else if (message.type === 'firefox.options.get') {
+      result = {capabilities, settings: {revision: 7, settings}, operational,
+        providerUpdate, configuration};
     } else {
       return Promise.resolve({ok: false, error: {code: 'UI_RPC_FAILED'}});
     }
@@ -575,7 +596,14 @@ function firefoxPreferences(port, locale, scale) {
 
   return [
     'user_pref("app.update.auto", false);',
+    'user_pref("app.update.background.enabled", false);',
+    'user_pref("app.update.checkInstallTime", false);',
+    'user_pref("app.update.disabledForTesting", true);',
     'user_pref("app.update.enabled", false);',
+    'user_pref("app.update.service.enabled", false);',
+    'user_pref("app.update.url", "http://127.0.0.1:9/disabled");',
+    'user_pref("extensions.update.enabled", false);',
+    'user_pref("extensions.systemAddon.update.enabled", false);',
     'user_pref("browser.shell.checkDefaultBrowser", false);',
     'user_pref("datareporting.policy.dataSubmissionEnabled", false);',
     'user_pref("extensions.allowPrivateBrowsingByDefault", true);',
@@ -652,10 +680,13 @@ async function captureFirefoxSession(
     });
     const origin = await FirefoxSmoke.extensionOrigin(client);
     report.browsers.firefox = FirefoxSmoke.firefoxVersion(options.firefoxBin);
-    for (const state of POPUP_STATES) {
+    const messages = JSON.parse(Fs.readFileSync(
+        Path.join(copy, '_locales', locale, 'messages.json'), 'utf8',
+    ));
+    for (const state of FIREFOX_POPUP_STATES) {
       await client.command('WebDriver:SetWindowRect', {
         height: 900,
-        width: state === 'off' && scale === 1.5 ? 300 : 420,
+        width: ['off', 'recovery'].includes(state) && scale === 1.5 ? 300 : 420,
         x: 0,
         y: 0,
       });
@@ -667,24 +698,23 @@ async function captureFirefoxSession(
           client,
           'return document.querySelector("#popup-root[aria-busy=\\"false\\"]") !== null;',
       );
-      const ifRendered = await firefoxExecute(
-          client, 'return document.querySelector(".site-card") !== null;',
-      );
+      const ifRendered = await firefoxExecute(client, `
+        if (arguments[0] === 'recovery') {
+          const buttons = Array.from(document.querySelectorAll('.control-card .actions button'));
+          return !document.querySelector('.site-card') && buttons.length === 2 &&
+            buttons[0].textContent === arguments[1] &&
+            buttons[1].textContent === arguments[2];
+        }
+        return document.querySelector('.site-card') !== null;
+      `, [state, messages.actionRetry.message, messages.popupTurnOff.message]);
       if (!ifRendered) {
         const body = await firefoxExecute(client, 'return document.body.innerText;');
         throw new Error(`Firefox fixture did not render: ${JSON.stringify({body})}`);
       }
       if (state === 'pending') {
-        await firefoxExecute(client, `
-          const input = document.querySelector(
-            'input[name="site-mode"][value="DIRECT"]'
-          );
-          input.click();
-          return true;
-        `);
         await firefoxWait(
             client,
-            'return document.querySelector(".site-card .pill.warning") !== null;',
+            'return document.querySelector(".site-card .pending-note") !== null;',
         );
       }
       const audit = await firefoxAudit(client, 'popup');
@@ -763,9 +793,8 @@ function summarize(report) {
 
   const counts = {};
   for (const engine of Object.keys(report.browsers)) {
-    const expected =
-      POPUP_STATES.length * LOCALES.length * SCALES.length +
-      OPTIONS[engine].length * LOCALES.length * SCALES.length;
+    const states = engine === 'firefox' ? FIREFOX_POPUP_STATES : POPUP_STATES;
+    const expected = (states.length + OPTIONS[engine].length) * LOCALES.length * SCALES.length;
     counts[engine] = report.captures.filter((item) =>
       item.engine === engine).length;
     Assert.equal(counts[engine], expected);
@@ -811,6 +840,7 @@ async function main() {
       locales: LOCALES,
       optionsSections: OPTIONS,
       popupStates: POPUP_STATES,
+      firefoxPopupStates: FIREFOX_POPUP_STATES,
       screenshotsTracked: false,
     },
   };
