@@ -17,8 +17,8 @@ Keep the existing AMO entry, Gecko ID and public URL. Verify both localized desc
 - **Hosted privacy policy:** use the full approved [privacy notice](PRIVACY.md) for AMO’s policy text. Verify the rendered policy page separately from the privacy link in the description.
 - **Russian title:** Обход блокировок Рунета — Revived.
 - **Russian summary:** Выбирайте, какие сайты Firefox открывает через прокси. Используйте готовые списки или свои правила и подключения.
-- **Screenshots:** use a shared gallery with localized captions. Link to the
-  [Russian](../assets/releases/1.1.1/README.md) and [English](../assets/releases/1.1.1/README.md#english)
+- **Screenshots:** AMO displays one shared gallery and translates its captions. Link to the
+  [Russian](../assets/releases/1.2.0/README.md) and [English](../assets/releases/1.2.0/README.md#english)
   captures from the corresponding description.
 
 The summary is deliberately below Mozilla's 250-character limit. The
@@ -29,48 +29,31 @@ in the live submission form.
 
 ## Description — English
 
-Choose which sites use a proxy in Firefox. Set rules for one host or a domain
-and its subdomains. Select Auto, Proxy or Direct in the site panel. Save changes,
-then apply them.
+Choose which sites Firefox opens through a proxy. Set a rule for one site or a domain and its subdomains. Open the extension panel to see the current mode and switch between Auto, Proxy and Direct. Use Save and then Apply to turn on your changes.
 
-Allow the extension in private windows so it can manage Firefox's shared proxy
-settings. Open Settings, then Overview. Antizapret and Antifilter need your own
-proxy. For Antizapret, download the rules or import a compatible PAC. In Auto,
-your proxy can serve public domains outside the list. Use Direct for exceptions.
-Anticensority proxy routes use a compatible local service such as Tor.
+For first-time setup, allow the extension in private windows so it can manage Firefox’s shared proxy settings. In Settings → Overview, pick a source. You’ll need your own proxy for Antizapret or Antifilter. To use Antizapret, download the rules or import a compatible PAC file. Auto can also send public sites outside the list through your proxy. Set those sites to Direct if you want to open them without the extension’s proxy. The built-in Anticensority rules can use a compatible local proxy such as Tor.
 
-The proxy receives the destination and the traffic its protocol exposes.
-Firefox can send configured proxy credentials when that proxy requests them.
-The configured DNS resolver can receive a hostname when Antizapret needs an
-IP address. There is no developer telemetry.
+Your proxy can see where you connect and the traffic its protocol exposes. Firefox may send saved sign-in details to the configured proxy when it asks for them. If Antizapret needs an IP address, the configured DNS resolver may receive the site name. Revived sends no telemetry to its developer.
 
-[Guide](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary) ·
-[Help](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english) ·
-[Privacy](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english) ·
-[Screenshots](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/assets/releases/1.1.1/README.md#english)
+Guide — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary
+Help — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english
+Privacy — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english
+Firefox screenshots in English — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/assets/releases/1.2.0/README.md#english
+
 
 ## Полное описание — русский
 
-Выбирайте, какие сайты Firefox открывает через прокси. Добавляйте правила для
-отдельного хоста или домена с поддоменами. Выберите «Авто», «Через прокси» или
-«Напрямую» в панели сайта. Сохраните изменения и примените их.
+Решайте, какие сайты Firefox будет открывать через прокси. Задайте правило для одного сайта или сразу для домена со всеми поддоменами. В панели расширения видно, какой режим выбран. Там же его можно переключить на «Авто», «Через прокси» или «Напрямую». Чтобы новое правило заработало, сохраните его и нажмите «Применить».
 
-Разрешите работу в приватных окнах. Это нужно для общей настройки прокси Firefox.
-Откройте «Настройки → Обзор». Для Antizapret и Antifilter нужен свой прокси.
-Для Antizapret загрузите правила или импортируйте совместимый PAC. В режиме
-«Авто» публичные сайты вне списка тоже могут идти через ваш прокси. Для
-исключений добавьте правило «Напрямую». Прокси-маршруты Anticensority используют
-совместимую локальную службу, например Tor.
+При первом запуске разрешите расширению работу в приватных окнах. Так Firefox даст ему доступ к общей настройке прокси. Затем выберите источник в разделе «Настройки → Обзор». Для Антизапрета и Antifilter понадобится свой прокси. Правила Антизапрета можно загрузить или импортировать из совместимого PAC-файла. В режиме «Авто» через ваш прокси могут открываться и сайты вне списка. Чтобы открыть такой сайт напрямую, выберите «Напрямую». Встроенные правила Anticensority могут использовать совместимый локальный прокси, например Tor.
 
-Прокси видит адрес назначения и доступную его протоколу часть трафика.
-При авторизации Firefox может передать этому прокси настроенные учётные данные.
-Когда Antizapret нужен IP-адрес, настроенный DNS-резолвер может получить имя сайта.
-Телеметрии разработчика нет.
+Прокси видит, куда вы подключаетесь. Какую часть трафика он видит, зависит от протокола. Firefox может передать настроенному прокси данные для входа, если тот их запросит. Когда Антизапрету нужен IP-адрес, настроенный DNS-сервер может получить имя сайта. Revived не отправляет разработчику телеметрию.
 
-[Руководство](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md) ·
-[Помощь](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) ·
-[Приватность](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md) ·
-[Снимки интерфейса на русском](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/assets/releases/1.1.1/README.md)
+Руководство — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md
+Помощь — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md
+Приватность — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md
+Снимки Firefox на русском — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/assets/releases/1.2.0/README.md
+
 
 ## Reviewer materials
 

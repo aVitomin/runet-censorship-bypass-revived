@@ -1,6 +1,6 @@
 # 1.0 visual preparation
 
-For current store images, see the [1.1.1 gallery](../releases/1.1.1/README.md#english).
+For current store images, see the [1.2.0 gallery](../releases/1.2.0/README.md#english).
 The captures on this page and in the [1.0 gallery](../releases/1.0/README.md)
 document historical visual preparation.
 

@@ -60,7 +60,7 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
   listings or claiming a verified homepage domain the publisher does not own.
 - [ ] Verify [screenshots and provenance](../assets/store/README.md) against the
   final package: truthful state, readable text, correct dimensions, no private
-  data. The [1.1.1 gallery](../assets/releases/1.1.1/README.md#english) contains the site
+  data. The [1.2.0 gallery](../assets/releases/1.2.0/README.md#english) contains the site
   panel and four settings views per browser and language. If a popup screenshot is used, distinguish
   a native browser popup from a standalone page; check browser-supplied labels.
 - [ ] Repeat reviewer/browser QA on the exact candidate: clean off, private
@@ -157,8 +157,10 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
 
 - [ ] Record public versions separately for Firefox, Chrome and manual downloads,
   with the verification date. A publisher-reported pending review is not public availability.
-- [ ] Check both listing languages, screenshot captions, current guide, support and
-  privacy links. Keep previous guide URLs useful with a link to the current edition.
+- [ ] Open both public listing locales. Read the actual screenshot pixels and
+  captions separately. Chrome has localized image sets. Firefox Add-ons uses
+  one gallery with translated captions. Verify the alternate-language gallery
+  link in each Firefox description and test guide, support and privacy links.
 - [ ] For a signed Firefox update, compare the payload with the trusted artifact and
   verify permanent update/restart with OFF, applied and pending settings preserved.
   Test profiles must not overwrite browser proxy preferences during restart.
@@ -167,6 +169,7 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
   the link audit and both listing templates too. Preserve published tags and earlier assets.
 - [ ] When release communications are authorized, add one concise news comment with
   verified channel status and reply to related implemented feature requests with
-  the version, instructions and remaining channel limitations. Check for duplicates.
+  the version, instructions and remaining channel limitations. Check for duplicates
+  and record the published permalink in the handoff.
 - [ ] Keep unresolved channels or defects in the handoff with an explicit next step;
   do not describe partial delivery as complete.
