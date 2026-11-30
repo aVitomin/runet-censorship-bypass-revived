@@ -1,0 +1,226 @@
+{
+  "version": "1.2.0",
+  "releaseCommit": "4850b63f7e339681cde524134a413488c417a682",
+  "images": [
+    {
+      "browser": "chromium",
+      "locale": "ru",
+      "file": "chromium/ru/01-current-site.png",
+      "surface": "native popup",
+      "pixels": [
+        422,
+        510
+      ],
+      "sha256": "3540c36fbe1ce1baa82b9299020aefce52aba6750d3e0b7db490fdb838a963d5"
+    },
+    {
+      "browser": "chromium",
+      "locale": "ru",
+      "file": "chromium/ru/02-routing-source.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "fb87ef969169740bac154de822972aa3ed8e9d79a6e7c64239126e2f7f417853"
+    },
+    {
+      "browser": "chromium",
+      "locale": "ru",
+      "file": "chromium/ru/03-site-rules.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "b2ee6669c770a510d680dac55d89fbc313c5907530bbc2237c5945eb1ff440bc"
+    },
+    {
+      "browser": "chromium",
+      "locale": "ru",
+      "file": "chromium/ru/04-connections.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "c20de0ffd343690d9fe47de7aac6793b69e06358052bf0f8dec95da97d3f6858"
+    },
+    {
+      "browser": "chromium",
+      "locale": "ru",
+      "file": "chromium/ru/05-overview.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "971468b06658c0e9f2ca2eef8552430689f3e1311e152a163b727994f01a1503"
+    },
+    {
+      "browser": "chromium",
+      "locale": "en",
+      "file": "chromium/en/01-current-site.png",
+      "surface": "native popup",
+      "pixels": [
+        422,
+        510
+      ],
+      "sha256": "299b78a3c111b9d9fd5a8494bf565ff57fc00bfd50d7302cb71405ef5ca41f18"
+    },
+    {
+      "browser": "chromium",
+      "locale": "en",
+      "file": "chromium/en/02-routing-source.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "78102ca678c723a9076f3177be83896a2d8cded96e9fec5537cd92f6cd7b45fc"
+    },
+    {
+      "browser": "chromium",
+      "locale": "en",
+      "file": "chromium/en/03-site-rules.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "62b745eae4b882f77e931ec3c6b0662212990f1be1ed8ad7e7fbcb3007d76dac"
+    },
+    {
+      "browser": "chromium",
+      "locale": "en",
+      "file": "chromium/en/04-connections.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "41dbd8078ffac1bcdd87c27c537454fb69af0643e61f7f959740b30b74e69ff9"
+    },
+    {
+      "browser": "chromium",
+      "locale": "en",
+      "file": "chromium/en/05-overview.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        900
+      ],
+      "sha256": "fcb5ac3a5f4a8211af67e8111d9163dc0a0a1c55f6bdd987e026899f17917356"
+    },
+    {
+      "browser": "firefox",
+      "locale": "ru",
+      "file": "firefox/ru/01-current-site.png",
+      "surface": "native popup",
+      "pixels": [
+        392,
+        600
+      ],
+      "sha256": "2d2986b53b7d5da37906c4c1b2e62f3a2ffd559c822f3fffc421970c9ec91c01"
+    },
+    {
+      "browser": "firefox",
+      "locale": "ru",
+      "file": "firefox/ru/02-routing-source.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "96f38a25c47a27746f716c65c3b0d2b7413b0999cafade9afda16a36a893346c"
+    },
+    {
+      "browser": "firefox",
+      "locale": "ru",
+      "file": "firefox/ru/03-site-rules.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "c3791208e5f56b24dcb7c3267fb576c85d8b8cb0cdc6a3dc5ace144c25165ed9"
+    },
+    {
+      "browser": "firefox",
+      "locale": "ru",
+      "file": "firefox/ru/04-connections.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "9dc0ce282424c9a118e09e7b00ae2b74a0accdb190289da305665f16b1720ef5"
+    },
+    {
+      "browser": "firefox",
+      "locale": "ru",
+      "file": "firefox/ru/05-overview.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "fface218cb091ad52d6781077e39a693cf5eb73a146606605c067f06517078e8"
+    },
+    {
+      "browser": "firefox",
+      "locale": "en",
+      "file": "firefox/en/01-current-site.png",
+      "surface": "native popup",
+      "pixels": [
+        392,
+        600
+      ],
+      "sha256": "2b940e8696675444350bb036af257ac7de8e2e2ffcaba10c688b608f0aec2cd2"
+    },
+    {
+      "browser": "firefox",
+      "locale": "en",
+      "file": "firefox/en/02-routing-source.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "c9fcdd12b49644c229c016e5f40f742d250bfb4bfc086b5acd39e9a11e91f284"
+    },
+    {
+      "browser": "firefox",
+      "locale": "en",
+      "file": "firefox/en/03-site-rules.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "bee5be62073ed2843070997990397d6e10921bd5469f0cf2a2b7996e02ac3d4d"
+    },
+    {
+      "browser": "firefox",
+      "locale": "en",
+      "file": "firefox/en/04-connections.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "18c1f2756136462f4c614611b202e832452ded201bf6dbc5c383a5bdca77910e"
+    },
+    {
+      "browser": "firefox",
+      "locale": "en",
+      "file": "firefox/en/05-overview.png",
+      "surface": "extension settings",
+      "pixels": [
+        1280,
+        815
+      ],
+      "sha256": "9f5268e7c2684744317c725cfdc02e7d7da8059315ce3f57185c610e6898060d"
+    }
+  ]
+}

@@ -23,44 +23,29 @@ them from the manifest. Check both locales in the candidate when changing the
 
 ## Long description — English
 
-Choose which sites use a proxy in Chrome. Set rules for one host or a domain
-and its subdomains. Choose Auto, Proxy or Direct from the site panel. Save
-records changes. Apply activates them.
+Choose which sites Chrome opens through a proxy. Set a rule for one site or a domain and its subdomains. Open the extension panel to see the current mode and switch between Auto, Proxy and Direct. Use Save and then Apply to turn on your changes.
 
-Open Settings, then Overview, to set up a source. Online Antizapret can use
-its provider's proxies. If the download fails, import a trusted Antizapret
-PAC under Antizapret (local file) and configure your own connection. Antifilter
-also needs your own proxy. For manual rules, choose Only my rules and connections.
+For first-time setup, open Settings → Overview and pick a source. Online Antizapret can use the provider’s proxies. If the rules won’t download, choose Antizapret (local file), import a PAC file you trust and set up your own proxy. Antifilter also needs your own proxy. If you want to set every rule yourself, choose Only my rules and connections.
 
-Your selected proxy receives the destination and the traffic that its protocol
-exposes. Chrome may send configured credentials to a matching proxy during
-authentication. Some Chrome/PAC errors can lead to a direct connection.
-Revived manages routes in the browser.
+Your proxy can see where you connect and the traffic its protocol exposes. Chrome may send saved sign-in details to a matching proxy when it asks for them. Some Chrome or PAC errors can result in a direct connection.
 
-[Guide](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary) ·
-[Help](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english) ·
-[Privacy](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english)
+Guide — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary
+Help — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english
+Privacy — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english
+
 
 ## Полное описание — русский
 
-Выбирайте, какие сайты Chrome открывает через прокси. Задавайте правила для
-отдельного хоста или домена с поддоменами. В панели сайта можно выбрать «Авто»,
-«Через прокси» или «Напрямую». Сохраните изменения и примените их.
+Решайте, какие сайты Chrome будет открывать через прокси. Задайте правило для одного сайта или сразу для домена со всеми поддоменами. В панели расширения видно, какой режим выбран. Там же его можно переключить на «Авто», «Через прокси» или «Напрямую». Чтобы новое правило заработало, сохраните его и нажмите «Применить».
 
-Откройте «Настройки → Обзор», чтобы выбрать источник. Онлайн-источник Antizapret
-может использовать прокси провайдера. Если загрузка не удалась, импортируйте
-доверенный PAC через «Антизапрет (локальный файл)» и настройте своё подключение.
-Для Antifilter тоже нужен свой прокси. Для ручной настройки выберите «Только мои
-правила и подключения».
+При первом запуске откройте «Настройки → Обзор» и выберите источник. Антизапрет из интернета может работать через прокси самого сервиса. Если правила не загружаются, выберите «Антизапрет (локальный файл)», импортируйте PAC из доверенного источника и добавьте свой прокси. Для Antifilter тоже нужен свой прокси. Если хотите задавать правила сами, выберите «Только мои правила и подключения».
 
-Прокси видит адрес назначения и доступную его протоколу часть трафика.
-Chrome может передать настроенные учётные данные подходящему прокси при
-авторизации. При некоторых ошибках Chrome или PAC возможно прямое соединение.
-Revived управляет маршрутами в браузере.
+Прокси видит, куда вы подключаетесь. Какую часть трафика он видит, зависит от протокола. Chrome может передать данные для входа подходящему прокси, если тот их запросит. При некоторых ошибках Chrome или PAC браузер может подключиться напрямую.
 
-[Руководство](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md) ·
-[Помощь](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) ·
-[Приватность](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md)
+Руководство — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md
+Помощь — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md
+Приватность — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md
+
 
 ## Permission justifications for the dashboard
 
@@ -111,4 +96,4 @@ programs; those distinctions do not establish approval of this exact package.
 Use screenshots captured from the candidate in both supported languages. See the
 [Chrome Web Store listing guidance](https://developer.chrome.com/docs/webstore/cws-dashboard-listing/)
 and [submission checklist](STORE_PUBLICATION_CHECKLIST.md). Historical images
-and their provenance are in the [1.1.1 gallery](../assets/releases/1.1.1/README.md#english).
+and their provenance are in the [1.2.0 gallery](../assets/releases/1.2.0/README.md#english).

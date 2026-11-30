@@ -70,8 +70,10 @@ or stable APIs, alter behavior, or rewrite published history.
   Shared modules have target-specific copy rules; Firefox uses explicit Gulp
   allowlists. Do not broaden package globs or assume identical package contents.
   `src/chromium-compat` is Chromium-only compatibility input, not shared code.
-- For user-facing UI strings, update both `en` and `ru` locale catalogs for
-  every affected browser target.
+- For user-facing copy, lead with what the reader can do. Match the labels in
+  the released or changed UI and explain a failure with a useful next action.
+  Review Russian and English independently for natural wording. Check both
+  locale catalogs for each affected target and keep identifiers and placeholders.
 - Build output, `dist`, `node_modules`, coverage, archives, profiles, logs,
   `.tmp`, and `.local` are generated/local-only. Do not broadly inspect
   minified vendor files or recreate the removed nested Options package.

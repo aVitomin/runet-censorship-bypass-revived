@@ -4,7 +4,7 @@
 
 # Runet Censorship Bypass — Revived
 
-Выбирайте, какие сайты открывать через прокси, а какие напрямую. Revived применяет правила к отдельному сайту или домену с поддоменами. Режим **Авто** использует выбранный источник правил.
+Revived позволяет выбрать, какие сайты открывать через прокси, а какие напрямую. Можно задать правило для одного сайта или сразу для домена со всеми поддоменами.
 
 [Руководство](docs/user/GUIDE.md) · [Помощь](SUPPORT.md) · [Новости](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105) · [English](#english)
 
@@ -17,7 +17,7 @@
 
 Магазинная версия обновляется через браузер. Распакованная сборка Chromium обновляется вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.2.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.0).
 
-Расчётные минимумы — Chromium 108 и Firefox 140. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
+Для установки нужны Chromium 108 или новее либо Firefox 140 или новее. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
 
 ## Быстрый старт
 
@@ -31,15 +31,15 @@
 - **Через прокси** использует подходящее настроенное подключение.
 - **Напрямую** обходит прокси расширения для выбранного сайта.
 
-Задайте правило для одного хоста или домена с поддоменами. Пока сохранённые изменения ждут применения, браузер продолжает пользоваться действующими правилами.
+Нажмите **Сохранить**, чтобы записать правки. Браузер начнёт использовать новые правила после нажатия **Применить**.
 
 ## Интерфейс
 
-В обоих браузерах доступны светлая, тёмная и системная темы. Ниже показана панель сайта в Chromium 1.1.1.
+В обоих браузерах доступны светлая, тёмная и системная темы. Ниже показана панель сайта в Chromium 1.2.0.
 
-![Панель Chromium 1.1.1 в тёмной теме. Для news.example выбран маршрут «Напрямую».](docs/assets/releases/1.1.1/chromium/ru/01-current-site.png)
+![Панель Chromium 1.2.0. Для news.example выбран режим «Напрямую».](docs/assets/releases/1.2.0/chromium/ru/01-current-site.png)
 
-[Снимки Chromium и Firefox на русском и английском](docs/assets/releases/1.1.1/README.md)
+[Снимки Chromium и Firefox на русском и английском](docs/assets/releases/1.2.0/README.md)
 
 ## Помощь и приватность
 
@@ -68,7 +68,7 @@ Revived — независимый форк [Anticensority](https://github.com/a
 
 ## English
 
-Choose which sites connect through a proxy and which connect directly. Use **Auto** to follow your rules and the selected source. Set rules for one host or a domain and its subdomains. Save records changes. Apply activates them.
+Choose which sites use a proxy and which connect directly. Set a rule for one site or a domain and its subdomains. Use **Auto** to follow your other rules and the selected source. Save your changes, then select **Apply** to use them.
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
@@ -77,6 +77,6 @@ Choose which sites connect through a proxy and which connect directly. Use **Aut
 
 Store installations update through the browser. Update an unpacked Chromium installation manually. The expected minimums are Chromium 108 and Firefox 140. Firefox needs private-window permission for browser-wide proxy control. Antizapret in Firefox and Antifilter in both browsers need your own proxy connection. Chromium can use the proxies of the online Antizapret source.
 
-[Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Support](SUPPORT.md#english) · [Changes in 1.2.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.0) · [Screenshots](docs/assets/releases/1.1.1/README.md#english) · [Developer docs](docs/README.md#for-developers)
+[Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Support](SUPPORT.md#english) · [Changes in 1.2.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.0) · [Screenshots](docs/assets/releases/1.2.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
 
 Revived is an independent [Anticensority](https://github.com/anticensority/runet-censorship-bypass) fork. [GNU GPL v3](LICENSE).
