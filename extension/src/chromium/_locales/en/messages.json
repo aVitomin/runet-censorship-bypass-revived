@@ -12,16 +12,16 @@
     "message": "File imported and source saved. Configure your proxy, then select Apply."
   },
   "optionsLocalAntizapretInvalid": {
-    "message": "Choose a supported Antizapret PAC file smaller than 2 MB."
+    "message": "Choose a supported Antizapret PAC file up to 2 MiB."
   },
   "optionsLocalAntizapretProxyRequired": {
     "message": "Enable a configured proxy for the imported Antizapret rules."
   },
   "optionsLocalAntizapretFileRequired": {
-    "message": "Import an Antizapret PAC file in Routing sources first."
+    "message": "Import an Antizapret PAC file in “Routing source” first."
   },
   "optionsLocalAntizapretUpdate": {
-    "message": "Import a newer PAC file in Routing sources to update this source."
+    "message": "To update the rules, import a newer PAC file in “Routing source”."
   },
   "sourceCheckButton": {
     "message": "Check source"
@@ -63,7 +63,7 @@
     "message": "Check the routing status above. Updated data alone does not confirm that routing is active."
   },
   "providerLifecycleHelp": {
-    "message": "Check for updates → Verify data → Prepare → Apply update."
+    "message": "Select “Check for updates”. When new data is ready, select “Apply update” to use it."
   },
   "providerLifecycleName": {
     "message": "Routing data"
@@ -485,7 +485,7 @@
     }
   },
   "popupAutoModeDescription": {
-    "message": "Uses the selected routing source."
+    "message": "Applying Auto removes the selected rule for this site. Your other rules and selected source still apply."
   },
   "popupProxyModeDescription": {
     "message": "Routes this site through an enabled Proxy connection."
@@ -1487,7 +1487,7 @@
     "message": "Antizapret supplies proxies for sites its rules match. You can start without adding your own proxy."
   },
   "optionsSetupAntizapretProxyOffHelp": {
-    "message": "Turn on Use proxies from the source in Proxy connections and save your changes to use Antizapret’s proxies. If you keep it off, configure your own connection and routing rules to send traffic through it."
+    "message": "In “Proxy connections”, turn on “Use source-provided proxies” and save. To use your own proxy, add a connection and set rules for the sites you want to route through it."
   },
   "optionsSetupAnticensorityProxyHelp": {
     "message": "Anticensority’s routes normally use a local service such as Tor. Start that service, or configure your own connection and routing rules."
@@ -1513,7 +1513,7 @@
     "message": "Proxy connections — optional"
   },
   "optionsSetupProxyHelp": {
-    "message": "Add a proxy connection only if you want to use Proxy for specific sites."
+    "message": "Add a proxy connection if you want to use “Proxy” for specific sites."
   },
   "optionsSetupNoProxyConnections": {
     "message": "Optional — none configured"

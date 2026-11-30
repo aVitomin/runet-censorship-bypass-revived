@@ -55,7 +55,7 @@
     "message": "Check the routing status above. Updated data alone does not confirm that routing is active."
   },
   "providerLifecycleHelp": {
-    "message": "Check for updates → Verify data → Prepare → Apply update."
+    "message": "Select “Update routing data” to check for new rules. When the update is ready, select “Apply update”."
   },
   "providerLifecycleName": {
     "message": "Routing data"
@@ -514,7 +514,7 @@
     "message": "Direct"
   },
   "popupAutoModeDescription": {
-    "message": "Follow the routing source selected in Settings."
+    "message": "Applying Auto removes the selected rule for this site. Your other rules and selected source still apply."
   },
   "popupProxyModeDescription": {
     "message": "Always use your configured proxy connections for this site."
@@ -652,7 +652,7 @@
     "message": "Enable a proxy connection for Proxy rules before applying Antifilter."
   },
   "setupEnableSource": {
-    "message": "Enable the source’s proxy routes in Automatic routing to use the built-in list."
+    "message": "To use the built-in rules, turn on “Use provider proxies” in “Routing source”."
   },
   "setupStartService": {
     "message": "Start a compatible local Anticensority service, Tor Browser, or Tor."
@@ -865,10 +865,10 @@
     "message": "This action is unavailable in the current routing state. Check the status and try again."
   },
   "optionsErrorValidation": {
-    "message": "Review the highlighted routing or proxy values. The background validator rejected the configuration."
+    "message": "Check your site rules and proxy settings, then try again."
   },
   "optionsErrorGeneric": {
-    "message": "The settings operation failed safely."
+    "message": "Something went wrong in Settings. Try again."
   },
   "optionsRulesTitle": {
     "message": "Site rules"
@@ -1063,13 +1063,13 @@
     "message": "Turn on routing before checking the connection."
   },
   "healthCode_HEALTH_PROXY_CANDIDATE_UNAVAILABLE": {
-    "message": "No enabled proxy candidate is available for this check."
+    "message": "Enable a proxy connection to run the check."
   },
   "healthCode_HEALTH_PROXY_RULE_REQUIRED": {
-    "message": "Choose explicit Proxy for a site and run the check from its popup first."
+    "message": "Apply “Proxy” for the site, then select “Check connection” in the extension popup on that tab."
   },
   "healthCode_HEALTH_TARGET_REQUIRED": {
-    "message": "Run the check from the popup of an explicit Proxy site first."
+    "message": "Open a site that uses “Proxy”, then select “Check connection” in the extension popup."
   },
   "diagnosticsTitle": {
     "message": "Sanitized diagnostics"
@@ -1141,7 +1141,7 @@
     "message": "Firefox could not restore routing. Open the extension to review or turn it off."
   },
   "notificationHealthFailure": {
-    "message": "The requested proxy connection check failed. Open Maintenance to review the sanitized result."
+    "message": "The proxy connection check failed. Open Maintenance in Settings for details."
   },
   "uiThemeLabel": {
     "message": "Theme"

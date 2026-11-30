@@ -683,7 +683,7 @@ describe('Chromium popup UI', () => {
         expect(harness.root.textContent).to.include('Routing is active');
         expect(harness.root.textContent).to.include('This site');
         expect(harness.root.textContent)
-            .to.include('Uses the selected routing source.');
+            .to.include('Applying Auto removes the selected rule for this site.');
         expect(findButton(harness.root, 'Turn off extension proxy')).to.exist;
         expect(findButton(harness.root, 'Apply')).to.equal(null);
         expect(harness.root.textContent).to.not.include('Connection summary');
