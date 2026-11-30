@@ -16,7 +16,7 @@
   "firefoxXpiSha256": "0cc8ca9ed5aac43f34e77e6dcb6394e700e4e74d72fe54a9bafcbf573cc8d0d5",
   "chromeWebStoreUrl": "https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph",
   "firefoxAddonsUrl": "https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/",
-  "storeAvailabilityCheckedAt": "2026-11-26",
-  "chromeWebStoreVersion": "1.1.0",
+  "storeAvailabilityCheckedAt": "2026-11-30",
+  "chromeWebStoreVersion": "1.1.1",
   "firefoxAddonsVersion": "1.1.1"
 }
