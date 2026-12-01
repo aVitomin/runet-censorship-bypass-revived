@@ -57,9 +57,9 @@ AGENTS and CI remain authoritative. See [Testing](TESTING.md) for details.
 | Unpacked outputs | `extension/build/chromium`, `extension/build/firefox` |
 
 Both builds clean only their own output and do not depend on build order. Inspect
-actual consumers and package trees when shared input changes. Chromium recursively
-copies `src/chromium-compat/pages/lib`; adding a file changes packaged bytes.
-Firefox uses explicit allowlists. The nested legacy Options package is removed.
+actual consumers and package trees when shared input changes. Chromium copies
+its runtime tree with exclusions for tests and scoped instructions. Firefox uses
+explicit allowlists.
 MV2 is historical and is not built from maintained `main`.
 
 Use the current fork name in new links/remotes. Old release asset names,

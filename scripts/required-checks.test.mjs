@@ -111,7 +111,6 @@ test('selects the package and tooling checks that consume each build helper', ()
     ['src/tooling/distribution-notices.js', ['verify']],
     ['src/tooling/package-source.js', ['verify:firefox', 'verify:tooling']],
     ['src/tooling/repository-root.js', ['verify', 'release:chromium', 'release:firefox']],
-    ['src/chromium-compat/pages/lib/example.js', ['verify:chromium']],
     ['src/assets/brand/icon-512.png', ['verify:chromium']],
     ['src/tooling/test-support/domain-dataset.js', ['verify']],
     ['src/tooling/firefox-provider/generate-provider-dataset.js', ['verify:firefox', 'verify:tooling']],
@@ -122,13 +121,6 @@ test('selects the package and tooling checks that consume each build helper', ()
     assert.deepEqual(plan.checks.filter((check) => check.startsWith('npm ')),
       expected.map((script) => `npm --prefix ${project} run ${script}`), file);
   }
-});
-
-test('Chromium compatibility font retains its vendor review', () => {
-  const plan = planForPaths([`${SOURCES.chromiumCompat}/pages/lib/fonts/emoji.woff`]);
-  assert.ok(plan.skills.includes('dependency-review'));
-  assert.deepEqual(plan.checks.filter((check) => check.startsWith('npm ')),
-    [`npm --prefix ${project} run verify:chromium`]);
 });
 
 test('production tooling imports retain build or release coverage', () => {

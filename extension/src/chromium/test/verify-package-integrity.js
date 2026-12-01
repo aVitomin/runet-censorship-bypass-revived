@@ -301,8 +301,8 @@ if (typeof describe === 'function') {
           Fs.mkdirSync(Path.dirname(destination), {recursive: true});
           Fs.copyFileSync(source, destination);
         }
-        Assert.strictEqual(verifyPackageIntegrity(packageRoot), 6);
-        Fs.unlinkSync(Path.join(packageRoot, 'THIRD_PARTY_NOTICES/EMOJI-MIT.txt'));
+        Assert.strictEqual(verifyPackageIntegrity(packageRoot), Object.keys(sources).length);
+        Fs.unlinkSync(Path.join(packageRoot, 'THIRD_PARTY_NOTICES/MPL-2.0.txt'));
         Assert.throws(() => verifyPackageIntegrity(packageRoot));
       } finally {
         Fs.rmSync(packageRoot, {recursive: true, force: true});

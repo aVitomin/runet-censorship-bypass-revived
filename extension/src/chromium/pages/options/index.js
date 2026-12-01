@@ -1289,7 +1289,10 @@
       }
       return;
     }
-    const provider = getSelectedProvider();
+    const savedProvider = getSelectedProvider();
+    const draftProvider = state.setupStep === 'review' &&
+      getProviders().find((entry) => entry.enabled !== false && entry.key === state.setupSource);
+    const provider = draftProvider || savedProvider;
     const step = state.setupStep === 'verify' ? 'verify' :
       provider && state.setupStep !== 'source' ? 'review' : 'source';
     const view = deriveControlView();
@@ -1314,12 +1317,12 @@
     if (step === 'source') {
       renderSetupSource(card, provider);
     } else if (step === 'review') {
-      renderSetupReview(card, provider, view);
+      renderSetupReview(card, provider, view, provider.key !== (savedProvider || {}).key);
     } else {
       renderSetupVerification(card);
     }
-    const skip = createButton(card, t(step === 'verify' ?
-      'optionsSetupFinish' : 'optionsSetupSkip'), 'quiet setup-step-action');
+    const skip = createButton(card.querySelector('.setup-actions'), t(step === 'verify' ?
+      'optionsSetupFinish' : 'optionsSetupSkip'), 'quiet');
     skip.onclick = () => {
       if (state.pending.size) return;
       state.setupDismissed = true;
@@ -1380,21 +1383,21 @@
   function renderSetupSource(card, provider) {
 
     appendText(card, 'p', t('optionsSetupSourceHelp'), 'section-description');
-    const list = append(card, 'fieldset', 'source-choice-group');
+    const list = append(card, 'fieldset', 'source-choice-group setup-choice-list');
     appendText(list, 'legend', t('optionsChooseAutomaticSource'), 'ui-sr-only');
     const sources = getProviders().filter((entry) => entry.enabled !== false);
     const choice = sources.find((entry) => entry.key === state.setupSource) ||
       sources.find((entry) => provider && entry.key === provider.key);
     const actions = append(card, 'div', 'setup-actions');
-    const next = createButton(actions, t('optionsSetupSaveSourceContinue'), 'primary');
+    const next = createButton(actions, t('optionsSetupContinue'), 'primary');
     sources.forEach((entry) => {
-      const label = append(list, 'label', 'source-choice');
+      const label = append(list, 'label', 'source-choice setup-choice');
       const radio = append(label, 'input', 'source-choice-input');
       radio.type = 'radio';
       radio.name = 'setup-source';
       radio.value = entry.key;
       radio.checked = Boolean(choice && choice.key === entry.key);
-      const content = append(label, 'div', 'source-choice-content');
+      const content = append(label, 'div', 'source-choice-content setup-choice-copy');
       appendText(content, 'strong', getProviderLabel(entry));
       const help = {
         Антизапрет: 'optionsSetupSourceAntizapret',
@@ -1410,27 +1413,18 @@
       };
     });
     next.disabled = !choice;
-    next.onclick = async () => {
-      if (state.pending.size) return;
-      const selected = sources.find((entry) => entry.key === state.setupSource) || choice;
-      if (!selected) return;
-      const key = selected.key;
-      if (key === (getSelectedProvider() || {}).key) {
-        state.setupStep = 'review';
-        focusSetup();
-        return;
-      }
-      await selectProvider(key, next, () => {
-        state.setupStep = 'review';
-      });
-      if (state.setupStep === 'review' && state.activeSection === 'overview') focusSetup();
+    next.onclick = () => {
+      if (state.pending.size || next.disabled) return;
+      state.setupSource = (sources.find((entry) => entry.key === state.setupSource) || choice).key;
+      state.setupStep = 'review';
+      focusSetup();
     };
     const other = createButton(actions, t('optionsSetupSourceSettings'), 'quiet');
     other.onclick = () => navigateTo('routing-sources');
 
   }
 
-  function renderSetupReview(card, provider, view) {
+  function renderSetupReview(card, provider, view, needsSave) {
 
     const mods = state.snapshot.state.pacMods;
     const count = getProxyCandidateCount(mods);
@@ -1450,11 +1444,23 @@
     const privacy = append(card, 'details');
     appendText(privacy, 'summary', t('optionsSetupProxyPrivacyTitle'));
     appendText(privacy, 'p', t('optionsSetupProxyPrivacy'), 'section-description');
-    const status = appendText(card, 'p', getSetupApplyStatus(provider, view), 'field-help');
+    const status = appendText(card, 'p', needsSave ? t('optionsSetupSaveHelp') :
+      getSetupApplyStatus(provider, view), 'field-help');
     status.dataset.setupApplyStatus = 'true';
     status.id = 'options-setup-apply-status';
     const actions = append(card, 'div', 'setup-actions');
-    if (needsConnection) {
+    if (needsSave) {
+      const save = createButton(actions, t('optionsSetupSave'), 'primary');
+      save.disabled = state.pending.size > 0;
+      save.setAttribute('aria-describedby', status.id);
+      save.onclick = async () => {
+        if (state.pending.size) return;
+        await selectProvider(provider.key, save, () => {
+          state.setupSource = null;
+        });
+        if (state.activeSection === 'overview') focusSetup();
+      };
+    } else if (needsConnection) {
       const configure = createButton(actions, t('optionsSetupConfigureProxies'), 'primary');
       configure.onclick = () => navigateTo('proxy-methods');
     } else {
@@ -1464,6 +1470,10 @@
       apply.disabled = state.pending.size > 0 || hasDirtyDrafts();
       apply.setAttribute('aria-describedby', status.id);
       apply.onclick = () => applyConfiguration(apply, true);
+    }
+    if (provider.key === 'onlyOwnSites') {
+      const rules = createButton(actions, t('optionsNavSiteRules'), 'quiet');
+      rules.onclick = () => navigateTo('site-rules');
     }
     const back = createButton(actions, t('optionsSetupBack'), 'quiet');
     back.onclick = () => {

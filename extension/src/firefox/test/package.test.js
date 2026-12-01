@@ -23,7 +23,8 @@ function makePackage() {
         ['pages/shared/ui-theme.js', 'pages/shared/ui-theme.css',
           'pages/shared/site-resources.js', 'pages/shared/site-resources-ui.js',
           'pages/shared/site-resources.css',
-          'pages/shared/routing-data-status.js', 'pages/shared/routing-data-status.css'].includes(relativePath)) {
+          'pages/shared/routing-data-status.js', 'pages/shared/routing-data-status.css',
+          'pages/shared/options-setup.css'].includes(relativePath)) {
       source = Path.resolve(
           sourceRoot,
           '..',

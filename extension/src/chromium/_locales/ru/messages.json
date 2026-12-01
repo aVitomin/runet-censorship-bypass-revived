@@ -1399,8 +1399,8 @@
   "optionsSetupVerifyTitle": {
     "message": "Проверьте нужный сайт"
   },
-  "optionsSetupSaveSourceContinue": {
-    "message": "Сохранить источник и продолжить"
+  "optionsSetupContinue": {
+    "message": "Продолжить"
   },
   "optionsSetupSiteOpened": {
     "message": "По вашей проверке сайт открылся"
@@ -1540,6 +1540,8 @@
   "optionsSetupApplyTitle": {
     "message": "Примените и проверьте"
   },
+  "optionsSetupSave": {"message": "Сохранить"},
+  "optionsSetupSaveHelp": {"message": "Сохраните настройки. Браузер начнёт использовать их после нажатия «Применить»."},
   "optionsSetupApplyHelp": {
     "message": "Сохранённые настройки влияют на браузер только после применения."
   },

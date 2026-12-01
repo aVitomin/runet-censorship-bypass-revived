@@ -1078,7 +1078,7 @@ describe('Chromium options UI', function() {
         const setup = harness.root.querySelector('#initial-setup-card');
         expect(setup).to.exist;
         expect(setup.textContent).to.include('Choose a routing source');
-        expect(findButton(setup, 'Save source and continue').disabled).to.equal(true);
+        expect(findButton(setup, 'Continue').disabled).to.equal(true);
         expect(harness.root.querySelector('#global-action-bar').hidden).to.equal(true);
 
         findButton(setup, 'Set up later').dispatch('click');
@@ -1109,7 +1109,12 @@ describe('Chromium options UI', function() {
         choice.checked = true;
         choice.dispatch('change');
         expect(harness.calls.map((call) => call.method)).to.deep.equal(['getState']);
-        await findButton(setup, 'Save source and continue').onclick();
+        findButton(setup, 'Continue').dispatch('click');
+        const draft = harness.root.querySelector('#initial-setup-card');
+        expect(harness.calls.map((call) => call.method)).to.deep.equal(['getState']);
+        expect(findButton(draft, 'Save')).to.exist;
+        expect(draft.querySelector('[data-setup-apply-action]')).to.equal(null);
+        await findButton(draft, 'Save').onclick();
         const updated = harness.root.querySelector('#initial-setup-card');
         expect(updated.textContent).to.include('without adding your own proxy');
         expect(findButton(updated, 'Apply')).to.exist;
@@ -2908,9 +2913,8 @@ describe('Chromium options UI', function() {
         expect(initial.root.textContent).to.include(
             'Настройте маршрутизацию',
         );
-        expect(initial.root.textContent).to.include(
-            'Сохранить источник и продолжить',
-        );
+        const wizard = initial.root.querySelector('#initial-setup-card');
+        expect(findButton(wizard, 'Продолжить')).to.exist;
         expect(initial.root.textContent).to.include('Только мои правила и подключения');
         expect(initial.root.textContent).not.to.include('Set up routing');
 

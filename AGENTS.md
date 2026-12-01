@@ -65,11 +65,10 @@ or stable APIs, alter behavior, or rewrite published history.
 - Chromium background starts at `background/service-worker.js`; Chromium UI is
   under `pages/`; Firefox starts at `background/event-page.js`.
 - Version/build authority is `src/templates-data.js`, `gulpfile.js`, and the
-  maintained manifests/templates. Chromium recursively packages every file
-  under `src/chromium-compat/pages/lib`; additions change packaged bytes.
+  maintained manifests/templates. Chromium builds from `src/chromium`;
+  its Gulp rules exclude tests and scoped instructions.
   Shared modules have target-specific copy rules; Firefox uses explicit Gulp
   allowlists. Do not broaden package globs or assume identical package contents.
-  `src/chromium-compat` is Chromium-only compatibility input, not shared code.
 - For user-facing copy, lead with what the reader can do. Match the labels in
   the released or changed UI and explain a failure with a useful next action.
   Review Russian and English independently for natural wording. Check both

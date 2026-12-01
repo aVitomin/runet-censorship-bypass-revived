@@ -867,6 +867,7 @@ async function createRuntimeHarness(options = {}) {
     '  reconcileProxyOwnershipOnWorkerStart,\n' +
     '  reconcileProxyHealthSupervisor,\n' +
     '  recordProxyHealthFailure,\n' +
+    '  runAutomaticPacUpdateIfDue,\n' +
     '  runAutomaticProxyHealthCheck,\n' +
     '  runProxyHealthCheck,\n' +
     '};', context, {filename: 'service-worker.js'});

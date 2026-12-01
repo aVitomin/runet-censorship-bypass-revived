@@ -60,6 +60,7 @@ require Firefox 154 or Chromium 156 specifically:
 | Unpacked Chromium 1.1.0 → 1.1.1 | Windows Chrome 158.0.8127.37 | OFF, applied and pending settings persisted across restart. |
 | Signed Firefox 1.1.0 → temporary unsigned 1.1.1 | Windows Firefox 159.0.1 | OFF, applied and pending settings persisted after restart and temporary reinstallation. |
 | Signed Firefox 1.1.0 → signed 1.1.1 | Windows Firefox 159.0.1 | Signature-enforced permanent upgrade and restart. OFF, applied and pending settings persisted. |
+| Signed Firefox 1.1.1 → signed 1.2.0 | Windows (browser version absent from signed test receipt) | Signature-enforced permanent upgrade and restart. OFF, applied and pending settings persisted. See the [1.2.0 record](releases/1.2.0.md). |
 
 These records do not prove store automatic delivery or comprehensive routing/UI
 coverage. Chromium 108 and Firefox 140 were not individually launched; Linux

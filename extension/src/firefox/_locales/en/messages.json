@@ -8,11 +8,13 @@
   },
   "antizapretDownload": {"message": "Download Antizapret rules"},
   "antizapretImport": {"message": "Import PAC file"},
+  "antizapretImportRetained": {"message": "You imported a file during the download. Revived kept the rules from that file."},
   "antizapretStaged": {"message": "Rules ready. Save your settings and select Apply to use them."},
   "antizapretPreparationRequired": {"message": "Download Antizapret rules or import a PAC file first."},
-  "antizapretDownloadFailed": {"message": "Could not load Antizapret rules. Import a PAC file. Active rules are unchanged."},
-  "antizapretDownloadForbidden": {"message": "The Antizapret server returned HTTP 403. Import a PAC file. Active rules are unchanged."},
-  "antizapretImportFailed": {"message": "Could not import this PAC file. Choose a supported Antizapret PAC. Active rules are unchanged."},
+  "antizapretDownloadFailed": {"message": "Could not download Antizapret rules. Try again or import a PAC file."},
+  "antizapretDownloadForbidden": {"message": "The Antizapret server denied the request (HTTP 403). Try again or import a PAC file."},
+  "antizapretImportFailed": {"message": "Could not import this file. Choose another Antizapret PAC file."},
+  "antizapretActiveRulesContinue": {"message": "Your applied rules are still in effect."},
   "sourceCheckButton": {
     "message": "Check source"
   },
@@ -441,6 +443,12 @@
   "permissionRestrictedSitesInfo": {
     "message": "Firefox's Run on sites with restrictions permission is separate and is not required for activation. This extension cannot read that setting; review it manually only when a normal website is restricted. Firefox about: pages cannot be routed."
   },
+  "optionsRoutingDataAvailable": {
+    "message": "Available"
+  },
+  "optionsRoutingDataUnavailable": {
+    "message": "Unavailable"
+  },
   "valueAvailable": {
     "message": "Available"
   },
@@ -615,6 +623,12 @@
   "setupOpen": {
     "message": "Set up routing"
   },
+  "setupProgressSource": {"message": "1. Source"},
+  "setupProgressReview": {"message": "2. Apply"},
+  "setupProgressVerify": {"message": "3. Verify"},
+  "setupSourceHelp": {"message": "Choose the source that fits your connection."},
+  "setupSourceSelected": {"message": "Selected: $1"},
+  "setupSourceSettings": {"message": "All source settings"},
   "setupChoose": {
     "message": "Choose a routing source"
   },
@@ -649,7 +663,7 @@
     "message": "Routing is currently blocked. Resolve the Firefox status shown above and check again."
   },
   "setupNeedProxy": {
-    "message": "Enable a proxy connection for Proxy rules before applying Antifilter."
+    "message": "Enable at least one connection for Proxy mode."
   },
   "setupEnableSource": {
     "message": "To use the built-in rules, turn on “Use provider proxies” in “Routing source”."
@@ -661,7 +675,7 @@
     "message": "My local service is running"
   },
   "setupSaveHelp": {
-    "message": "Save your changes before applying them. Routing stays as it is until Apply."
+    "message": "Save your settings. Select Apply when you are ready for the browser to use them."
   },
   "setupApplyHelp": {
     "message": "Apply the current saved settings, including any pending changes."
@@ -687,14 +701,11 @@
   "setupSiteFailed": {
     "message": "You reported that the site did not open. Check that your connection is running and review the route in the popup before trying again."
   },
-  "setupCheckAgain": {
-    "message": "Try the site again"
-  },
   "setupSiteOpened": {
-    "message": "Site opened"
+    "message": "The site opened"
   },
   "setupSiteDidNotOpen": {
-    "message": "Site did not open"
+    "message": "The site did not open"
   },
   "setupFinish": {
     "message": "Return to Overview"

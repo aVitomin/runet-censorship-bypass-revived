@@ -364,14 +364,22 @@
 
   }
 
-  async function abortPrepared(candidate) {
+  async function abortPrepared(candidate, nativeSetRejected = false) {
 
     return enqueue(async () => {
       const store = await read();
-      if (store && store.transaction && store.transaction.candidateId === candidate.id && store.transaction.phase === 'prepared') {
-        store.transaction = null;
-        await write(await collect(store));
+      const transaction = store && store.transaction;
+      if (!transaction || transaction.candidateId !== candidate.id) return;
+      if (transaction.phase === 'switching') {
+        if (!nativeSetRejected || store.blocked ||
+            store.effectiveId !== transaction.previousId) return;
+        const previous = recordFor(store, transaction.previousId);
+        const live = await mv3ProxySettings.getProxySettings();
+        // Keep ambiguous generations blocked, including a candidate with the same PAC.
+        if (!await matchesBrowser(previous, live) || await matchesBrowser(candidate, live)) return;
       }
+      store.transaction = null;
+      await write(await collect(store));
     });
 
   }

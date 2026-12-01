@@ -1399,8 +1399,8 @@
   "optionsSetupVerifyTitle": {
     "message": "Verify your site"
   },
-  "optionsSetupSaveSourceContinue": {
-    "message": "Save source and continue"
+  "optionsSetupContinue": {
+    "message": "Continue"
   },
   "optionsSetupSiteOpened": {
     "message": "Site opened in your check"
@@ -1540,6 +1540,8 @@
   "optionsSetupApplyTitle": {
     "message": "Apply and verify"
   },
+  "optionsSetupSave": {"message": "Save"},
+  "optionsSetupSaveHelp": {"message": "Save your settings. Select Apply when you are ready for the browser to use them."},
   "optionsSetupApplyHelp": {
     "message": "Saved settings affect the browser only after you apply them."
   },

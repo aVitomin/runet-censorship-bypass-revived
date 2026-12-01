@@ -8,8 +8,8 @@
 
 1. Нажмите значок расширения и откройте **Настройки → Обзор**. В мастере выберите
    источник, например Antizapret, если он доступен на вашем подключении. Нажмите
-   **Сохранить источник и продолжить**. Дополнительные источники можно настроить
-   в разделе **Источник правил**.
+   **Продолжить**. Дополнительные источники можно настроить в разделе
+   **Источник правил**.
 2. Проверьте требования выбранного источника.
    - **Antizapret** может использовать прокси этого провайдера для подходящих
      сайтов. Если прокси источника включены, свой сервер добавлять не нужно.
@@ -29,7 +29,7 @@
 1. Нажмите значок расширения и откройте **Настройки → Обзор**. При первом запуске разрешите расширению работу
    в приватных окнах. Это требуется для общей настройки прокси Firefox.
    Если Firefox закроет вкладку, снова откройте настройки.
-2. Выберите источник.
+2. Выберите источник и нажмите **Продолжить**.
    - **Antizapret** использует правила источника, DNS Firefox и ваш прокси.
      Нажмите **Загрузить правила Antizapret**. Если сервер не выдаёт файл с
      вашего подключения, нажмите **Импортировать PAC-файл** и выберите
@@ -43,7 +43,8 @@
      использовать его для сайтов из списка.
    - Для собственных правил выберите **Только мои правила и подключения**.
 3. Сохраните настройки и нажмите **Применить**. Загрузка и импорт Antizapret
-   подготавливают правила. Только **Применить** переключает действующую
+   подготавливают правила. Пока идёт загрузка, можно менять настройки или
+   выключить маршрутизацию. Только **Применить** переключает действующую
    маршрутизацию. Если файл не загрузился или не прошёл проверку, действующие
    правила сохраняются. Если запросу нужен DNS или прокси и они недоступны, Firefox покажет
    ошибку соединения.
@@ -150,8 +151,8 @@ Revived применяются только при включении маршр
 ### Chromium
 
 1. Open the extension panel and select **Settings → Overview**. In the guide, select
-   a source such as Antizapret if it works on your connection. Select **Save
-   source and continue**. Open **Routing source** for the full source settings.
+   a source such as Antizapret if it works on your connection. Select
+   **Continue**. Open **Routing source** for the full source settings.
 2. Check what the selected source requires.
    - **Antizapret** can use its provider's proxies for matching sites. With
      source proxies enabled, you can start without adding your own server.
@@ -170,7 +171,7 @@ Revived применяются только при включении маршр
 1. Open **Settings → Overview** from the extension panel. On a new installation, allow the extension
    to run in private windows. Firefox requires this for browser-wide proxy
    settings. If Firefox closes Options, reopen it from the extension.
-2. Choose a source.
+2. Choose a source and select **Continue**.
    - **Antizapret** uses the source rules, Firefox DNS and your own proxy.
      Select **Download Antizapret rules**. If the server cannot serve the file
      on your connection, select **Import PAC file** and choose a supported
@@ -184,7 +185,8 @@ Revived применяются только при включении маршр
      for listed sites.
    - To set your own rules, choose **Only my rules and connections**.
 3. Save settings and select **Apply**. Downloading or importing Antizapret
-   prepares the rules. **Apply** switches active routing. An unavailable or
+   prepares the rules. You can change settings or turn routing off while the
+   download runs. **Apply** switches active routing. An unavailable or
    invalid file leaves active rules in place. A protected request fails if a
    required DNS check fails or the configured proxy is unavailable.
 

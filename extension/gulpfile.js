@@ -70,11 +70,11 @@ const chromiumRuntimeSrc = [
   '!./src/chromium/test/**/*',
   '!./src/chromium/**/AGENTS.md',
 ];
-const chromiumCommonSrc = './src/chromium-compat/pages/lib/**/*';
 const sharedIconSrc = './src/assets/icons/**/*';
 const sharedUiSrc = ['./src/shared/ui-theme.js', './src/shared/ui-theme.css',
   './src/shared/site-resources.js', './src/shared/site-resources-ui.js', './src/shared/site-resources.css',
-  './src/shared/routing-data-status.js', './src/shared/routing-data-status.css'];
+  './src/shared/routing-data-status.js', './src/shared/routing-data-status.css',
+  './src/shared/options-setup.css'];
 const firefoxRuntimeSrc = [
   './src/firefox/manifest.json',
   './src/firefox/background/off-state.js',
@@ -161,17 +161,6 @@ const copyChromium = function(cb) {
       {encoding: false},
   )
     .pipe(templatePlugin(contexts.chromium))
-    .pipe(gulp.dest(chromiumDst))
-    .on('end', cb);
-
-};
-
-const copyChromiumCommon = function(cb) {
-
-  gulp.src(
-      chromiumCommonSrc,
-      {base: './src/chromium-compat', encoding: false},
-  )
     .pipe(gulp.dest(chromiumDst))
     .on('end', cb);
 
@@ -302,7 +291,6 @@ const buildChromium = gulp.series(
     cleanChromium,
     gulp.parallel(
         copyChromium,
-        copyChromiumCommon,
         copyChromiumIcons,
         copySharedUi(chromiumDst),
         copyChromiumTransfer,
