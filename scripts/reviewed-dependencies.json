@@ -57,6 +57,25 @@
         "advisories",
         "lock-delta"
       ]
+    },
+    {
+      "name": "cross-spawn",
+      "version": "7.1.0",
+      "integrity": "sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==",
+      "source": "https://github.com/moxystudio/node-cross-spawn/commit/515dc55a97592a3d96745b8ed47d084baff00f1f",
+      "reviewedAt": "2026-12-01T22:19:25.826Z",
+      "reason": "Urgent development-only ESLint transitive patch for GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh. Published by the same upstream maintainer; MIT license, dependency ranges and Node requirements are unchanged. The nine regular files match the official annotated release tag byte for byte. The npm registry signature and exact tarball integrity verify; the upstream tag and commit are unsigned and npm publishes no SLSA attestation. Reviewed upstream file changes and archive contents, with no executable modes, binaries or install hooks. No current GitHub advisory affects 7.1.0. Only cross-spawn changes in the lockfile; it does not enter the extension runtime.",
+      "checks": [
+        "source",
+        "maintainers",
+        "license",
+        "contents",
+        "code-diff",
+        "registry-signature",
+        "provenance",
+        "advisories",
+        "lock-delta"
+      ]
     }
   ]
 }
