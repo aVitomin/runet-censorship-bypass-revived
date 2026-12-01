@@ -8,15 +8,15 @@
   "zipFilename": "runet-censorship-bypass-chromium-1.2.1-5903ea0.zip",
   "zipSize": 1176457,
   "zipSha256": "877b373fce9e022c22864e253a14c41885b4a91bf0b223860abc6c644ac29302",
-  "firefoxVersionName": "1.2.0",
-  "firefoxTag": "v1.2.0",
-  "firefoxReleaseUrl": "https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.0",
-  "firefoxXpiFilename": "runet-censorship-bypass-firefox-1.2.0-signed.xpi",
-  "firefoxXpiSize": 3886117,
-  "firefoxXpiSha256": "53666706c5fc76d6fee4520f4b567be655242e15ac18833c6aec8dd9471b0e40",
+  "firefoxVersionName": "1.2.1",
+  "firefoxTag": "v1.2.1",
+  "firefoxReleaseUrl": "https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1",
+  "firefoxXpiFilename": "runet-censorship-bypass-firefox-1.2.1-signed.xpi",
+  "firefoxXpiSize": 3887762,
+  "firefoxXpiSha256": "718b55fb6be47b7321c9b51980dc5e64be32b9aa12341f6a8044204c61da877a",
   "chromeWebStoreUrl": "https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph",
   "firefoxAddonsUrl": "https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/",
   "storeAvailabilityCheckedAt": "2026-12-02",
   "chromeWebStoreVersion": "1.2.0",
-  "firefoxAddonsVersion": "1.2.0"
+  "firefoxAddonsVersion": "1.2.1"
 }
