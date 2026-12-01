@@ -12,9 +12,9 @@ separate maintainer authorization for those actions.
 
 Checked on 2026-12-02.
 
-- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers Firefox **1.2.0**, Mozilla file **5331752**.
+- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers Firefox **1.2.1**, Mozilla file **5338229**.
 - [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) serves Chromium **1.2.0** through the public update service.
-- [GitHub release 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1) offers the Chromium ZIP, verified against the [trusted main run](https://github.com/aVitomin/runet-censorship-bypass-revived/actions/runs/46758922782). The latest [Mozilla-signed Firefox XPI](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.0) is still **1.2.0**.
+- [GitHub release 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1) offers the Chromium ZIP and the Mozilla-signed Firefox XPI. Both runtime payloads match the [trusted main run](https://github.com/aVitomin/runet-censorship-bypass-revived/actions/runs/46758922782).
 
 ## Previous channel status — 1.1.1
 
