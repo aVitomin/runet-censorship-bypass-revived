@@ -968,22 +968,23 @@ const RPC_METHODS = Object.freeze({
     const uiPeriodicUpdate = createUiPeriodicUpdateRecord(
         state.periodicUpdate,
     );
-    const [periodicUpdate, cookedPacStale] = await Promise.all([
+    const [periodicUpdate, cookedPacStale, effective] = await Promise.all([
       mv3PeriodicUpdate.getStatus(Object.assign({}, state, {
         periodicUpdate: uiPeriodicUpdate,
       })),
       getCookedPacStaleness(state),
+      mv3Effective.current(),
     ]);
     return Object.assign({}, PHASE_TEN_STATUS, {
       state: createOptionsStateForRpc(state),
-      configuration: await configurationStatus(state),
+      configuration: await configurationStatus(state, effective),
       providers: getProvidersForState(state, true),
       artifactStorage: mv3PacArtifacts.getStatus(),
       proxyAuth: getProxyAuthStatusFromState(state),
       proxyAuthBinding: await mv3Effective.getBindingStatus(),
       periodicUpdate,
       reliability: {
-        autoUpdate: getPacAutoUpdateSummary(state),
+        autoUpdate: getPacAutoUpdateSummary(state, effective),
         proxyHealth: createUiProxyHealthRecord(state.proxyHealth),
       },
       stale: {
@@ -2213,7 +2214,7 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
       proxyControl.rawValue &&
       proxyControl.rawValue.mode === 'pac_script',
   );
-  const autoUpdate = getPacAutoUpdateSummary(state);
+  const autoUpdate = getPacAutoUpdateSummary(state, effective);
   return {
     configuration,
     proxyAuthBinding: includeConfiguration ? await mv3Effective.getBindingStatus() : null,
@@ -2436,11 +2437,13 @@ function getEffectivePacUpdateSuccess(state) {
 
 }
 
-function getPacAutoUpdateSummary(state) {
+function getPacAutoUpdateSummary(state, effective) {
 
   const periodic = createUiPeriodicUpdateRecord(state.periodicUpdate);
-  const success = getEffectivePacUpdateSuccess(state);
-  const dueAt = success.lastSuccessfulUpdateAt ?
+  const routing = effective ? mv3Effective.overlay(state, effective) : state;
+  const success = getEffectivePacUpdateSuccess(routing);
+  const scheduled = Boolean(success.providerKey) && success.providerKey !== 'antizapret-local';
+  const dueAt = scheduled && success.lastSuccessfulUpdateAt ?
     success.lastSuccessfulUpdateAt +
     periodic.intervalMinutes * 60 * 1000 :
     null;
@@ -2457,8 +2460,8 @@ function getPacAutoUpdateSummary(state) {
     lastFailureAt: periodic.lastFailureAt,
     lastFailureCode: periodic.lastFailureCode,
     consecutiveFailures: periodic.consecutiveFailures,
-    nextUpdateAt: periodic.enabled ? nextUpdateAt : null,
-    due: periodic.enabled === true && Boolean(success.providerKey) &&
+    nextUpdateAt: periodic.enabled && scheduled ? nextUpdateAt : null,
+    due: periodic.enabled === true && scheduled &&
       (dueAt === null || Date.now() >= dueAt),
     status: periodic.status,
     error: periodic.lastError,
@@ -2470,16 +2473,20 @@ async function runAutomaticPacUpdateIfDue(params = {}) {
 
   const trigger = params.trigger || 'watchdog';
   let decision;
-  const state = await mv3State.updateStateAtomically((currentState) => {
+  let providerKey;
+  const effective = await mv3Effective.current();
+  await mv3State.updateStateAtomically((currentState) => {
     if (!currentState.periodicUpdate.enabled) {
       decision = 'disabled';
       return mv3State.ATOMIC_NO_CHANGE;
     }
-    if (!currentState.currentPacProviderKey) {
+    const routing = effective ? mv3Effective.overlay(currentState, effective) : currentState;
+    providerKey = routing.currentPacProviderKey;
+    if (!providerKey) {
       decision = 'no-provider';
       return mv3State.ATOMIC_NO_CHANGE;
     }
-    const success = getEffectivePacUpdateSuccess(currentState);
+    const success = getEffectivePacUpdateSuccess(routing);
     const periodicPatch = {};
     if (
       success.lastSuccessfulUpdateAt &&
@@ -2500,16 +2507,13 @@ async function runAutomaticPacUpdateIfDue(params = {}) {
     );
     if (mv3PeriodicUpdate.isUpdateDue(
         effectivePeriodic,
-        currentState.currentPacProviderKey,
+        providerKey,
     )) {
       decision = 'run';
     } else {
       decision = 'not-due';
       periodicPatch.status = 'scheduled';
-      periodicPatch.nextRunAt = mv3PeriodicUpdate.getDueAt(
-          effectivePeriodic,
-          currentState.currentPacProviderKey,
-      );
+      periodicPatch.nextRunAt = mv3PeriodicUpdate.getDueAt(effectivePeriodic, providerKey);
     }
     return Object.keys(periodicPatch).length ?
       {periodicUpdate: periodicPatch} :
@@ -2533,7 +2537,7 @@ async function runAutomaticPacUpdateIfDue(params = {}) {
     return createPeriodicSkip(
         'PAC_UPDATE_NOT_DUE',
         'Automatic PAC update is not due yet.',
-        {trigger, providerKey: state.currentPacProviderKey},
+        {trigger, providerKey},
     );
   }
   return runPeriodicUpdate({
@@ -4541,7 +4545,10 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
       stale,
     };
   } catch (err) {
-    if (candidate) await mv3Effective.abortPrepared(candidate).catch(() => undefined);
+    if (candidate) {
+      await mv3Effective.abortPrepared(candidate, err && err.code === 'PROXY_SET_FAILED')
+          .catch(() => undefined);
+    }
     if (
       (err && ['PAC_APPLY_STALE', 'SAVED_REVISION_CHANGED'].includes(err.code)) ||
       !ifPacApplyOperationIsFresh(operation)

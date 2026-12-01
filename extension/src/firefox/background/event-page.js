@@ -14,6 +14,8 @@
   const antizapret = root.rucbFirefoxLocalAntizapret;
   let verifiedAntizapret;
   let antizapretBackend;
+  let antizapretDownload = null;
+  let antizapretImportRevision = 0;
   const antizapretLookups = new Map();
   const antizapretStore = () => {
     if (!antizapretBackend) {
@@ -101,6 +103,37 @@
     await collectUnusedProviderDatasets(true);
     return {ok: true, result: {code: 'staged'}};
   }
+  function queueAntizapretRules(text, importRevision) {
+
+    return enqueueRpcControlOperation(async () => {
+      // A slow download must not replace a file imported while it waited.
+      if (importRevision !== undefined && importRevision !== antizapretImportRevision) {
+        return {ok: true, result: {code: 'superseded'}};
+      }
+      try {
+        const result = await stageAntizapret(text);
+        if (importRevision === undefined) antizapretImportRevision += 1;
+        return result;
+      } catch (_error) {
+        return errorResponse('ANTIZAPRET_IMPORT_FAILED');
+      }
+    });
+
+  }
+
+  async function downloadAntizapretRules(importRevision) {
+
+    let text;
+    try {
+      text = await antizapret.download(root.fetch.bind(root));
+    } catch (error) {
+      return errorResponse(error && error.code === 'ANTIZAPRET_HTTP_403' ?
+        'ANTIZAPRET_HTTP_403' : 'ANTIZAPRET_DOWNLOAD_FAILED');
+    }
+    return queueAntizapretRules(text, importRevision);
+
+  }
+
   const datasetPromotionApi = root.rucbFirefoxDatasetPromotion;
   const settingsControlApi = root.rucbFirefoxSettingsControl;
   const transfer = root.rucbConfigurationTransfer;
@@ -446,10 +479,19 @@
     return {identity, sourceUpdatedAt: verifiedSourceDates.get(key) || null};
 
   }
+  const updateStore = createProductionDatasetStore();
+  // Downloads can wait outside the control queue. Persist candidate pointers
+  // under the same queue as installation so no promotion can race staging.
+  const queuedUpdateStore = Object.assign({}, updateStore, {
+    stageAuthenticatedCandidate: (candidate) =>
+      enqueueRpcControlOperation(() => updateStore.stageAuthenticatedCandidate(candidate)),
+    stageHttpsCandidate: (candidate) =>
+      enqueueRpcControlOperation(() => updateStore.stageHttpsCandidate(candidate)),
+  });
   for (const providerKey of ['anticensority', 'antifilter']) {
     updateControllers.set(providerKey, providerUpdateControlApi.createController({
       storageArea: browser.storage.local,
-      datasetStore: createProductionDatasetStore(),
+      datasetStore: queuedUpdateStore,
       alarmsApi: browser.alarms,
       fetchImpl: root.fetch.bind(root),
       cryptoSubtle: root.crypto.subtle,
@@ -472,7 +514,7 @@
       for (const controller of updateControllers.values()) await controller.initialize();
     },
   };
-  for (const method of ['check', 'publicStatus', 'markInstalled']) {
+  for (const method of ['publicStatus', 'markInstalled']) {
     providerUpdateController[method] = async (...args) =>
       updateControllers.get(await selectedSource())[method](...args);
   }
@@ -1068,7 +1110,16 @@
   async function checkForProviderUpdate() {
 
     try {
-      return await checkForProviderUpdateNow();
+      const source = await selectedSource();
+      const controller = updateControllers.get(source);
+      const checked = await controller.check();
+      if (!checked || checked.ok !== true) {
+        return errorResponse(safeProviderUpdateErrorCode(checked));
+      }
+      return await enqueueRpcControlOperation(() =>
+        finishProviderUpdate(source, controller, checked));
+    } catch (_error) {
+      return errorResponse(providerUpdateControlApi.ERRORS.STATE_UNAVAILABLE);
     } finally {
       // Alarm checks must refresh open Options even if installation was deferred.
       invalidateOptionsStatus();
@@ -1076,29 +1127,15 @@
 
   }
 
-  async function checkForProviderUpdateNow() {
+  async function finishProviderUpdate(source, controller, checked) {
 
-    let checked;
-    try {
-      checked = await providerUpdateController.check();
-    } catch (_error) {
-      return errorResponse(providerUpdateControlApi.ERRORS.STATE_UNAVAILABLE);
-    }
-    if (!checked || checked.ok !== true) {
-      return errorResponse(safeProviderUpdateErrorCode(checked));
-    }
     await collectUnusedProviderDatasets();
-    let update;
-    try {
-      update = await providerUpdateController.publicStatus();
-    } catch (_error) {
-      return errorResponse(providerUpdateControlApi.ERRORS.STATE_UNAVAILABLE);
-    }
-    // Check and promotion share the RPC control queue with Save/Apply/Clear.
-    // A blocked runtime or external owner may retain a candidate for later.
+    const update = await controller.publicStatus();
+    // A source switch, blocked runtime or external owner can leave the
+    // validated candidate staged for later.
     let resultStatus = checked.status;
     if ((checked.status === 'STAGED' || update.updateAvailable) &&
-        await providerUpdateController.updateConfigured()) {
+        await selectedSource() === source && await controller.updateConfigured()) {
       const current = activationController.snapshot();
       const canInstall = current && (
         current.active === true && current.runtimeState === 'READY' && current.durableIntent === 'ON' ||
@@ -1117,17 +1154,13 @@
         resultStatus = installed.result.status;
       }
     }
-    try {
-      return {
-        ok: true,
-        result: {
-          status: resultStatus,
-          update: resultStatus === 'INSTALLED' ? await providerUpdateController.publicStatus() : update,
-        },
-      };
-    } catch (_error) {
-      return errorResponse(providerUpdateControlApi.ERRORS.STATE_UNAVAILABLE);
-    }
+    return {
+      ok: true,
+      result: {
+        status: resultStatus,
+        update: resultStatus === 'INSTALLED' ? await controller.publicStatus() : update,
+      },
+    };
 
   }
 
@@ -1258,20 +1291,14 @@
           typeof message.text !== 'string' || message.text.length > antizapret.MAX_BYTES) {
         return errorResponse('INVALID_RPC_REQUEST');
       }
-      return enqueueRpcControlOperation(async () => {
-        let text;
-        try {
-          text = fetching ? await antizapret.download(root.fetch.bind(root)) : message.text;
-        } catch (error) {
-          return errorResponse(error && error.code === 'ANTIZAPRET_HTTP_403' ?
-            'ANTIZAPRET_HTTP_403' : 'ANTIZAPRET_DOWNLOAD_FAILED');
-        }
-        try {
-          return await stageAntizapret(text);
-        } catch (_error) {
-          return errorResponse('ANTIZAPRET_IMPORT_FAILED');
-        }
-      });
+      if (!fetching) return queueAntizapretRules(message.text);
+      if (!antizapretDownload) {
+        antizapretDownload = downloadAntizapretRules(antizapretImportRevision)
+            .finally(() => {
+              antizapretDownload = null;
+            });
+      }
+      return antizapretDownload;
     }
     if (type === 'firefox.configuration.get') {
       if (!exactRpcRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
@@ -1376,12 +1403,12 @@
       if (!exactRpcRequest(message, type)) {
         return errorResponse('INVALID_RPC_REQUEST');
       }
-      return enqueueRpcControlOperation(checkForProviderUpdate);
+      return checkForProviderUpdate();
     }
     if (type === 'firefox.routingData.refresh') {
       if (!exactRpcRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
       if (!popupRoutingRefresh) {
-        popupRoutingRefresh = enqueueRpcControlOperation(refreshPopupRoutingData)
+        popupRoutingRefresh = refreshPopupRoutingData()
             .finally(() => {
               popupRoutingRefresh = null;
             });
@@ -1436,9 +1463,9 @@
     browser.alarms.onAlarm.addListener((alarm) => {
 
       if (!alarm || alarm.name !== providerUpdateControlApi.ALARM_NAME) return;
-      initialization.then(() => enqueueRpcControlOperation(async () =>
+      initialization.then(async () =>
         await providerUpdateController.updateConfigured() ? checkForProviderUpdate() : undefined,
-      )).catch(() => undefined);
+      ).catch(() => undefined);
 
     });
   }

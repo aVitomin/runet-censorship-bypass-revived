@@ -8,12 +8,10 @@ the browser package verifiers; counts and hashes belong to the exact build.
 
 | Material / packaged location | Browser | Source and license | Required distribution notice |
 | --- | --- | --- | --- |
-| Project code, HTML, CSS, locales; legacy `pages/lib/keep-links-clickable.js` (Chromium only) | Both | This fork and Anticensority project contributors; repository GPLv3 | Root `LICENSE`, copied from the [repository license](../../LICENSE), and target attribution |
+| Project code, HTML, CSS and locales | Both | This fork and Anticensority project contributors; repository GPLv3 | Root `LICENSE`, copied from the [repository license](../../LICENSE), and target attribution |
 | Generated `icons/action-*.png` | Both | Repository [icon generator](../src/chromium/test/generate-action-icons.js); project GPLv3 | Root `LICENSE`; no third-party icon pack is copied |
 | `background/vendor/tldts/dist/index.umd.min.js`, including tldts-core | Both | [tldts 7.4.8](https://github.com/remusao/tldts/tree/v7.4.8); MIT, Thomas Parisot and Rémi Berson | Existing `background/vendor/tldts/LICENSE`; retain without duplicating it |
 | Public Suffix List data compiled into tldts | Both | [Pinned PSL source](https://raw.githubusercontent.com/publicsuffix/list/b9a86cf0cd115f1e60b5815533f3fcfd2f9e8f4b/public_suffix_list.dat); MPL-2.0 | `THIRD_PARTY_NOTICES/MPL-2.0.txt`, Exhibit A notice and source-form URL in target attribution |
-| `pages/lib/fonts/emoji.woff` | Chromium | [Emoji icon font](https://github.com/jslegers/emoji-icon-font); MIT, John Slegers (2014) | `THIRD_PARTY_NOTICES/EMOJI-MIT.txt` and source attribution |
-| `pages/lib/chrome-style/index.css`, `check.png` | Chromium | Chromium-derived stylesheet and image; BSD-3-Clause | `THIRD_PARTY_NOTICES/CHROMIUM-BSD-3-CLAUSE.txt`; retain stylesheet header and source attribution |
 | `provider/anticensority-hosts-v1.data` and envelope | Firefox | Generated hostname data; [documented provenance](../../docs/development/FIREFOX_PROVIDER_DATASET.md) | Attribution and pinned input source in target notice; pinned-source licensing scope is documented below |
 
 The packaged attribution file is `THIRD_PARTY_NOTICES/NOTICE.txt`, selected
@@ -22,37 +20,36 @@ from the [Chromium notice](notices/chromium.txt) or
 
 Build/test-only npm packages, downloaded PAC bodies, archived SVG authoring
 sources, store screenshots and branding exports are not installable inputs.
-Firefox does not package the Chromium compatibility font or stylesheet.
 The Firefox reviewer source archive is separate from the installed XPI.
 
 ## Notice provenance
 
-### Emoji icon font
+### Retired Chromium compatibility assets
 
-The shipped font and the
+#### Emoji icon font
+
+The former font and the
 [archived SVG authoring sources](../../docs/legacy/assets/icon-font-sources/)
 were introduced together in legacy commit
 `653d415bee3200364d396cc65b0b0896d85dbc6d`.
 The [MIT text](licenses/EMOJI-MIT.txt) retains the copyright and permission
 notice published in the
 [upstream README](https://github.com/jslegers/emoji-icon-font/blob/master/README.md).
-That README also credits Icomoon, Wikimedia and Open Sans inputs; the packaged
-attribution preserves those credits without asserting an additional license
-grant for them.
+That README also credits Icomoon, Wikimedia and Open Sans inputs.
 
-### Chromium stylesheet and image
+#### Chromium stylesheet and image
 
-The local stylesheet is adapted from Chromium's
+The former stylesheet was adapted from Chromium's
 [extension.css](https://github.com/chromium/chromium/blob/58.0.3029.110/extensions/renderer/resources/extension.css).
 The 161-byte `check.png` matches Chromium's
 [image at that revision](https://github.com/chromium/chromium/blob/58.0.3029.110/ui/webui/resources/images/check.png).
 The local import is recorded in commit
 `51cd8095d35b2f7dd956c873cdd5318495d55d67`.
 
-The packaged [BSD text](licenses/CHROMIUM-BSD-3-CLAUSE.txt) comes from the
+The retained [BSD text](licenses/CHROMIUM-BSD-3-CLAUSE.txt) comes from the
 [historical Chromium LICENSE](https://github.com/chromium/chromium/blob/58.0.3029.110/LICENSE),
-including its original copyright and disclaimer. The existing stylesheet
-copyright header and `links.txt` are retained.
+including its original copyright and disclaimer. The distributed files and
+original stylesheet header remain available in the published releases.
 
 ### Public Suffix List and tldts
 

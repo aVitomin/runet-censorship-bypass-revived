@@ -21,8 +21,6 @@ const inputTargets = new Map([
   [`${TOOLING_ROOT}/src/tooling/firefox-provider/generate-provider-dataset.js`, 'firefox'],
   [`${SOURCES.sharedAssets}/brand/icon-512.png`, 'chromium'],
   [`${TOOLING_ROOT}/assets/licenses/MPL-2.0.txt`, 'both'],
-  [`${TOOLING_ROOT}/assets/licenses/CHROMIUM-BSD-3-CLAUSE.txt`, 'chromium'],
-  [`${TOOLING_ROOT}/assets/licenses/EMOJI-MIT.txt`, 'chromium'],
   [`${TOOLING_ROOT}/assets/notices/chromium.txt`, 'chromium'],
   [`${TOOLING_ROOT}/assets/notices/firefox.txt`, 'firefox'],
 ]);
@@ -43,7 +41,7 @@ export function planForPaths(inputPaths) {
   const notes = new Set();
   const sourcePaths = paths.filter((path) => !guidance(path));
   const chromium = sourcePaths.some((path) => isWithin(path, SOURCES.chromium) ||
-    isWithin(path, SOURCES.chromiumCompat) || inputTargets.get(path) === 'chromium');
+    inputTargets.get(path) === 'chromium');
   const firefox = sourcePaths.some((path) => isWithin(path, SOURCES.firefox) ||
     inputTargets.get(path) === 'firefox');
   const shared = sourcePaths.some((path) => inputTargets.get(path) === 'both' ||
@@ -91,9 +89,7 @@ export function planForPaths(inputPaths) {
   if (unknown.length) notes.add('Unclassified paths: review ownership before any move; aggregate gate selected conservatively.');
   if (security) skills.add('extension-security-review');
   if (pac) skills.add('pac-regression');
-  if (dependencies || paths.some((path) =>
-    isWithin(path, `${SOURCES.chromiumCompat}/pages/lib/chrome-style`) ||
-    path === `${SOURCES.chromiumCompat}/pages/lib/fonts/emoji.woff`)) skills.add('dependency-review');
+  if (dependencies) skills.add('dependency-review');
   if (policy || dependencies) checks.add(POLICY_TESTS);
   if (dependencies || paths.some((path) => /scripts\/(?:verify-supply-chain|repository-paths)/u.test(path))) {
     checks.add('node .\\scripts\\verify-supply-chain.mjs');

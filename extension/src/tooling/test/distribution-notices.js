@@ -44,14 +44,13 @@ describe('Distribution license notices', function() {
 
   });
 
-  it('keeps Chromium-only licenses out of the Firefox allowlist', function() {
+  it('packages the required licenses and a browser-specific notice for each target', function() {
 
     const chromium = distributionNoticeSources('chromium');
     const firefox = distributionNoticeSources('firefox');
-    Assert.equal(Object.keys(chromium).length, 5);
-    Assert.equal(Object.keys(firefox).length, 3);
-    Assert.equal(firefox['THIRD_PARTY_NOTICES/EMOJI-MIT.txt'], undefined);
-    Assert.equal(firefox['THIRD_PARTY_NOTICES/CHROMIUM-BSD-3-CLAUSE.txt'], undefined);
+    const expected = ['LICENSE', 'THIRD_PARTY_NOTICES/MPL-2.0.txt', 'THIRD_PARTY_NOTICES/NOTICE.txt'];
+    Assert.deepEqual(Object.keys(chromium).sort(), expected);
+    Assert.deepEqual(Object.keys(firefox).sort(), expected);
     Assert.notEqual(chromium['THIRD_PARTY_NOTICES/NOTICE.txt'],
         firefox['THIRD_PARTY_NOTICES/NOTICE.txt']);
 

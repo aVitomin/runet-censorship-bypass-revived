@@ -44,8 +44,8 @@ without changing their URLs. See [release naming](../development/RELEASE_PROCESS
   copy rules. Inspect both consumers; a source path alone does not prove ownership.
 - extension/src/assets contains shared product assets. Icons serve both targets;
   branding exports are not automatically packaged.
-- extension/src/chromium-compat/pages/lib is recursively copied into Chromium
-  only. Firefox uses explicit allowlists; do not broaden either package boundary.
+- Chromium builds from its runtime tree with exclusions for tests and scoped
+  instructions. Firefox uses explicit allowlists.
 - extension/src/tooling contains repository-only helpers/tests. MV2 is historical
   and is not built by maintained main.
 - Root/scoped AGENTS.md and .agents/skills define applicable working rules.

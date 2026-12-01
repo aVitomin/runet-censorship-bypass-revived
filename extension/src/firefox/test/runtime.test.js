@@ -468,8 +468,11 @@ function startEventPage(options = {}) {
     TextEncoder,
     Uint8Array,
     URL,
-    async fetch() {
+    clearTimeout,
+    setTimeout,
+    async fetch(...args) {
 
+      if (options.fetch) return options.fetch(...args);
       if (options.healthFetchError) {
         throw options.healthFetchError;
       }
@@ -1353,28 +1356,100 @@ describe('Firefox production control package', function() {
 
   });
 
+  const antizapretSample = [
+    '// ProstoVPN.AntiZapret PAC-host File',
+    'domains = {"test":{3:3}};',
+    'var d_ipaddr = "1".split(" ");',
+    'var special = [["192.0.2.0", "255.255.255.0"]];',
+    'var domains_lzp = "bad";',
+    'var mask_lzp = "!==";',
+    'var patterns = {\'!A\': \'foo\'};',
+    'var patterns = {\'AA\': \'!\'};',
+    '  fbtw = ["known.test"];',
+    'if (/\\.(co)\\.[^.]+$/.test(host)) {}',
+  ].join('\n');
+
+  it('lets Options, Save and Clear proceed during an Antizapret download', async function() {
+
+    const backend = Helpers.memoryBackend();
+    let onFetch;
+    const fetchStarted = new Promise((resolve) => {
+      onFetch = resolve;
+    });
+    let finishFetch;
+    const network = new Promise((resolve) => {
+      finishFetch = resolve;
+    });
+    let requests = 0;
+    const page = await unifiedFixture(true, {
+      antizapretBackend: backend,
+      verifyDatasetIdentity: true,
+      async fetch(url) {
+        requests += 1;
+        onFetch();
+        await network;
+        let done = false;
+        return {url, status: 200, ok: true, redirected: false,
+          headers: {get: () => null},
+          body: {getReader: () => ({
+            read() {
+              if (done) return {done: true};
+              done = true;
+              return {done: false, value: new TextEncoder().encode(antizapretSample)};
+            },
+            cancel: async () => {},
+          })}};
+      },
+    });
+    const options = {type: 'firefox.options.get'};
+    const download = {type: 'firefox.antizapret.fetch'};
+    Assert.equal((await page.send({type: 'firefox.activation.apply', expectedRevision: 0})).ok, true);
+    const pending = page.send(download);
+    await fetchStarted;
+    const duplicate = page.send(download);
+    let importedHash;
+    try {
+      const current = (await page.send(options)).result;
+      Assert.equal(current.configuration.active, true);
+      current.settings.settings.source = 'manual';
+      const saved = await page.send({type: 'firefox.settings.replace',
+        expectedRevision: current.settings.revision, settings: current.settings.settings});
+      Assert.equal(saved.ok, true);
+      Assert.equal((await page.send({type: 'firefox.activation.clear'})).ok, true);
+      Assert.equal((await page.send(options)).result.configuration.active, false);
+      const imported = await page.send({type: 'firefox.antizapret.import',
+        text: antizapretSample.replace('known.test', 'local-file.test')});
+      Assert.deepEqual(imported, {ok: true, result: {code: 'staged'}});
+      importedHash = (await backend.readPointers('antizapret-local')).activeArtifactSha256;
+    } finally {
+      finishFetch();
+    }
+    const superseded = {ok: true, result: {code: 'superseded'}};
+    Assert.deepEqual(await pending, superseded);
+    Assert.deepEqual(await duplicate, superseded);
+    Assert.equal(requests, 1);
+    Assert.equal((await backend.readPointers('antizapret-local')).activeArtifactSha256, importedHash);
+
+    Assert.deepEqual(await page.send(download), {ok: true, result: {code: 'staged'}});
+    Assert.equal(requests, 2);
+    Assert.notEqual((await backend.readPointers('antizapret-local')).activeArtifactSha256, importedHash);
+    const after = (await page.send(options)).result;
+    Assert.equal(after.settings.settings.source, 'manual');
+    Assert.equal(after.configuration.active, false);
+    Assert.equal(page.proxySettingsCalls.set, 1);
+
+  });
+
   it('staging Antizapret rules rejects stale Apply and protects unrelated popup edits', async function() {
     const antizapretBackend = Helpers.memoryBackend();
     const page = await unifiedFixture(true, {antizapretBackend, verifyDatasetIdentity: true});
-    const sample = [
-      '// ProstoVPN.AntiZapret PAC-host File',
-      'domains = {"test":{3:3}};',
-      'var d_ipaddr = "1".split(" ");',
-      'var special = [["192.0.2.0", "255.255.255.0"]];',
-      'var domains_lzp = "bad";',
-      'var mask_lzp = "!==";',
-      'var patterns = {\'!A\': \'foo\'};',
-      'var patterns = {\'AA\': \'!\'};',
-      '  fbtw = ["known.test"];',
-      'if (/\\.(co)\\.[^.]+$/.test(host)) {}',
-    ].join('\n');
     const stage = (text) => page.send({type: 'firefox.antizapret.import', text});
     const apply = (expectedRevision) => page.send({type: 'firefox.activation.apply', expectedRevision});
     const status = async () => (await page.send({type: 'firefox.configuration.get'})).result;
     const effectiveHash = () =>
       page.storage.values[OffState.STORAGE_KEY].datasetIdentity.artifactSha256;
 
-    Assert.strictEqual((await stage(sample)).ok, true);
+    Assert.strictEqual((await stage(antizapretSample)).ok, true);
     const saved = (await page.send({type: 'firefox.settings.get'})).result;
     saved.settings.source = 'antizapret-local';
     saved.settings.ownProxies = [{
@@ -1392,7 +1467,8 @@ describe('Firefox production control package', function() {
     Assert.strictEqual(popup.result.routingData.source, 'antizapret-local');
     Assert.strictEqual(popup.result.routingData.canCheck, false);
 
-    Assert.strictEqual((await stage(sample.replace('known.test', 'different.test'))).ok, true);
+    const updatedSample = antizapretSample.replace('known.test', 'different.test');
+    Assert.strictEqual((await stage(updatedSample)).ok, true);
     const stagedHash = (await antizapretBackend.readPointers('antizapret-local')).activeArtifactSha256;
     const pending = await status();
     Assert.notStrictEqual(stagedHash, activeHash);
@@ -2616,7 +2692,41 @@ describe('Firefox production control package', function() {
 
       });
 
-  it('queues the alarm check and installation together before a later Clear', async function() {
+  it('keeps Options and Clear responsive during a background provider download', async function() {
+
+    let startDownload;
+    const started = new Promise((resolve) => {
+      startDownload = resolve;
+    });
+    let finishDownload;
+    const download = new Promise((resolve) => {
+      finishDownload = resolve;
+    });
+    const page = await unifiedFixture(true, {
+      providerSourceUpdateConfigured: true,
+      providerUpdateCheck: async () => {
+        startDownload();
+        return download;
+      },
+      promotionInstall: async () => ({ok: true, status: 'INSTALLED'}),
+    });
+    Assert.strictEqual((await page.send({type: 'firefox.activation.apply', expectedRevision: 0})).ok, true);
+    const checking = page.send({type: 'firefox.provider.update.check'});
+    await started;
+    try {
+      Assert.strictEqual((await page.send({type: 'firefox.options.get'})).result.configuration.active, true);
+      Assert.strictEqual((await page.send({type: 'firefox.activation.clear'})).ok, true);
+      Assert.strictEqual((await page.send({type: 'firefox.configuration.get'})).result.active, false);
+    } finally {
+      finishDownload({ok: true, status: 'STAGED'});
+    }
+    Assert.strictEqual((await checking).result.status, 'INSTALLED');
+    Assert.strictEqual((await page.send({type: 'firefox.configuration.get'})).result.active, false);
+    Assert.strictEqual(page.proxySettingsCalls.set, 1);
+
+  });
+
+  it('finishes provider installation before a later Clear', async function() {
 
     let signalStarted;
     const started = new Promise((resolve) => {

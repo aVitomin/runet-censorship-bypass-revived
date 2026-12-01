@@ -6,7 +6,6 @@ export const SOURCES = Object.freeze({
   firefox: `${TOOLING_ROOT}/src/firefox`,
   shared: `${TOOLING_ROOT}/src/shared`,
   sharedAssets: `${TOOLING_ROOT}/src/assets`,
-  chromiumCompat: `${TOOLING_ROOT}/src/chromium-compat`,
 });
 
 export const SCOPED_GUIDANCE = Object.freeze([

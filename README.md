@@ -17,7 +17,7 @@ Revived позволяет выбрать, какие сайты открыва�
 
 Магазинная версия обновляется через браузер. Распакованная сборка Chromium обновляется вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.2.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.0).
 
-Для установки нужны Chromium 108 или новее либо Firefox 140 или новее. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
+По требованиям к API расширению нужен Chromium 108 или Firefox 140 и новее. Точные минимальные версии отдельно не запускали. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
 
 ## Быстрый старт
 

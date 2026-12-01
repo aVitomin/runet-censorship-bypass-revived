@@ -8,11 +8,13 @@
   },
   "antizapretDownload": {"message": "Загрузить правила Antizapret"},
   "antizapretImport": {"message": "Импортировать PAC-файл"},
+  "antizapretImportRetained": {"message": "Пока шла загрузка, вы импортировали файл. Расширение оставило правила из этого файла."},
   "antizapretStaged": {"message": "Правила готовы. Сохраните настройки и нажмите «Применить»."},
   "antizapretPreparationRequired": {"message": "Сначала загрузите правила Antizapret или импортируйте PAC-файл."},
-  "antizapretDownloadFailed": {"message": "Не удалось загрузить правила Antizapret. Импортируйте PAC-файл. Действующие правила сохранены."},
-  "antizapretDownloadForbidden": {"message": "Сервер Antizapret ответил HTTP 403. Импортируйте PAC-файл. Действующие правила сохранены."},
-  "antizapretImportFailed": {"message": "Не удалось импортировать файл. Выберите поддерживаемый PAC Antizapret. Действующие правила сохранены."},
+  "antizapretDownloadFailed": {"message": "Не удалось загрузить правила Antizapret. Повторите загрузку или импортируйте PAC-файл."},
+  "antizapretDownloadForbidden": {"message": "Сервер Antizapret отклонил запрос (HTTP 403). Повторите загрузку или импортируйте PAC-файл."},
+  "antizapretImportFailed": {"message": "Не удалось импортировать файл. Выберите другой PAC-файл Antizapret."},
+  "antizapretActiveRulesContinue": {"message": "Применённые правила продолжают работать."},
   "sourceCheckButton": {
     "message": "Проверить источник"
   },
@@ -441,6 +443,12 @@
   "permissionRestrictedSitesInfo": {
     "message": "Доступ к сайтам с ограничениями настраивается отдельно. Меняйте его, только если Firefox ограничивает работу расширения на нужном сайте. Страницы about: не поддерживают правила маршрутизации."
   },
+  "optionsRoutingDataAvailable": {
+    "message": "Доступны"
+  },
+  "optionsRoutingDataUnavailable": {
+    "message": "Недоступны"
+  },
   "valueAvailable": {
     "message": "Доступен"
   },
@@ -615,6 +623,12 @@
   "setupOpen": {
     "message": "Настроить маршрутизацию"
   },
+  "setupProgressSource": {"message": "1. Источник"},
+  "setupProgressReview": {"message": "2. Применение"},
+  "setupProgressVerify": {"message": "3. Проверка"},
+  "setupSourceHelp": {"message": "Выберите источник, который подходит для вашего подключения."},
+  "setupSourceSelected": {"message": "Выбран источник: $1"},
+  "setupSourceSettings": {"message": "Все настройки источников"},
   "setupChoose": {
     "message": "Выберите источник правил"
   },
@@ -634,7 +648,7 @@
     "message": "Настроить позже"
   },
   "setupReview": {
-    "message": "Проверьте и примените настройки"
+    "message": "Проверьте и примените"
   },
   "setupProxyPrivacyTitle": {
     "message": "Какие данные видит прокси?"
@@ -649,7 +663,7 @@
     "message": "Маршрутизация заблокирована. Устраните указанную выше причину в Firefox и повторите проверку."
   },
   "setupNeedProxy": {
-    "message": "Включите хотя бы одно прокси-подключение для правил «Прокси», чтобы использовать Antifilter."
+    "message": "Включите хотя бы одно прокси-подключение для режима «Через прокси»."
   },
   "setupEnableSource": {
     "message": "Чтобы использовать встроенные правила, включите «Использовать прокси провайдера» в разделе «Источник правил»."
@@ -661,7 +675,7 @@
     "message": "Локальная служба запущена"
   },
   "setupSaveHelp": {
-    "message": "Сохраните изменения перед применением. Маршрутизация изменится после нажатия «Применить»."
+    "message": "Сохраните настройки. Браузер начнёт использовать их после нажатия «Применить»."
   },
   "setupApplyHelp": {
     "message": "Примените все сохранённые настройки, включая изменения, ожидающие применения."
@@ -686,9 +700,6 @@
   },
   "setupSiteFailed": {
     "message": "Вы отметили, что сайт не открылся. Убедитесь, что подключение работает, и проверьте маршрут в меню расширения перед повторной попыткой."
-  },
-  "setupCheckAgain": {
-    "message": "Проверить сайт ещё раз"
   },
   "setupSiteOpened": {
     "message": "Сайт открылся"

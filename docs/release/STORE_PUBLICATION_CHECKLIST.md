@@ -29,7 +29,7 @@ Last confirmed on 2026-11-08 at 12:30 UTC; this is not a live store-status feed.
 - [GitHub Release v1.0.3](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.0.3): Chromium ZIP and signed Firefox XPI are public and were downloaded again with identical bytes. SHA-256 values are in the release notes; separate checksum downloads were removed on November 8.
 - [GitHub Release v1.0.2](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.0.2): Chromium ZIP and Mozilla-signed Firefox XPI, each with a checksum. The release tag and package bytes remain unchanged.
 - The signed Firefox **1.0.3** runtime matches the canonical candidate; only manifest formatting and Mozilla signature files differ. Signature-enforced permanent update from 1.0.2 and restart without reinstall passed on Windows Firefox 159.0.1 with OFF, applied and pending settings preserved. This does not assert automatic store delivery or Linux QA.
-- See the [1.0.3 record](../development/releases/1.0.3.md) and [1.0.2 record](../development/releases/1.0.2.md) for hashes and full validation boundaries; the [link audit](LINK_AUDIT_1_0.md) lists the remaining listing-copy corrections.
+- See the [1.0.3 record](../development/releases/1.0.3.md) and [1.0.2 record](../development/releases/1.0.2.md) for hashes and full validation boundaries; the [historical link audit](LINK_AUDIT_1_0.md) records earlier listing corrections.
 
 The remaining checklists are procedures for a submission or future update;
 unchecked boxes are not a claim that the confirmed submissions did not occur.
@@ -78,7 +78,7 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
   Keep the old raw URL serving the full notice. Update AMO's separate hosted
   policy and check both public listings after each approved dashboard change.
 - [ ] Recheck repository, documentation, support, privacy and security links
-  using the [public-link audit](LINK_AUDIT_1_0.md). Verify support/private-report
+  against the live listing and [current release metadata](../release-current.json). Verify support/private-report
   forms in the maintainer account; no report needs to be submitted as a test.
 - [ ] Recheck current store requirements. Review
   [Mozilla submission guidance](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/)

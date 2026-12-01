@@ -17,12 +17,6 @@ function distributionNoticeSources(target) {
     'THIRD_PARTY_NOTICES/MPL-2.0.txt':
       Path.join(PROJECT_ROOT, 'assets/licenses/MPL-2.0.txt'),
   };
-  if (target === 'chromium') {
-    for (const name of ['CHROMIUM-BSD-3-CLAUSE.txt', 'EMOJI-MIT.txt']) {
-      sources[`THIRD_PARTY_NOTICES/${name}`] =
-        Path.join(PROJECT_ROOT, 'assets/licenses', name);
-    }
-  }
   return Object.freeze(sources);
 
 }

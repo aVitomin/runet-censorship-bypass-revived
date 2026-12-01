@@ -1,0 +1,72 @@
+/* Shared Options wizard; page navigation and form controls remain target-owned. */
+.setup-card {
+  display: grid;
+  gap: var(--ui-space-1-5);
+  border-inline-start: 4px solid var(--ui-color-accent);
+}
+
+.setup-progress,
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+}
+
+.setup-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--ui-color-text-secondary);
+}
+
+.setup-progress [aria-current="step"] {
+  color: var(--ui-color-accent);
+  font-weight: var(--ui-font-weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.setup-card .setup-choice-list {
+  display: grid;
+  gap: var(--ui-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.setup-card .setup-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ui-space-1-5);
+  padding: var(--ui-space-1);
+  border: 1px solid var(--ui-color-divider);
+  border-radius: var(--ui-radius-medium);
+  background: var(--ui-color-surface);
+  cursor: pointer;
+}
+
+.setup-card .setup-choice:has(:checked) {
+  border-color: var(--ui-color-accent);
+  background: var(--ui-color-accent-surface);
+}
+
+.setup-card .setup-choice:focus-within {
+  outline: 2px solid var(--ui-color-focus);
+  outline-offset: 2px;
+}
+
+.setup-card .setup-choice input {
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--ui-color-accent);
+}
+
+.setup-choice-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

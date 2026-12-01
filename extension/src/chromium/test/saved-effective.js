@@ -500,6 +500,51 @@ describe('Chromium Saved and Effective generations', function() {
 
   });
 
+  it('keeps the previous Effective generation when Chromium rejects a different PAC', async function() {
+
+    const h = await active();
+    const before = await effective(h);
+    const liveBefore = h.getProxyDetails();
+    const revision = await save(h, {noDirect: true});
+    h.resetCounts();
+    h.failNextProxySettingsSet('Synthetic proxy set rejection.');
+    const failed = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: revision, expectedEffectiveId: before.id,
+    });
+    Assert.equal(failed.error.code, 'PROXY_SET_FAILED');
+    Assert.deepEqual(h.getProxyDetails(), liveBefore);
+    Assert.equal(h.counts.proxySettingsWrites, 1);
+    const status = await h.callRpc('getConfigurationStatus');
+    Assert.equal(status.active, true);
+    Assert.equal(status.pending, true);
+    Assert.equal(status.effectiveId, before.id);
+    Assert.equal(status.savedRevision, revision);
+    start(h, 'after-native-rejection');
+    Assert.equal((await challenge(h, 'after-native-rejection')).authCredentials.password, 'synthetic-A');
+
+  });
+
+  it('keeps scheduled updates on the active source while a local source is pending', async function() {
+
+    const clock = {now: Date.now()};
+    const h = await createRuntimeHarness({clock});
+    Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+    const before = await effective(h);
+    const saved = await h.context.mv3State.setCurrentPacProvider('antizapret-local');
+    clock.now += 13 * 60 * 60 * 1000;
+    h.setDownloadResult(h.createDownloadResult(CHANGED_RAW_PAC));
+    Assert.equal((await h.callRpc('getState')).reliability.autoUpdate.due, true);
+    const result = await h.audit.runAutomaticPacUpdateIfDue({trigger: 'watchdog'});
+    Assert.equal(result.ok, true);
+    const after = await effective(h);
+    Assert.equal(after.config.currentPacProviderKey, before.config.currentPacProviderKey);
+    Assert.notEqual(after.cookedPacCache.cookedPacSha256, before.cookedPacCache.cookedPacSha256);
+    Assert.equal(h.getState().currentPacProviderKey, 'antizapret-local');
+    Assert.equal(h.getState().savedRevision, saved.savedRevision);
+    Assert.equal((await h.callRpc('getConfigurationStatus')).pending, true);
+
+  });
+
   it('refreshes Effective provider data without promoting pending Saved edits', async function() {
 
     const h = await active();

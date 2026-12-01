@@ -22,7 +22,6 @@ Gulp defines consumers; the input directory alone does not establish ownership.
 | --- | --- | --- |
 | `src/shared` background modules | Configuration transfer, declarative datasets, streaming domain import, Antifilter and candidate storage | Same groups plus routing contract and provider dataset state; explicit allowlist |
 | `src/shared` UI | Themes, site resources and data freshness | Same modules and styles |
-| `src/chromium-compat/pages/lib` | Entire directory copied recursively | Excluded |
 | `src/assets/icons` | Shared product icons | Explicitly selected shared icons |
 
 Shared background files become `background/common`; UI files become
@@ -33,9 +32,8 @@ comparison tests use the shared routing contract, but production routing is
 implemented separately. Inspect both package trees for shared-input changes;
 do not silently broaden globs or allowlists.
 
-`chromium-compat` retains five Chromium-only compatibility files, including
-font/checkbox assets; they are not shared modules. Browser-specific assets stay
-in their target directories. `src/tooling` is repository-only.
+Browser-specific assets stay in their target directories.
+`src/tooling` is repository-only.
 `src/tooling/package-source.js` preserves older Node-only CommonJS import
 spellings in Firefox output for byte-equivalent packaging; source/tests use
 `shared` and the browser uses existing UMD globals. This is not a second source
