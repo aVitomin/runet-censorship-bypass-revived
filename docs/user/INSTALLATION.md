@@ -1,6 +1,6 @@
 # Установка, обновление и удаление
 
-В Chrome Web Store доступна версия **1.2.0**, в Firefox Add-ons — **1.2.1**.
+В Chrome Web Store и Firefox Add-ons доступна версия **1.2.1**.
 Для ручной установки доступны **Chromium ZIP 1.2.1** и **подписанный Firefox XPI 1.2.1**.
 Версии в магазинах проверены 2 декабря 2026 года.
 
@@ -8,7 +8,7 @@
 
 | Браузер | Версия | Где установить |
 | --- | --- | --- |
-| Chrome, Brave и совместимые Chromium-браузеры | **1.2.0** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
+| Chrome, Brave и совместимые Chromium-браузеры | **1.2.1** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
 | Firefox **140+** | **1.2.1** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
 
 1. Откройте магазин в нужном браузере, нажмите кнопку установки и подтвердите разрешения.
@@ -149,7 +149,7 @@ Chromium-версии на магазинную могут создать отд
 
 ## English summary
 
-Install **Chromium 1.2.0** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.2.1** from
+Install **Chromium 1.2.1** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.2.1** from
 [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/). Firefox requires **140+** and private-window
 permission for browser-wide proxy control. Store installations receive approved
 updates through the browser when automatic updates are enabled.
