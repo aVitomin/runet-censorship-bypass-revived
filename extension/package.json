@@ -34,7 +34,7 @@
     "globals": "17.15.0",
     "gulp": "5.0.1",
     "mocha": "11.8.0",
-    "puppeteer-core": "25.15.0"
+    "puppeteer-core": "25.19.0"
   },
   "dependencies": {
     "tldts": "7.4.8"
