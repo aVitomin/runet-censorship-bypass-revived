@@ -37,7 +37,7 @@
     "puppeteer-core": "25.19.0"
   },
   "dependencies": {
-    "tldts": "7.4.8"
+    "tldts": "7.6.6"
   },
   "overrides": {
     "js-yaml": "4.3.2",
