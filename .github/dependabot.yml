@@ -6,7 +6,8 @@ updates:
       interval: weekly
       day: monday
     cooldown:
-      default-days: 7
+      exclude:
+        - "*"
     ignore:
       - dependency-name: "*"
         update-types:
