@@ -1,9 +1,12 @@
 # Изменения в 1.0.3
 
-**1.0.3 доступна в Chrome Web Store и Firefox Add-ons.** На GitHub доступны
-Chromium ZIP и подписанный Firefox XPI. Способы установки указаны
-в [инструкции](INSTALLATION.md). Основные настройки описаны в
-[руководстве](USER_GUIDE_1_0_2.md).
+[English](#english)
+
+Версия 1.0.3 вышла 7 ноября 2026 года на GitHub и в Firefox Add-ons.
+Публикацию в Chrome Web Store подтвердили 8 ноября. Chromium ZIP и подписанный
+Firefox XPI доступны на [странице выпуска](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.0.3).
+
+[Текущие версии и установка](INSTALLATION.md) · [Руководство для 1.0.2 и 1.0.3](USER_GUIDE_1_0_2.md)
 
 ## Что изменилось
 
@@ -32,9 +35,11 @@ Chromium ZIP и подписанный Firefox XPI. Способы устано�
 
 ## English
 
-**1.0.3 is available in Chrome Web Store and Firefox Add-ons.** Chromium ZIP and
-signed Firefox XPI are also available on GitHub.
-See [Installation](INSTALLATION.md).
+Version 1.0.3 went live on GitHub and Firefox Add-ons on November 7, 2026.
+Chrome Web Store publication was confirmed on November 8. The Chromium ZIP and
+signed Firefox XPI are on the [release page](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.0.3).
+
+[Current versions and installation](INSTALLATION.md#english-summary)
 
 - Less unnecessary background work in Chromium and fewer duplicate site-status
   checks in Firefox. Website speed also depends on the network and proxy.
@@ -52,4 +57,4 @@ restarting only the extension does not clear the safety lock.
 
 Do not delete settings or share credentials/full configuration exports. If the
 problem recurs, report browser/extension versions, the general connection mode
-and a sanitized error code through [Support](../../SUPPORT.md).
+and a sanitized error code through [Support](../../SUPPORT.md#english).

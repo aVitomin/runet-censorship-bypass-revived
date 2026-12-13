@@ -1,8 +1,7 @@
 # Решение проблем версии 0.0.4.0
 
-Эти действия относятся к ранее опубликованному `0.0.4.0`.
-Для версии 1.0 начните с [актуального руководства](USER_GUIDE_1_0.md#если-возникла-проблема):
-не переносите ограничения старого выпуска на новый интерфейс.
+Эти действия относятся к версии 0.0.4.0. Для актуального выпуска откройте
+[раздел помощи](../../SUPPORT.md). [English](#english-summary)
 
 Начинайте с разделов **Обзор** и **Обслуживание**. Запишите
 браузер и его версию, версию расширения, глобальное состояние, режим текущего
@@ -25,11 +24,10 @@
 
 Используйте Mozilla-подписанный XPI из опубликованного
 [`v0.0.4.0`](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v0.0.4.0).
-Публичной страницы в каталоге Mozilla для нового идентификатора Firefox пока
-нет. Неподписанный XPI предназначен только для временной проверки разработчиком
-и не является обычной пользовательской установкой.
+На момент выхода 0.0.4.0 страницы Revived в Firefox Add-ons ещё не было.
+Для обычной установки используйте подписанный XPI. Неподписанный XPI предназначен только для временной проверки разработчиком.
 
-Подробности: [установка](INSTALLATION.md).
+[Установка актуальной версии](INSTALLATION.md)
 
 ## Применение не включает маршрутизацию
 
@@ -247,7 +245,9 @@ Firefox после двух неудачных ответов прокси-ау�
 
 ## English summary
 
-For published `0.0.4.0`, start with Overview and Maintenance, note the
+This page covers version 0.0.4.0. For the current release, see [Support](../../SUPPORT.md#english).
+
+Start with Overview and Maintenance, and note the
 browser/version, extension state, site mode, rule scope, and sanitized error
 code. Do not clear browser storage as
 a first step. See the guide's explicitly versioned Firefox editing limitation;
