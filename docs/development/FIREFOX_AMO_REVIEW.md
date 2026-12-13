@@ -167,7 +167,7 @@ not a public connectivity-test service. Source reproduction and package layout:
     and confirm capture is unavailable.
 
 Record exact-package test results separately. The
-[1.3.0 gallery](../assets/releases/1.3.0/README.md#english) shows the
+[screenshot gallery](../user/SCREENSHOTS.md#english) shows the
 candidate UI with synthetic sites. Check the listing against the actual XPI
 submitted for review.
 

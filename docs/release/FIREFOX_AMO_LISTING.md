@@ -24,7 +24,7 @@ Keep the existing AMO entry, Gecko ID and public URL. Verify both localized desc
 - **Support URL:** [Russian](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) and [English](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english).
 - **Hosted privacy policy:** use the full approved [privacy notice](PRIVACY.md) for AMO’s policy text. Verify the rendered policy page separately from the privacy link in the description.
 - **Screenshots:** AMO displays one shared gallery and translates its captions. Link to the
-  [Russian](../assets/releases/1.3.0/README.md) and [English](../assets/releases/1.3.0/README.md#english)
+  [Russian](../user/SCREENSHOTS.md) and [English](../user/SCREENSHOTS.md#english)
   captures from the corresponding description. Verify the gallery on main before
   using its URLs in AMO. Use a single Russian image set without duplicate English frames.
   Check that the line under **RCB** and *Revived* matches the screenshot language.
@@ -48,7 +48,7 @@ in the live submission form.
 Руководство — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md
 Помощь — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md
 Приватность — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md
-Снимки Firefox на русском — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/assets/releases/1.3.0/README.md
+Снимки Firefox на русском — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/SCREENSHOTS.md
 
 ## Description — English
 
@@ -63,11 +63,11 @@ Your proxy can see where you connect and the traffic its protocol exposes. Firef
 Guide — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary
 Help — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english
 Privacy — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english
-Firefox screenshots in English — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/assets/releases/1.3.0/README.md#english
+Firefox screenshots in English — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/SCREENSHOTS.md#english
 
 ## Gallery captions for 1.3.0
 
-Use the same six Russian screenshots in both locales. The English listing links to [the English UI](../assets/releases/1.3.0/README.md#english).
+Use the same six Russian screenshots in both locales. The English listing links to [the English UI](../user/SCREENSHOTS.md#english).
 
 | № | Русская подпись | English caption |
 | --- | --- | --- |

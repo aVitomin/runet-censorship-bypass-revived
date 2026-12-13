@@ -44,7 +44,7 @@ The remaining items are a procedure for each submission.
   listings or claiming a verified homepage domain the publisher does not own.
 - [ ] Verify screenshots and their provenance against the
   final package: truthful state, readable text, correct dimensions, no private
-  data. The [1.3.0 gallery](../assets/releases/1.3.0/README.md#english) includes
+  data. The [screenshot gallery](../user/SCREENSHOTS.md#english) includes
   both themes, setup, resources, pending changes and Firefox permissions. Match
   the two-line panel header to the UI locale. **RCB** leads, *Revived* is the
   edition, and the localized project name appears underneath. Keep both full

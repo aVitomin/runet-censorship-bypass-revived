@@ -36,9 +36,9 @@
 
 В обоих браузерах доступны светлая, тёмная и системная темы. На снимке показана панель Chromium в версии **1.3.0**.
 
-![Панель Chromium 1.3.0. Выбран режим «Авто», маршрутизация выключена.](docs/assets/releases/1.3.0/chromium/ru/01-panel.png)
+![Панель Chromium 1.3.0. Выбран режим «Авто», маршрутизация выключена.](docs/assets/chromium/ru/01-panel.png)
 
-[Снимки интерфейса Chromium и Firefox](docs/assets/releases/1.3.0/README.md)
+[Снимки интерфейса Chromium и Firefox](docs/user/SCREENSHOTS.md)
 
 ## Помощь и приватность
 
@@ -84,6 +84,6 @@ On December 13, 2026 (UTC), Chrome Web Store listed 1.2.1 while 1.3.0 was under 
 
 [Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Report a bug](SUPPORT.md#report-a-bug) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability)
 
-[Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) · [1.3.0 screenshots](docs/assets/releases/1.3.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
+[Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) · [Screenshots](docs/user/SCREENSHOTS.md#english) · [Developer docs](docs/README.md#for-developers)
 
 **RCB** stands for Runet Censorship Bypass. *Revived* identifies this independent continuation of [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [GNU GPL v3](LICENSE).
