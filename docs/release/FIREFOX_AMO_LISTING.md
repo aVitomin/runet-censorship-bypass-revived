@@ -1,6 +1,14 @@
 # Firefox Add-ons listing copy
 
-Use the [current channel record](../release-current.json) for published versions and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md) for verification. The text below is prepared for the next listing edit.
+Use the [current channel record](../release-current.json) for published versions and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md) for verification.
+
+## Version and listing check — 2026-12-13 UTC
+
+[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/)
+offers 1.3.0 as Mozilla-signed file **5398144**. Both public pages showed
+the expected summaries, descriptions, release notes, policy texts and links.
+All 12 shared images and both captions for each image matched the submitted
+materials. The Russian page starts with Russian screenshots.
 
 ## Listing fields
 
@@ -10,8 +18,7 @@ Keep the existing AMO entry, Gecko ID and public URL. Verify both localized desc
 - **Summary:** Choose which sites Firefox opens through a proxy. Use automatic lists or your own rules and connections.
 - **Category:** Other. One category is sufficient; no security-benefit category
   or keyword is needed to describe routing control.
-- **Keywords/tags:** no tags were selected: the live form's fixed choices did
-  not include suitable routing/proxy terms. Do not substitute misleading tags.
+- **Keywords/tags:** Only select tags that accurately describe browser proxy routing.
 - **Homepage:** [repository](https://github.com/aVitomin/runet-censorship-bypass-revived).
 - **Support URL:** [Russian](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) and [English](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english).
 - **Hosted privacy policy:** use the full approved [privacy notice](PRIVACY.md) for AMO’s policy text. Verify the rendered policy page separately from the privacy link in the description.
@@ -61,7 +68,7 @@ Firefox screenshots in English — https://github.com/aVitomin/runet-censorship-
 Снимки Firefox на русском — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/assets/releases/1.3.0/README.md
 
 
-## Gallery captions for the next listing edit
+## Gallery captions for 1.3.0
 
 One shared sequence has 12 images. Use the same order in both locales. The
 UI column identifies the language visible inside each image.
