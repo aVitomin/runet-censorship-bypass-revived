@@ -57,6 +57,44 @@
         "advisories",
         "lock-delta"
       ]
+    },
+    {
+      "name": "tldts",
+      "version": "7.6.8",
+      "integrity": "sha512-ThrKz/7EJkhuYCHG89H9uWdrC22NGdmCVe741AiKpOTqVak56tpcx5U6GZGVS91tpOeuyNkrmlbuV5PumPgNdg==",
+      "source": "https://github.com/remusao/tldts/commit/3e773ca9002712be3b8e119147d65d5287659559",
+      "reviewedAt": "2026-12-13T22:26:06Z",
+      "reason": "This established runtime parser supplies both browsers with private suffix boundaries. The verified source and shipped bundle change generated trie data only. The 44 new private rules include a wildcard with a generated parent entry. Browser routing modules retained stored wildcard coverage and Direct precedence in all 45 cases. The npm registry signatures and Sigstore provenance verify for the locked archive. The maintainer, MIT license and install behavior are unchanged. The reviewed lock delta selects only tldts and tldts-core. No matching advisory was found.",
+      "checks": [
+        "source",
+        "maintainers",
+        "license",
+        "contents",
+        "code-diff",
+        "registry-signature",
+        "provenance",
+        "advisories",
+        "lock-delta"
+      ]
+    },
+    {
+      "name": "tldts-core",
+      "version": "7.6.8",
+      "integrity": "sha512-CChhaCa8RBvOIB7nSEntIWHyh9OBUr0ZrrBEDRhBf8BqCeXqzZcDQMEArtwdMRPrgWNXNMburI7RbkPnrcaKQg==",
+      "source": "https://github.com/remusao/tldts/commit/3e773ca9002712be3b8e119147d65d5287659559",
+      "reviewedAt": "2026-12-13T22:26:06Z",
+      "reason": "The tldts 7.6.8 update requires this matching library for domain handling. All 89 archive entries were compared with 7.6.6. Only package.json changed, updating the version and source revision. There are no new runtime dependencies or install hooks. The npm registry signatures and Sigstore provenance verify for the locked archive. The maintainer, MIT license and install behavior are unchanged. The reviewed lock delta selects only tldts and tldts-core. No matching advisory was found.",
+      "checks": [
+        "source",
+        "maintainers",
+        "license",
+        "contents",
+        "code-diff",
+        "registry-signature",
+        "provenance",
+        "advisories",
+        "lock-delta"
+      ]
     }
   ]
 }
