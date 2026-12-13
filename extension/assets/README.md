@@ -10,8 +10,8 @@ the browser package verifiers; counts and hashes belong to the exact build.
 | --- | --- | --- | --- |
 | Project code, HTML, CSS and locales | Both | This fork and Anticensority project contributors; repository GPLv3 | Root `LICENSE`, copied from the [repository license](../../LICENSE), and target attribution |
 | Generated `icons/action-*.png` | Both | Repository [icon generator](../src/chromium/test/generate-action-icons.js); project GPLv3 | Root `LICENSE`; no third-party icon pack is copied |
-| `background/vendor/tldts/dist/index.umd.min.js`, including tldts-core | Both | [tldts 7.6.6](https://github.com/remusao/tldts/tree/609ca371fd9c1e147acdf48ab3a61155431915a9); MIT, Thomas Parisot and Rémi Berson | Existing `background/vendor/tldts/LICENSE`; retain without duplicating it |
-| Public Suffix List data compiled into tldts | Both | [Pinned PSL source](https://raw.githubusercontent.com/publicsuffix/list/e371ced15b1b762f8665f8c7e966cf57f8eb9819/public_suffix_list.dat); MPL-2.0 | `THIRD_PARTY_NOTICES/MPL-2.0.txt`, Exhibit A notice and source-form URL in target attribution |
+| `background/vendor/tldts/dist/index.umd.min.js`, including tldts-core | Both | [tldts 7.6.8](https://github.com/remusao/tldts/tree/3e773ca9002712be3b8e119147d65d5287659559); MIT, Thomas Parisot and Rémi Berson | Existing `background/vendor/tldts/LICENSE`; retain without duplicating it |
+| Public Suffix List data compiled into tldts | Both | [Pinned PSL source](https://raw.githubusercontent.com/publicsuffix/list/a4b91ffd4d06a87fe8044e33c551c58ebec5613f/public_suffix_list.dat); MPL-2.0 | `THIRD_PARTY_NOTICES/MPL-2.0.txt`, Exhibit A notice and source-form URL in target attribution |
 | `provider/anticensority-hosts-v1.data` and envelope | Firefox | Generated hostname data; [documented provenance](../../docs/development/FIREFOX_PROVIDER_DATASET.md) | Attribution and pinned input source in target notice; pinned-source licensing scope is documented below |
 
 The packaged attribution file is `THIRD_PARTY_NOTICES/NOTICE.txt`, selected
@@ -53,10 +53,10 @@ original stylesheet header remain available in the published releases.
 
 ### Public Suffix List and tldts
 
-The tldts `v7.6.6` publicsuffix submodule pins
-`e371ced15b1b762f8665f8c7e966cf57f8eb9819`.
+The tldts `v7.6.8` publicsuffix submodule pins
+`a4b91ffd4d06a87fe8044e33c551c58ebec5613f`.
 The packaged [MPL text](licenses/MPL-2.0.txt) is from that revision's
-[LICENSE](https://github.com/publicsuffix/list/blob/e371ced15b1b762f8665f8c7e966cf57f8eb9819/LICENSE).
+[LICENSE](https://github.com/publicsuffix/list/blob/a4b91ffd4d06a87fe8044e33c551c58ebec5613f/LICENSE).
 Trailing whitespace is normalized; legal text is unchanged.
 Each target notice preserves the PSL license notice and provides the pinned
 source form for the data compiled into the library.
