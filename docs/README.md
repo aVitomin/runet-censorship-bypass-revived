@@ -8,10 +8,7 @@
 - [Помощь и сообщения об ошибках](../SUPPORT.md)
 - [Поддержать проект](../DONATE.md)
 - [Политика приватности](release/PRIVACY.md)
-- [Снимки интерфейса 1.2.0](assets/releases/1.2.0/README.md)
-
-В обоих магазинах доступна версия **1.2.0**.
-Для ручной установки доступны **Chromium ZIP 1.2.1** и **подписанный Firefox XPI 1.2.0**. [Все варианты установки](user/INSTALLATION.md).
+- [Интерфейс 1.3.0 до выпуска](assets/releases/1.3.0/README.md) · [Снимки 1.2.0](assets/releases/1.2.0/README.md)
 
 Для старого Firefox **0.0.4.0** сохранены отдельные [руководство](user/USER_GUIDE.md),
 [решение проблем](user/TROUBLESHOOTING.md) и [приватность](user/PRIVACY_AND_SECURITY.md).
@@ -41,7 +38,5 @@ material. They do not replace the current installation and development guides.
 
 Start with [installation](user/INSTALLATION.md#english-summary),
 [the user guide](user/GUIDE.md#english-summary), or [help and bug reports](../SUPPORT.md#english).
-Both stores serve **1.2.0**.
-For manual installation, GitHub offers Chromium ZIP **1.2.1** and the signed Firefox XPI **1.2.0**.
-[Screenshots](assets/releases/1.2.0/README.md#english) · [Changes in 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1). For development, use the separate
+[1.3.0 preview](assets/releases/1.3.0/README.md#english) · [1.2.0 screenshots](assets/releases/1.2.0/README.md#english) · [Changes in 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1). For development, use the separate
 guides above. Older Firefox **0.0.4.0** has its own documentation.

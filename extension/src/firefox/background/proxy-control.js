@@ -228,8 +228,10 @@
             return errorResult(ERRORS.PRIVATE_ACCESS_CHECK_FAILED);
           }
           try {
-            if (await isPrivateAccessAllowed() !== true) {
-              return errorResult(ERRORS.PRIVATE_ACCESS_REQUIRED);
+            const allowed = await isPrivateAccessAllowed();
+            if (allowed !== true) {
+              return errorResult(allowed === false ?
+                ERRORS.PRIVATE_ACCESS_REQUIRED : ERRORS.PRIVATE_ACCESS_CHECK_FAILED);
             }
           } catch (_error) {
             return errorResult(ERRORS.PRIVATE_ACCESS_CHECK_FAILED);

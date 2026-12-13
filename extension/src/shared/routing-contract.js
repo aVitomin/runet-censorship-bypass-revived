@@ -83,13 +83,14 @@
   function normalizePattern(value) {
 
     let pattern = String(value || '').trim().toLowerCase();
+    if (pattern === '*') return pattern;
     while (pattern.endsWith('.')) {
       pattern = pattern.slice(0, -1);
     }
     if (pattern.startsWith('[') && pattern.endsWith(']')) {
       pattern = pattern.slice(1, -1);
     }
-    return pattern;
+    return /^\*[.\s]*$/.test(pattern) ? '' : pattern;
 
   }
 
@@ -126,6 +127,43 @@
           entry.enabled !== false &&
           hostMatchesPattern(host, entry.pattern),
       );
+    });
+
+  }
+
+  // Explain the explicit decision without deriving a new scope from today's PSL.
+  // Within one action prefer the closest match for display only. Any overlap
+  // needs the full editor, where each stored rule can be reviewed separately.
+  function matchingSiteRule(host, rules, pacCatchAll = false) {
+
+    let winner = null;
+    let count = 0;
+    for (const mode of ['DIRECT', 'PROXY']) {
+      for (const entry of rules[mode.toLowerCase()] || []) {
+        if (!entry || entry.enabled === false) continue;
+        const pattern = normalizePattern(typeof entry === 'string' ? entry : entry.pattern);
+        // A bare star matches every host in the Chromium PAC. Do not silently
+        // activate a formerly inert Firefox rule on upgrade.
+        if (!(pacCatchAll && pattern === '*') && !hostMatchesPattern(host, pattern)) continue;
+        count += 1;
+        if (!winner || (winner.mode === mode && winner.pattern !== host &&
+            (pattern === host || pattern.length > winner.pattern.length))) {
+          winner = {mode, pattern};
+        }
+      }
+    }
+    if (count > 1) winner.overlap = true;
+    return winner;
+
+  }
+
+  function domainHasRules(pattern, entries) {
+
+    if (!pattern || !pattern.startsWith('*.')) return false;
+    return entries.some((entry) => {
+      if (!entry || entry.enabled === false) return false;
+      const name = normalizePattern(typeof entry === 'string' ? entry : entry.pattern);
+      return hostMatchesPattern(name.replace(/^\*\.?/, ''), pattern);
     });
 
   }
@@ -299,6 +337,14 @@
 
   }
 
+  function sameConnection(left, right) {
+
+    return left.type === right.type && left.host === right.host && left.port === right.port &&
+      left.proxyDNS === right.proxyDNS && left.authRef === right.authRef &&
+      left.failoverTimeoutSeconds === right.failoverTimeoutSeconds;
+
+  }
+
   function decideRouteUnchecked(input) {
 
     const source = input && typeof input === 'object' ? input : {};
@@ -329,7 +375,9 @@
         fallback: FALLBACKS.FAIL_CLOSED,
       };
     }
-    if (Array.isArray(rules.whitelist) && rules.whitelist.length &&
+    if (Array.isArray(rules.whitelist) && rules.whitelist.some((entry) =>
+      entry && entry.enabled !== false &&
+      normalizePattern(typeof entry === 'string' ? entry : entry.pattern)) &&
         !enabledPatternMatches(host, rules.whitelist)) {
       return {kind: KINDS.DIRECT, source: SOURCES.WHITELIST_MISS};
     }
@@ -357,7 +405,10 @@
       orderCandidateGroups(candidateGroups.configured);
     let fallback = FALLBACKS.DIRECT;
     if (useProviderProxies && provider.kind === KINDS.PROXY) {
-      candidates = candidates.concat(provider.candidates);
+      // Antifilter and local Antizapret may reuse the configured chain.
+      // Keep the first occurrence and never collapse distinct auth or DNS policies.
+      candidates = candidates.length ? candidates.concat(provider.candidates.filter((next) =>
+        !candidates.some((current) => sameConnection(current, next)))) : provider.candidates;
       fallback = provider.fallback;
     }
     if (fallback === FALLBACKS.DIRECT &&
@@ -408,6 +459,9 @@
     KINDS,
     SOURCES,
     decideRoute,
+    matchingSiteRule,
+    domainHasRules,
+    normalizePattern,
   });
 
 });

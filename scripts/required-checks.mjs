@@ -91,7 +91,8 @@ export function planForPaths(inputPaths) {
   if (pac) skills.add('pac-regression');
   if (dependencies) skills.add('dependency-review');
   if (policy || dependencies) checks.add(POLICY_TESTS);
-  if (dependencies || paths.some((path) => /scripts\/(?:verify-supply-chain|repository-paths)/u.test(path))) {
+  if (dependencies || paths.includes('scripts/reviewed-dependencies.json') ||
+      paths.some((path) => /scripts\/(?:verify-supply-chain|repository-paths)/u.test(path))) {
     checks.add('node .\\scripts\\verify-supply-chain.mjs');
   }
   if (sourcePaths.includes(`${TOOLING_ROOT}/eslint.config.cjs`) && !checks.has(npm('verify'))) {

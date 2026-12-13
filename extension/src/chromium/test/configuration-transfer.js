@@ -1,6 +1,7 @@
 'use strict';
 
 const Assert = require('node:assert/strict');
+const Vm = require('node:vm');
 const Format = require('../../shared/configuration-transfer');
 const Ui = require('../../shared/configuration-transfer-ui');
 const Firefox = require('../../firefox/background/configuration-transfer');
@@ -12,6 +13,57 @@ const metadata = {exportedAt: '2026-09-20T00:00:00.000Z', browser: {family: 'fir
 const portable = () => Firefox.fromSettings(FirefoxSettings.createDefaultSettings());
 const file = (config = portable()) => Format.create(config, metadata);
 const copy = (value) => JSON.parse(JSON.stringify(value));
+
+async function importChromiumCustomSource(h, urls) {
+  const exported = await h.callRpc('exportConfiguration');
+  exported.configuration.source = {kind: 'custom', urls};
+  const text = JSON.stringify(exported);
+  const {expectedRevision} = await h.callRpc('previewConfigurationImport', {text});
+  await h.callRpc('importConfiguration', {text, expectedRevision});
+  return h.getState().currentPacProviderKey;
+}
+
+function createTransferDocument() {
+  const document = {
+    createElement(tag) {
+      return {
+        tag,
+        ownerDocument: document,
+        textContent: '',
+        attributes: {},
+        listeners: {},
+        children: [],
+        appendChild(node) {
+          this.children.push(node);
+        },
+        replaceChildren() {
+          this.children = [];
+        },
+        setAttribute(name, value) {
+          this.attributes[name] = value;
+        },
+        addEventListener(name, callback) {
+          this.listeners[name] = callback;
+        },
+        contains(node) {
+          return this === node || this.children.some((child) => child.contains(node));
+        },
+        focus() {
+          document.activeElement = this;
+        },
+      };
+    },
+  };
+  return document;
+}
+
+function findTransferNode(root, predicate) {
+  if (predicate(root)) return root;
+  for (const child of root.children) {
+    const match = findTransferNode(child, predicate);
+    if (match) return match;
+  }
+}
 
 describe('Portable configuration boundary', function() {
   it('exports a browser-neutral versioned schema with explicit scopes and no storage identities', function() {
@@ -186,6 +238,133 @@ describe('Portable configuration boundary', function() {
 });
 
 describe('Chromium configuration transfer RPC', function() {
+  for (const unavailable of [false, true]) {
+    it(`binds imported PACs to the full retrieval definition (unavailable=${unavailable})`, async function() {
+      const h = await createRuntimeHarness();
+      const firstUrl = 'https://first.invalid/test.pac';
+      const secondUrl = 'https://second.invalid/test.pac';
+      const rawFirst = 'function FindProxyForURL() { return "PROXY first.test:8080"; }';
+      const rawSecond = 'function FindProxyForURL() { return "PROXY second.test:8080"; }';
+      async function applySaved() {
+        const {savedRevision, effectiveId} = await h.callRpc('getConfigurationStatus');
+        return h.callRpc('applySavedConfiguration', {
+          expectedRevision: savedRevision, expectedEffectiveId: effectiveId,
+        });
+      }
+
+      function route() {
+        return Vm.runInNewContext(h.getProxyDetails().value.pacScript.data +
+          '\nFindProxyForURL("https://control.test/", "control.test")', {}, {timeout: 300});
+      }
+
+      const providerKey = await importChromiumCustomSource(h, [firstUrl]);
+      h.setDownloadResult(Object.assign(h.createDownloadResult(rawFirst), {
+        providerKey, url: firstUrl,
+      }));
+      Assert.equal((await applySaved()).ok, true);
+      Assert.equal(route(), 'PROXY first.test:8080');
+      const previous = await h.context.mv3Effective.current();
+      h.resetCounts();
+
+      // The URL that supplied A is still in the new mirror list.
+      Assert.equal(await importChromiumCustomSource(h, [secondUrl, firstUrl]), providerKey);
+      Assert.equal((await h.context.mv3Effective.current()).id, previous.id);
+      Assert.equal(h.counts.pacDownloads, 0);
+      Assert.equal(h.counts.proxySettingsWrites, 0);
+      const requestCaches = [];
+      h.setDownloadResult((provider, cache) => {
+        Assert.deepEqual(Array.from(provider.urls), [secondUrl, firstUrl]);
+        requestCaches.push(cache);
+        if (unavailable) {
+          return {ok: false, status: 'error', providerKey,
+            error: {code: 'PAC_DOWNLOAD_FAILED', message: 'PAC download failed.'}};
+        }
+        return Object.assign(h.createDownloadResult(rawSecond), {providerKey, url: secondUrl});
+      });
+
+      const result = await applySaved();
+      Assert.deepEqual(requestCaches, [null]);
+      Assert.equal(result.ok, !unavailable);
+      Assert.equal(result.configuration.pending, unavailable);
+      Assert.equal(route(), unavailable ? 'PROXY first.test:8080' : 'PROXY second.test:8080');
+      Assert.equal(h.counts.proxySettingsWrites, unavailable ? 0 : 1);
+      const effective = await h.context.mv3Effective.current();
+      Assert.equal(effective.id === previous.id, unavailable);
+    });
+  }
+
+  it('refetches a legacy custom cache with an unproven mirror list', async function() {
+    const h = await createRuntimeHarness();
+    const url = 'https://legacy.invalid/test.pac';
+    const providerKey = await importChromiumCustomSource(h, [url]);
+    const download = Object.assign(h.createDownloadResult(
+        'function FindProxyForURL() { return "DIRECT"; }'), {providerKey, url});
+    h.setDownloadResult(download);
+    Assert.equal((await h.callRpc('downloadPac')).ok, true);
+    await h.context.mv3State.saveStatePatch({pacCache: {providerDefinitionSha256: null}});
+    const before = await h.callRpc('getConfigurationStatus');
+    const requestCaches = [];
+    h.setDownloadResult((_provider, cache) => {
+      requestCaches.push(cache);
+      return download;
+    });
+
+    const result = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: before.savedRevision, expectedEffectiveId: before.effectiveId,
+    });
+    Assert.equal(result.ok, true);
+    Assert.deepEqual(requestCaches, [null]);
+    Assert.match(h.getState().pacCache.providerDefinitionSha256, /^[a-f0-9]{64}$/);
+  });
+
+  it('round-trips valid WARP types, endpoint order and individual scopes', async function() {
+    const h = await createRuntimeHarness();
+    const {mv3ConfigurationTransfer: transfer, mv3PacMods: mods} = h.context;
+    const proxyString = 'SOCKS localhost:40000; INVALID invalid.example:443; ' +
+      'HTTPS warp-user:warp-secret@[2001:db8::2]:8443; SOCKS5 warp.example:9050';
+    const expected = ['SOCKS4 localhost:40000', 'HTTPS [2001:db8::2]:8443',
+      'SOCKS5 warp.example:9050'];
+    for (const [enabled, useForProxyRules, useAsDirectReplacement] of [
+      [true, true, false], [true, false, true], [true, true, true], [false, true, true],
+    ]) {
+      const warp = {enabled, proxyString, useForProxyRules, useAsDirectReplacement};
+      const state = {pacMods: {warp}};
+      const original = mods.normalizePacMods(state.pacMods);
+      const exported = Format.parse(JSON.stringify(file(transfer.fromState(state))));
+      Assert.doesNotMatch(JSON.stringify(exported), /warp-user|warp-secret|invalid\.example/);
+      const result = transfer.toPatch(exported.configuration);
+      Assert.equal(result.unsupported.includes('warpScope'), false);
+      const restored = result.patch.pacMods;
+      Assert.deepEqual(Array.from(mods.splitProxyString(restored.warp.proxyString)), expected);
+      Assert.deepEqual(Array.from(mods.getProxyRuleCandidates(restored)),
+          Array.from(mods.getProxyRuleCandidates(original)));
+      Assert.deepEqual(Array.from(mods.getDirectReplacementCandidates(restored)),
+          Array.from(mods.getDirectReplacementCandidates(original)));
+    }
+  });
+
+  it('keeps invalid or empty WARP inert through settings export and import', async function() {
+    const h = await createRuntimeHarness();
+    const {mv3ConfigurationTransfer: transfer, mv3PacMods: mods} = h.context;
+    for (const proxyString of ['', 'INVALID invalid.example:443',
+      'UNSUPPORTED warp-user:warp-secret@invalid.example:443']) {
+      const state = {pacMods: {warp: {enabled: true, proxyString, useAsDirectReplacement: true}}};
+      const serialized = mods.serializePacModsForRpc(state.pacMods);
+      Assert.doesNotMatch(JSON.stringify(serialized), /warp-user|warp-secret/);
+      const exported = transfer.fromState(state);
+      Assert.equal(exported.proxies.some((entry) => entry.kind === 'warp'), false);
+      const {patch} = transfer.toPatch(exported);
+      Assert.equal(patch.pacMods.warp.enabled, false);
+      Assert.equal(patch.pacMods.warp.proxyString, '');
+      const toggled = patch.pacMods;
+      Object.assign(toggled.warp, {
+        enabled: true, useForProxyRules: true, useAsDirectReplacement: true,
+      });
+      Assert.deepEqual(Array.from(mods.getProxyRuleCandidates(toggled)), []);
+      Assert.deepEqual(Array.from(mods.getDirectReplacementCandidates(toggled)), []);
+    }
+  });
+
   it('rejects SOCKS4A preview and direct import without changing Saved or Effective', async function() {
     const h = await createRuntimeHarness();
     Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
@@ -355,6 +534,139 @@ describe('Chromium configuration transfer RPC', function() {
 });
 
 describe('Shared Options transfer controller', function() {
+  for (const support of [false, true]) {
+    const kind = support ? 'support' : 'settings';
+    const failure = support ? 'TRANSFER_SUPPORT_EXPORT_FAILED' : 'TRANSFER_SETTINGS_EXPORT_FAILED';
+    for (const failedStage of ['RPC', 'download']) {
+      it(`retries a ${kind} export after a ${failedStage} failure`, async function() {
+        const value = {support};
+        const calls = [];
+        let failing = true;
+        const model = Ui.createController({
+          call: async (action, params) => {
+            calls.push([action, params]);
+            if (failing && failedStage === 'RPC') {
+              throw Object.assign(new Error('Synthetic RPC failure'), {code: 'TRANSFER_VERSION'});
+            }
+            return value;
+          },
+          download: async (report, asSupport) => {
+            calls.push(['download', report, asSupport]);
+            if (failing && failedStage === 'download') throw new Error('Synthetic download failure');
+          },
+        });
+        await model.export(support);
+        Assert.equal(model.state.error, failure);
+        Assert.equal(model.state.message, null);
+        Assert.equal(model.state.busy, false);
+        Assert.equal(calls.length, failedStage === 'RPC' ? 1 : 2);
+        failing = false;
+        await model.export(support);
+        Assert.equal(model.state.error, null);
+        Assert.equal(model.state.message, support ? 'transferSupportExported' : 'transferExported');
+        Assert.deepEqual(calls.slice(-2), [['export', {support}], ['download', value, support]]);
+      });
+    }
+  }
+
+  it('localizes transfer failures and links to manual support without losing focus', async function() {
+    for (const browser of ['chromium', 'firefox']) {
+      for (const locale of ['en', 'ru']) {
+        const catalog = require(`../../${browser}/_locales/${locale}/messages.json`);
+        const t = (key) => catalog[key].message;
+        const document = createTransferDocument();
+        const parent = document.createElement('section');
+        let render;
+        const model = Ui.createController({
+          changed: () => render(),
+          hasDraft: () => false,
+          call: async (action, params) => {
+            if (action === 'preview') {
+              const {configuration} = Format.parse(params.text);
+              return {expectedRevision: 7, summary: Format.preview(portable(), configuration)};
+            }
+            throw new Error('Synthetic export failure');
+          },
+        });
+        Ui.mount(parent, {t, model, bind: (update) => {
+          render = update;
+        }});
+        const findStatus = () => findTransferNode(parent, (node) => node.attributes.role === 'status');
+        const status = findStatus();
+        Assert.equal(status.attributes['aria-live'], 'polite');
+        const link = findTransferNode(parent, (node) => node.tag === 'a');
+        Assert.equal(link.textContent, t('transferSupportIssueLink'));
+        const issueUrl = new URL(link.href);
+        Assert.equal(issueUrl.origin, 'https://github.com');
+        Assert.equal(issueUrl.pathname, '/aVitomin/runet-censorship-bypass-revived/issues/new/choose');
+        Assert.equal(issueUrl.search, '');
+        Assert.equal(link.target, '_blank');
+        Assert.equal(link.rel, 'noopener noreferrer');
+        Assert.deepEqual(link.listeners, {});
+
+        for (const [label, failure] of [['transferExport', 'transferSettingsExportFailed'],
+          ['transferSupport', 'transferSupportExportFailed']]) {
+          const button = findTransferNode(parent, (node) => node.textContent === t(label));
+          button.focus();
+          const exporting = button.listeners.click();
+          Assert.equal(button.attributes['aria-disabled'], 'true');
+          await exporting;
+          Assert.equal(button.attributes['aria-disabled'], 'false');
+          Assert.equal(document.activeElement, button);
+          Assert.ok(parent.contains(button));
+          Assert.equal(findStatus(), status);
+          Assert.equal(status.textContent, t(failure));
+        }
+
+        const input = findTransferNode(parent, (node) => node.tag === 'input');
+        input.files = [{size: 1, text: async () => '{'}];
+        input.focus();
+        await input.listeners.change();
+        Assert.equal(input.value, '');
+        Assert.equal(document.activeElement, input);
+        Assert.ok(parent.contains(input));
+        Assert.equal(status.textContent, t('transferInvalid'));
+
+        input.files = [{size: 100, text: async () => JSON.stringify(file())}];
+        await input.listeners.change();
+        const cancel = findTransferNode(parent, (node) => node.textContent === t('transferCancel'));
+        cancel.focus();
+        cancel.listeners.click();
+        Assert.equal(model.state.preview, null);
+        Assert.equal(document.activeElement, input);
+      }
+    }
+  });
+
+  it('cleans up the temporary local download even when starting it throws', function() {
+    const calls = [];
+    const anchor = {
+      click() {
+        throw new Error('Synthetic browser failure');
+      },
+      remove() {
+        calls.push('remove');
+      },
+    };
+    const document = {
+      createElement: () => anchor,
+      body: {appendChild() {
+        calls.push('append');
+      }},
+      defaultView: {
+        Blob,
+        URL: {
+          createObjectURL: () => 'blob:synthetic',
+          revokeObjectURL: (url) => calls.push(url),
+        },
+        setTimeout: (callback) => callback(),
+      },
+    };
+    Assert.throws(() => Ui.download(document, {}, true), /Synthetic browser failure/);
+    Assert.equal(anchor.download, 'runet-support.json');
+    Assert.deepEqual(calls, ['append', 'remove', 'blob:synthetic']);
+  });
+
   it('preserves Draft and refuses preview or confirmation until edits are reviewed', async function() {
     let dirty = true;
     const calls = [];

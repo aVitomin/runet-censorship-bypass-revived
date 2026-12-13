@@ -2,6 +2,7 @@
 
 const Assert = require('node:assert');
 const Activation = require('../background/activation-controller');
+const Antizapret = require('../background/antizapret-local');
 const DatasetRuntime = require('../background/dataset-runtime');
 const DatasetStore = require('../background/dataset-store');
 const OffState = require('../background/off-state');
@@ -210,6 +211,168 @@ function createHarness(options = {}) {
   };
 
 }
+
+describe('Firefox session publication access', function() {
+
+  it('keeps Antizapret sticky after inspection confirms loss before an event', async function() {
+    const identity = Object.assign(floor(), {proxyDNS: false});
+    const datasetStore = {loadVerifications: async () => Assert.fail('Unexpected provider dataset lookup')};
+    const input = prepared(datasetStore, {datasetIdentity: Antizapret.IDENTITY,
+      providerKey: Antizapret.IDENTITY.providerKey});
+    const harness = createHarness({
+      generatedFloor: identity,
+      createDatasetRuntime: (options) =>
+        DatasetRuntime.createRuntime(Object.assign({}, options, {
+          loadAntizapret: async () => () => null,
+        })),
+    });
+    await harness.ready;
+    Assert.strictEqual((await harness.controller.activatePrepared(input)).ok, true);
+    const previous = harness.values[OffState.STORAGE_KEY];
+    harness.floorControl.inspectOwnedFloor = async () => ({
+      ok: false, error: {code: ProxyControl.ERRORS.OWNERSHIP_MISMATCH},
+    });
+    const replacement = await harness.controller.replacePrepared(input);
+    Assert.strictEqual(replacement.error.code, Activation.ERRORS.CONTROL_LOSS);
+    Assert.deepStrictEqual(harness.values[OffState.STORAGE_KEY],
+        Object.assign({}, previous, {controlLossBlocked: true}));
+    Assert.strictEqual(harness.controller.snapshot().active, false);
+    Assert.deepStrictEqual(harness.events.filter(([event]) => event === 'floor-clear'), []);
+
+    const restarted = createHarness({durableState: harness.values[OffState.STORAGE_KEY],
+      recoveryFactory: async () => Assert.fail('Sticky loss must stop before recovery')});
+    Assert.strictEqual((await restarted.ready).error.code, Activation.ERRORS.CONTROL_LOSS);
+    Assert.strictEqual(restarted.controller.snapshot().active, false);
+    Assert.deepStrictEqual(restarted.events, []);
+  });
+
+  it('retains the durable generation after a transient inspection error and handles subsequent proven loss', async function() {
+    const harness = createHarness();
+    const input = prepared(null, {datasetIdentity: DatasetRuntime.MANUAL_IDENTITY,
+      providerKey: DatasetRuntime.MANUAL_IDENTITY.providerKey});
+    await harness.ready;
+    Assert.strictEqual((await harness.controller.activatePrepared(input)).ok, true);
+    const previous = harness.values[OffState.STORAGE_KEY];
+    harness.floorControl.inspectOwnedFloor = async () => ({
+      ok: false, error: {code: ProxyControl.ERRORS.PROXY_READ_FAILED},
+    });
+    const replacement = await harness.controller.replacePrepared(input);
+    Assert.strictEqual(replacement.error.code, ProxyControl.ERRORS.PROXY_READ_FAILED);
+    Assert.deepStrictEqual(harness.values[OffState.STORAGE_KEY], previous);
+    Assert.strictEqual(harness.controller.snapshot().active, false);
+    Assert.deepStrictEqual(harness.events.filter(([event]) => event === 'floor-clear'), []);
+
+    harness.floorControl.inspectOwnedFloor = async () => ({
+      ok: false, error: {code: ProxyControl.ERRORS.OWNERSHIP_MISMATCH},
+    });
+    const result = harness.controller.handleProxySettingsChange({
+      levelOfControl: 'controlled_by_other_extensions', value: {proxyType: 'none'},
+    });
+    Assert.strictEqual(result.error.code, Activation.ERRORS.CONTROL_LOSS);
+    await result.reconciliation;
+    Assert.deepStrictEqual(harness.values[OffState.STORAGE_KEY],
+        OffState.canonicalOffState(previous.floorIdentity));
+    Assert.deepStrictEqual(harness.events.filter(([event]) => event === 'floor-clear'), []);
+  });
+
+  for (const datasetIdentity of [DatasetRuntime.MANUAL_IDENTITY, Antizapret.IDENTITY]) {
+    const antizapret = datasetIdentity.providerKey === Antizapret.IDENTITY.providerKey;
+    for (const phase of ['after acquisition', 'after durable ON', 'during recovery']) {
+      for (const failure of ['private access', 'wrong DNS floor', 'observed takeover']) {
+        it(`blocks ${datasetIdentity.providerKey} ${phase} on ${failure}`, async function() {
+          const identity = Object.assign(floor(), {proxyDNS: !antizapret});
+          const owned = {levelOfControl: 'controlled_by_this_extension', value: identity};
+          let liveSettings = owned;
+          let privateAccess = true;
+          const input = prepared(antizapret ? {
+            loadVerifications() {
+              throw new Error('Unexpected provider dataset lookup');
+            },
+          } : null, {datasetIdentity, providerKey: datasetIdentity.providerKey});
+          const onState = OffState.canonicalOnState(
+              Object.assign({floorIdentity: identity}, input));
+          const harness = createHarness({
+            generatedFloor: identity,
+            durableState: phase === 'during recovery' ? onState : undefined,
+            proxyControl: {
+              async checkPrivateAccess() {
+                return privateAccess ? {ok: true} : {
+                  ok: false, error: {code: ProxyControl.ERRORS.PRIVATE_ACCESS_REQUIRED},
+                };
+              },
+              async inspectOwnedFloor(expected) {
+                return ProxyControl.isExactOwnedFloor(liveSettings, expected) ? {ok: true} : {
+                  ok: false, error: {code: ProxyControl.ERRORS.OWNERSHIP_MISMATCH},
+                };
+              },
+            },
+            createDatasetRuntime: (options) =>
+              DatasetRuntime.createRuntime(Object.assign({}, options, {
+                loadAntizapret: async () => () => null,
+              })),
+            afterFloorAcquired: phase === 'after acquisition' ? invalidate : undefined,
+            afterDurableOnPersisted: phase === 'after durable ON' ? invalidate : undefined,
+            async recoveryFactory() {
+              invalidate();
+              return {
+                datasetStore: input.datasetStore,
+                resolveCredentials: input.resolveCredentials,
+                routingBaseInputForRequest: input.routingBaseInputForRequest,
+                routingDescriptor: input.routingDescriptor,
+              };
+            },
+          });
+
+          function invalidate() {
+            if (failure === 'private access') {
+              privateAccess = false;
+            } else if (failure === 'wrong DNS floor') {
+              liveSettings = Object.assign({}, owned, {
+                value: Object.assign({}, identity, {proxyDNS: !identity.proxyDNS}),
+              });
+            } else {
+              const foreign = Object.assign({}, owned, {
+                levelOfControl: 'controlled_by_other_extensions',
+              });
+              const change = harness.controller.handleProxySettingsChange(foreign);
+              Assert.strictEqual(change.error.code, Activation.ERRORS.CONTROL_LOSS);
+              harness.controller.handleProxySettingsChange(owned);
+            }
+            Assert.deepStrictEqual(harness.routingAdapter.onBeforeRequest({
+              requestId: 'pending-publication',
+            }), {cancel: true});
+          }
+
+          const initialized = await harness.ready;
+          const result = phase === 'during recovery' ? initialized :
+            await harness.controller.activatePrepared(input);
+          Assert.strictEqual(result.ok, false);
+          const earlyTakeover = phase === 'after acquisition' && failure === 'observed takeover';
+          const clearsReturnedFloor = failure === 'observed takeover' && (!antizapret || earlyTakeover);
+          Assert.strictEqual(result.floorRetained, !clearsReturnedFloor);
+          Assert.strictEqual(harness.controller.snapshot().active, false);
+          Assert.deepStrictEqual(harness.events.filter(([event]) => event === 'floor-clear'),
+              clearsReturnedFloor ? [['floor-clear']] : []);
+          const durable = harness.values[OffState.STORAGE_KEY];
+          Assert.deepStrictEqual(durable.floorIdentity, clearsReturnedFloor ? null : identity);
+          if (failure === 'private access') {
+            Assert.deepStrictEqual(durable, onState);
+            Assert.strictEqual(harness.controller.snapshot().recoveryStatus,
+                Activation.RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS);
+          } else if (antizapret && !earlyTakeover) {
+            Assert.deepStrictEqual(durable, Object.assign({}, onState, {controlLossBlocked: true}));
+            Assert.strictEqual(harness.controller.snapshot().recoveryStatus,
+                Activation.RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
+          } else {
+            Assert.deepStrictEqual(durable, OffState.canonicalOffState(
+                clearsReturnedFloor ? null : identity));
+          }
+        });
+      }
+    }
+  }
+
+});
 
 describe('Firefox activation transaction', function() {
 

@@ -31,24 +31,27 @@
   const MODES = Object.freeze(['AUTO', 'PROXY', 'DIRECT']);
   const SCOPES = Object.freeze(['HOST', 'DOMAIN']);
 
-  function presentation(capabilities) {
+  function presentation(capabilities, controlLevel) {
 
     const value = Ui.validateCapabilities(capabilities);
-    const privateDenied = value.privateWindowAccess !== 'GRANTED';
+    const privateRequired = value.privateWindowAccess !== 'GRANTED';
+    const privateHelp = value.privateWindowAccess === 'DENIED' ?
+      'popupHelpPrivateRequired' : 'permissionPrivateAccessUnknown';
     const ownsProtectedIntent = value.durableIntent === 'ON' ||
       value.runtimeState === 'READY';
+    const disable = value.durableIntent === 'ON' ? 'DISABLE' : 'NONE';
     if (value.recoveryStatus === 'BLOCKED_CONTROL_LOSS' ||
         value.recoveryFailureCode === 'CONTROL_LOSS') {
       return Object.freeze({
         kind: 'EXTERNAL', tone: 'error',
-        action: value.durableIntent === 'ON' ? 'DISABLE' : 'NONE',
+        action: disable,
         titleKey: 'popupStateExternal', helpKey: 'popupHelpExternal',
       });
     }
-    if (privateDenied && ownsProtectedIntent) {
+    if (privateRequired && ownsProtectedIntent) {
       return Object.freeze({
-        kind: 'BLOCKED', tone: 'error', action: 'DISABLE',
-        titleKey: 'popupStateBlocked', helpKey: 'popupHelpPrivateBlocked',
+        kind: 'BLOCKED', tone: 'error', action: disable,
+        titleKey: 'popupStateUnavailable', helpKey: privateHelp,
       });
     }
     if (value.runtimeState === 'READY') {
@@ -71,16 +74,20 @@
     if (value.runtimeState === 'FAILED' ||
         value.recoveryStatus.startsWith('BLOCKED') ||
         value.recoveryStatus.includes('FAILED')) {
+      // This describes only the webRequest guard, not ownership of the exact floor.
+      const guarded = value.runtimeState === 'FAILED' && value.durableIntent === 'ON' &&
+        controlLevel === 'controlled_by_this_extension' && !privateRequired;
       return Object.freeze({
         kind: 'BLOCKED', tone: 'error',
-        action: value.durableIntent === 'ON' ? 'DISABLE' : 'NONE',
-        titleKey: 'popupStateBlocked', helpKey: 'popupHelpBlocked',
+        action: disable,
+        titleKey: guarded ? 'popupStateBlocked' : 'popupStateUnavailable',
+        helpKey: guarded ? 'popupHelpBlocked' : 'popupHelpRecoveryFailed',
       });
     }
     return Object.freeze({
-      kind: 'OFF', tone: '', action: 'ENABLE',
+      kind: 'OFF', tone: '', action: privateRequired ? 'NONE' : 'ENABLE',
       titleKey: 'popupStateOff',
-      helpKey: privateDenied ? 'popupHelpPrivateRequired' :
+      helpKey: privateRequired ? privateHelp :
         !value.providerDatasetAvailable ? 'popupHelpDatasetMissing' :
           'popupHelpOff',
     });
@@ -114,6 +121,14 @@
 
   }
 
+  function validRoute(route) {
+
+    return Ui.hasExactKeys(route, route && route.overlap === true ?
+      [...ROUTE_KEYS, 'overlap'] : ROUTE_KEYS) && MODES.includes(route.mode) &&
+      SCOPES.includes(route.scope) && typeof route.pattern === 'string';
+
+  }
+
   function validateSiteState(value) {
 
     if (!Ui.hasExactKeys(value, SITE_KEYS) || value.schemaVersion !== 1 ||
@@ -131,11 +146,9 @@
           value.target.host !== '') {
         throw Ui.rpcError('UI_RPC_FAILED');
       }
-    } else if (!Ui.hasExactKeys(value.route, ROUTE_KEYS) ||
-        !MODES.includes(value.route.mode) ||
-        !SCOPES.includes(value.route.scope) ||
-        typeof value.route.pattern !== 'string' ||
-        !Ui.hasExactKeys(value.patterns, PATTERN_KEYS) ||
+    } else if (!validRoute(value.route) ||
+        !Ui.hasExactKeys(value.patterns, value.patterns && value.patterns.domainHasRules === true ?
+          [...PATTERN_KEYS, 'domainHasRules'] : PATTERN_KEYS) ||
         typeof value.patterns.exact !== 'string' ||
         typeof value.patterns.wildcard !== 'string' ||
         typeof value.patterns.wildcardAvailable !== 'boolean') {
@@ -178,6 +191,7 @@
       operational: null,
       pending: false,
       site: null,
+      savedRoute: null,
       tabUrl: '',
       configuration: null,
       notice: null,
@@ -223,8 +237,9 @@
         }
         throw error;
       }
-      if (!Ui.hasExactKeys(result, ['capabilities', 'site', 'operational',
-        'configuration', 'routingData'])) throw Ui.rpcError('UI_RPC_FAILED');
+      const keys = ['capabilities', 'site', 'operational', 'configuration', 'routingData'];
+      if (result && result.savedRoute && validRoute(result.savedRoute)) keys.push('savedRoute');
+      if (!Ui.hasExactKeys(result, keys)) throw Ui.rpcError('UI_RPC_FAILED');
       const capabilities = Ui.validateCapabilities(result.capabilities);
       const site = validateSiteState(result.site);
       const operational = Ui.validateOperationalStatus(result.operational);
@@ -232,6 +247,7 @@
       const routingData = DataStatus.validate(result.routingData);
       state.capabilities = capabilities;
       state.site = site;
+      state.savedRoute = result.savedRoute ? Ui.clone(result.savedRoute) : null;
       state.operational = operational;
       state.configuration = configuration;
       state.routingData = routingData;
@@ -311,12 +327,16 @@
             scope: draft.scope,
             applyAll,
           });
-          await readAll();
           if (!result.applied) {
-            state.errorCode = result.errorCode;
-            state.notice = result.previousActive ? 'SITE_SAVED_NOT_APPLIED' : null;
+            state.errorCode = Ui.safeErrorCode(result.errorCode);
+            if (result.saved === true) {
+              state.notice = result.previousActive === true ?
+                'SITE_SAVED_NOT_APPLIED' : 'SITE_SAVED_APPLY_FAILED';
+            }
+            await readAll();
             return false;
           }
+          await readAll();
         } else {
           const type = kind === 'ENABLE' ?
             'firefox.activation.apply' : 'firefox.activation.clear';
@@ -328,7 +348,7 @@
         state.notice = 'APPLIED';
         return true;
       } catch (error) {
-        state.errorCode = Ui.safeErrorCode(error);
+        state.errorCode = state.errorCode || Ui.safeErrorCode(error);
         try {
           await readAll();
         } catch (_refreshError) {
@@ -415,6 +435,12 @@
   function mount(document, browserApi) {
 
     const root = document.getElementById('popup-root');
+    // Keep the native action popup's intrinsic width independent of its viewport.
+    if (browserApi.tabs && typeof browserApi.tabs.getCurrent === 'function') {
+      browserApi.tabs.getCurrent().then((tab) => {
+        if (tab) document.body.classList.add('standalone');
+      }).catch(() => undefined);
+    }
     if (!root) {
       return null;
     }
@@ -423,6 +449,22 @@
     let draft = null;
     let renderedRevision = null;
     let resourceTab = null;
+    const live = document.getElementById('popup-live');
+    let lastAction = '';
+
+    function finishRender(text, displaced) {
+
+      if (live && live !== root) live.textContent = text;
+      if (!displaced) return;
+      const previous = lastAction && root.querySelector(`[data-action="${lastAction}"]`);
+      const fallback = root.querySelector('.site-host') || root.querySelector('h1');
+      const target = previous && !previous.disabled ? previous : fallback;
+      if (target) {
+        if (target === fallback) target.tabIndex = -1;
+        target.focus();
+      }
+
+    }
     const controller = createController({
       rpc: Ui.createRpc(browserApi),
       async getActiveTabUrl() {
@@ -455,11 +497,10 @@
 
     }
 
-    function modeDescription(mode) {
+    function modeDescription(mode, routingData) {
 
-      return t(mode === 'PROXY' ? 'popupProxyModeDescription' :
-        mode === 'DIRECT' ? 'popupDirectModeDescription' :
-          'popupAutoModeDescription');
+      if (mode === 'AUTO') return DataStatus.autoDescription(routingData, t);
+      return t(mode === 'PROXY' ? 'popupProxyModeDescription' : 'popupDirectModeDescription');
 
     }
 
@@ -488,6 +529,33 @@
         return;
       }
       const fieldset = Ui.append(card, 'fieldset', 'route-fieldset');
+      const review = Boolean(state.savedRoute || site.route.overlap);
+      const legacy = site.route.scope === 'DOMAIN' && site.route.pattern !== site.patterns.wildcard;
+      if (review || legacy) {
+        if (state.savedRoute && state.configuration.active) {
+          const mode = t(`popupMode${site.route.mode}`);
+          Ui.appendText(card, 'p', t('popupAppliedMode', [
+            site.route.mode === 'AUTO' ? mode : mode + ' · ' + site.route.pattern,
+          ]), 'pattern-preview');
+        } else if (site.route.mode !== 'AUTO') {
+          const mode = t(`popupMode${site.route.mode}`);
+          Ui.appendText(card, 'p', t('popupRulePreview', [mode + ' · ' + site.route.pattern]),
+              'pattern-preview');
+        }
+        if (site.route.overlap || state.savedRoute && state.savedRoute.overlap) {
+          Ui.appendText(card, 'p', t('popupRuleOverlap'), 'status warning');
+        }
+        if (state.savedRoute) {
+          const {mode, pattern} = state.savedRoute;
+          const label = t(`popupMode${mode}`);
+          Ui.appendText(card, 'p', t('popupSavedMatch', [mode === 'AUTO' ? label : label + ' · ' + pattern]),
+              'status warning');
+        }
+        if (legacy && !review) {
+          Ui.appendText(card, 'p', t('popupStoredScope'), 'muted');
+        }
+        action(card, 'optionsNavSiteRules', () => openSettings('site-rules'), state.pending);
+      }
       Ui.appendText(
           fieldset, 'legend', t('popupSiteModeGroup', [site.target.host]),
           'sr-only',
@@ -500,7 +568,7 @@
         input.name = 'site-mode';
         input.value = mode;
         input.checked = draft.mode === mode;
-        input.disabled = !editable;
+        input.disabled = !editable || review;
         input.addEventListener('change', () => {
           if (input.checked) {
             draft.mode = mode;
@@ -509,8 +577,12 @@
         });
         Ui.appendText(label, 'span', t(`popupMode${mode}`));
       }
-      Ui.appendText(card, 'p', modeDescription(draft.mode), 'muted route-help');
-      if (draft.mode !== 'AUTO') {
+      if (!review) {
+        const description = draft.mode === 'AUTO' && site.route.mode !== 'AUTO' ?
+          t('popupRemoveOverride') : modeDescription(draft.mode, state.routingData);
+        Ui.appendText(card, 'p', description, 'muted route-help');
+      }
+      if (draft.mode !== 'AUTO' && !review) {
         const scope = Ui.append(card, 'fieldset', 'scope-fieldset');
         Ui.appendText(scope, 'legend', t('popupScope'));
         for (const value of SCOPES) {
@@ -531,7 +603,8 @@
           Ui.appendText(label, 'span', t(value === 'HOST' ?
             'popupHostOnly' : 'popupDomainAndSubdomains'));
         }
-        const pattern = draft.scope === 'DOMAIN' &&
+        const pattern = legacy && !isDraftDirty(site, draft) ? site.route.pattern :
+          draft.scope === 'DOMAIN' &&
           site.patterns.wildcardAvailable ?
           site.patterns.wildcard : site.patterns.exact;
         Ui.appendText(
@@ -545,16 +618,32 @@
       const button = Ui.appendText(parent, 'button', t(label), primary ? 'primary' : '');
       button.type = 'button';
       button.disabled = disabled;
+      button.dataset.action = label;
       button.addEventListener('click', callback);
       return button;
 
     }
 
+    function renderOperationError(parent, state) {
+
+      if (!state.errorCode) return;
+      const detail = ['SAVED_REVISION_CHANGED', 'SETTINGS_REVISION_CONFLICT', 'PENDING_CONFIRMATION_REQUIRED']
+          .includes(state.errorCode) ? 'unifiedPopupConflict' : userErrorKey(state.errorCode);
+      const summary = state.notice === 'SITE_SAVED_NOT_APPLIED' ? 'unifiedSiteSaved' :
+        state.notice === 'SITE_SAVED_APPLY_FAILED' ? 'unifiedSiteSavedApplyFailed' : null;
+      const text = summary ?
+        [t(summary), detail === 'popupErrorGeneric' ? '' : t(detail)].filter(Boolean).join(' ') : t(detail);
+      const error = Ui.appendText(parent, 'p', text, 'status error message');
+      error.setAttribute('role', 'alert');
+
+    }
+
     function renderDetails(state, health, showHealthAction, detailsOpen) {
 
-      const details = Ui.append(root, 'details', 'card facts-card');
+      const tools = Ui.append(root, 'footer', 'panel-tools');
+      const details = Ui.append(tools, 'details', 'facts-card');
       details.open = detailsOpen;
-      Ui.appendText(details, 'summary', t('popupDetails'));
+      Ui.appendText(details, 'summary', t('popupDetails')).dataset.action = 'popupDetails';
       const facts = Ui.append(details, 'div', 'details-body');
       if (health && showHealthAction) {
         Ui.appendText(facts, 'p', healthText(health), 'muted');
@@ -566,40 +655,48 @@
         result: state.routingUpdateResult, translate: t,
         onCheck: () => controller.refreshRoutingData(),
       });
-      action(facts, 'resourcesTitle', () => {
+      const resources = action(tools, 'resourcesTitle', () => {
         browserApi.tabs.create({url: browserApi.runtime.getURL(`pages/resources/index.html#${resourceTab.id}`)});
       }, !resourceTab || resourceTab.incognito !== false ||
         !Number.isSafeInteger(resourceTab.id) || !state.site.target.controllable);
+      resources.classList.add('resource-action');
 
     }
 
     function render(state, focusName, focusValue) {
 
       if (state.site && state.site.target.controllable &&
-          (!draft || state.notice === 'APPLIED' && renderedRevision !== state.site.revision)) {
+          (!draft || state.savedRoute || state.site.route.overlap ||
+            state.notice === 'APPLIED' && renderedRevision !== state.site.revision)) {
         draft = {
           mode: state.site.route.mode,
           scope: state.site.route.scope,
         };
         renderedRevision = state.site.revision;
       }
+      const focused = document.activeElement;
+      const displaced = focused && root.contains(focused);
+      if (displaced && ['BUTTON', 'SUMMARY'].includes(focused.tagName)) lastAction = focused.dataset.action || '';
       const previousDetails = root.querySelector('details');
       Ui.clear(root);
       root.setAttribute('aria-busy', state.pending ? 'true' : 'false');
       document.title = t('popupTitle');
       const header = Ui.append(root, 'header', 'popup-header');
-      Ui.appendText(header, 'h1', t('popupCurrentSiteRouting'));
-      const settings = Ui.append(header, 'button', 'settings-button');
-      settings.type = 'button';
-      settings.textContent = t('actionSettings');
-      settings.disabled = state.pending;
-      settings.addEventListener('click', () => openSettings());
+      const title = Ui.appendText(header, 'h1', 'RCB', 'popup-title');
+      Ui.appendText(title, 'span', ' Revived', 'brand-edition');
+      Ui.appendText(title, 'span', t('brandFullName'), 'brand-subtitle');
+      Ui.appendText(title, 'span', ' · ' + t('popupCurrentSiteRouting'), 'sr-only');
+      const settings = action(header, 'actionSettings', () => openSettings(), state.pending);
+      settings.className = 'settings-button';
       const recovering = state.recoveryCanClear !== null;
       if (recovering || !state.capabilities || !state.site || !state.operational) {
         const loading = Ui.append(root, 'section', 'card control-card');
         const failed = recovering || Boolean(state.errorCode);
         Ui.appendText(loading, 'p', t(failed ? 'popupLoadFailed' : 'popupLoading'),
             failed ? 'status error' : 'status');
+        if (state.notice === 'SITE_SAVED_NOT_APPLIED' || state.notice === 'SITE_SAVED_APPLY_FAILED') {
+          renderOperationError(loading, state);
+        }
         if (failed && !state.pending) {
           const actions = Ui.append(loading, 'div', 'actions');
           action(actions, 'actionRetry', () => controller.refresh(), false, true);
@@ -607,13 +704,14 @@
             action(actions, 'popupTurnOff', () => controller.clear(), false);
           }
         }
+        finishRender(t(failed ? 'popupLoadFailed' : 'popupLoading'), displaced);
         return;
       }
-      const view = presentation(state.capabilities);
+      const view = presentation(state.capabilities, state.operational.diagnostics.controlLevel);
       const configuration = state.configuration;
       const ready = view.kind === 'ACTIVE' || view.kind === 'RECOVERED';
       const canEdit = ready || view.kind === 'OFF';
-      const canApply = activationAllowed(state.capabilities);
+      const canApply = !configuration.blocked && activationAllowed(state.capabilities);
       const privateRequired = state.capabilities.privateWindowAccess !== 'GRANTED';
       const dirty = isDraftDirty(state.site, draft);
       const proxyUnavailable = state.site.target.controllable && draft.mode === 'PROXY' &&
@@ -630,11 +728,13 @@
       Ui.appendText(card, 'h2', state.site.target.controllable ? state.site.target.host :
         t('popupCurrentTabUnavailable'), 'site-host');
       const statusKey = state.operation === 'ENABLE' || configuration.applying ? 'unifiedApplying' :
-        configuration.blocked && view.kind !== 'EXTERNAL' ? 'popupStateBlocked' : view.titleKey;
+        configuration.blocked && (ready || view.kind === 'OFF' && !privateRequired) ?
+          'unifiedBlocked' : view.titleKey;
       const tone = statusKey === 'unifiedApplying' ? 'warning' :
         configuration.blocked ? 'error' : view.tone;
       Ui.appendText(card, 'p', t(statusKey), `pill ${tone}`);
-      if (!canEdit || view.kind === 'RECOVERED') {
+      if ((!canEdit || view.kind === 'RECOVERED') &&
+          !(privateRequired && view.kind === 'BLOCKED')) {
         Ui.appendText(card, 'p', t(view.helpKey), 'muted');
       }
       if (statusKey === 'unifiedApplying' && configuration.active) {
@@ -648,30 +748,50 @@
       if (canEdit && !privateRequired && sourceUnavailable) {
         Ui.appendText(card, 'p', t('popupHelpDatasetMissing'), 'status warning');
       }
-      if (dirty) {
+      if (dirty && canEdit) {
         const oldMode = t(`popupMode${state.site.route.mode}`);
         const newMode = t(`popupMode${draft.mode}`);
         const change = oldMode === newMode ? t('popupScopeNotApplied') :
-          t('unifiedTransition', [oldMode, newMode]);
+          configuration.blocked || ready && !configuration.active ? t('popupDraftSelection', [newMode]) :
+            t(ready ? 'unifiedTransition' : 'unifiedOfflineTransition', [oldMode, newMode]);
         Ui.appendText(card, 'p', change, 'status warning');
       }
       if (proxyUnavailable) {
         Ui.appendText(card, 'p', t('popupProxyRouteNeedsMethod'), 'status warning');
       }
-      if (savedPending) {
-        Ui.appendText(card, 'p', t('unifiedPopupPending'), 'status warning pending-note');
+      if (savedPending && !state.savedRoute) {
+        Ui.appendText(card, 'p', t(dirty ? 'unifiedPopupPending' : 'popupPendingOnly'),
+            'status warning pending-note');
       }
       if (checkAtTop) Ui.appendText(card, 'p', healthText(health), 'muted');
-      if (state.errorCode) {
-        const error = Ui.appendText(
-            card, 'p', t(state.notice === 'SITE_SAVED_NOT_APPLIED' ? 'unifiedSiteSaved' :
-              ['SAVED_REVISION_CHANGED', 'SETTINGS_REVISION_CONFLICT', 'PENDING_CONFIRMATION_REQUIRED'].includes(state.errorCode) ?
-                'unifiedPopupConflict' : userErrorKey(state.errorCode)),
-            'status error message',
-        );
-        error.setAttribute('role', 'alert');
-      }
+      renderOperationError(card, state);
       const actions = Ui.append(card, 'div', 'actions');
+      function applyAction(key, applyAll, primary = false) {
+        const {route, patterns} = state.site;
+        let confirm;
+        const creatingDomain = route.mode === 'AUTO' && draft.scope === 'DOMAIN' &&
+          patterns.domainHasRules;
+        if (dirty && (creatingDomain || route.mode !== 'AUTO' && (route.scope === 'DOMAIN' ||
+            draft.mode !== 'AUTO' && draft.scope === 'DOMAIN'))) {
+          const next = draft.scope === 'DOMAIN' && patterns.wildcardAvailable ?
+            patterns.wildcard : patterns.exact;
+          const message = creatingDomain ? 'popupConfirmAffected' :
+            draft.mode === 'AUTO' ? 'popupConfirmRemoval' :
+            route.pattern === next ? 'popupConfirmDomain' : 'popupConfirmScope';
+          const label = Ui.append(actions, 'label', 'scope-option');
+          confirm = Ui.append(label, 'input');
+          confirm.type = 'checkbox';
+          confirm.disabled = state.pending;
+          Ui.appendText(label, 'span', t(message, [route.pattern, next]));
+        }
+        const button = action(actions, key, () => controller.apply(draft, applyAll),
+            state.pending || Boolean(confirm), primary);
+        if (confirm) {
+          confirm.addEventListener('change', () => {
+            button.disabled = state.pending || !confirm.checked;
+          });
+        }
+      }
       if (canEdit && !privateRequired) {
         if (proxyUnavailable) {
           action(actions, 'popupConfigureProxyMethods', () => openSettings('proxy-connections'), state.pending, true);
@@ -683,27 +803,22 @@
         } else if (savedPending || !canApply) {
           action(actions, 'unifiedReview', () => openSettings(), state.pending, true);
           if (savedPending && canApply) {
-            action(actions, 'unifiedApplyAll', () => controller.apply(draft, true), state.pending);
+            applyAction('unifiedApplyAll', true);
           }
         } else if (dirty || !configuration.active) {
-          action(actions, configuration.active ? 'unifiedApply' : 'unifiedApplyOn',
-              () => controller.apply(draft, false), state.pending, true);
+          applyAction(configuration.active ? 'unifiedApply' : 'unifiedApplyOn', false, true);
         } else if (checkAtTop) {
           action(actions, health.status === 'ERROR' ? 'healthCheckAgain' : 'healthCheckAction',
               () => controller.checkHealth(), state.pending, true);
         }
       }
       if (view.action === 'DISABLE') {
-        action(actions, 'popupTurnOff', () => controller.clear(), state.pending);
+        const clear = action(actions, 'popupTurnOff', () => controller.clear(), state.pending);
+        clear.classList.add('turn-off');
       }
       renderDetails(state, health, !checkAtTop, Boolean(previousDetails && previousDetails.open));
-      const live = Ui.appendText(
-          root,
-          'p',
-          state.pending ? t('popupOperationPending') : t(statusKey),
-          'sr-only',
-      );
-      live.setAttribute('aria-live', 'polite');
+      finishRender(state.pending ? t('popupOperationPending') : t(statusKey), displaced && !focusName);
+      if (!state.pending) lastAction = '';
       if (focusName) {
         root.querySelector(`input[name="${focusName}"][value="${focusValue}"]`).focus();
       }

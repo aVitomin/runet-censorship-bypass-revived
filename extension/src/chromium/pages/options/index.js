@@ -30,6 +30,14 @@
     ['about', 'optionsAbout'],
   ]);
   const HASH_ALIASES = Object.freeze({
+    'proxy-source-consent': Object.freeze({
+      section: 'proxy-methods',
+      focusId: 'proxy-source-consent',
+    }),
+    'proxy-source-enabled': Object.freeze({
+      section: 'proxy-methods',
+      focusId: 'proxy-source-enabled',
+    }),
     'updates-health': Object.freeze({
       section: 'maintenance',
       focusId: 'maintenance-updates-heading',
@@ -223,7 +231,7 @@
         key: provider.key,
         label: provider.label,
         description: provider.description || '',
-        urls: provider.urls || [],
+        updatedAt: provider.updatedAt,
         enabled: provider.enabled !== false,
       } : {missing: true});
     }
@@ -535,7 +543,7 @@
           tone: options.tone || 'success',
         };
       }
-      if (hasDirtyDrafts() && root.querySelector('.options-shell')) {
+      if (hasDirtyDrafts() && root.querySelector('.options-shell') && !setupReviewChanged()) {
         updateLiveState();
         updateDraftPresentation();
       } else {
@@ -728,12 +736,12 @@
       }
     }
     if (moveFocus) {
-      const heading = root.querySelector(
+      const focusTarget = root.querySelector(
           `#${target.focusId || `${next}-heading`}`,
       );
-      if (heading) {
-        heading.setAttribute('tabindex', '-1');
-        heading.focus();
+      if (focusTarget) {
+        if (focusTarget.tagName !== 'INPUT') focusTarget.setAttribute('tabindex', '-1');
+        focusTarget.focus();
       }
     }
 
@@ -811,8 +819,10 @@
 
     const header = append(parent, 'header', 'options-header');
     const copy = append(header, 'div', 'options-header-copy');
-    appendText(copy, 'h1', t('optionsPageTitle'));
-    appendText(copy, 'p', t('optionsPageSubtitle'), 'options-subtitle');
+    const brand = appendText(copy, 'p', 'RCB', 'options-brand');
+    appendText(brand, 'span', ' Revived', 'brand-edition');
+    appendText(brand, 'span', t('brandFullName'), 'brand-subtitle');
+    appendText(copy, 'h1', t('optionsSettingsHeading'));
     const preferences = append(header, 'div', 'appearance-controls');
     if (window.rucbTheme) window.rucbTheme.mountControl(preferences, t);
     const language = append(preferences, 'label', 'language-field');
@@ -851,7 +861,7 @@
 
   function renderNavigation(parent) {
 
-    const nav = append(parent, 'nav', 'options-nav ui-card');
+    const nav = append(parent, 'nav', 'options-nav');
     nav.setAttribute('aria-label', t('optionsNavigationLabel'));
     NAV_ITEMS.forEach(([id, labelKey]) => {
       const link = appendText(nav, 'a', t(labelKey));
@@ -892,6 +902,7 @@
     const header = append(section, 'header', 'section-header');
     const heading = appendText(header, 'h2', t(titleKey));
     heading.id = `${id}-heading`;
+    heading.tabIndex = -1;
     appendText(header, 'p', t(descriptionKey), 'section-description');
     return section;
 
@@ -1289,10 +1300,7 @@
       }
       return;
     }
-    const savedProvider = getSelectedProvider();
-    const draftProvider = state.setupStep === 'review' &&
-      getProviders().find((entry) => entry.enabled !== false && entry.key === state.setupSource);
-    const provider = draftProvider || savedProvider;
+    const {provider, action} = getSetupReview();
     const step = state.setupStep === 'verify' ? 'verify' :
       provider && state.setupStep !== 'source' ? 'review' : 'source';
     const view = deriveControlView();
@@ -1317,7 +1325,7 @@
     if (step === 'source') {
       renderSetupSource(card, provider);
     } else if (step === 'review') {
-      renderSetupReview(card, provider, view, provider.key !== (savedProvider || {}).key);
+      renderSetupReview(card, provider, view, action);
     } else {
       renderSetupVerification(card);
     }
@@ -1382,8 +1390,10 @@
 
   function renderSetupSource(card, provider) {
 
-    appendText(card, 'p', t('optionsSetupSourceHelp'), 'section-description');
+    const help = appendText(card, 'p', t('optionsSetupSourceHelp'), 'section-description');
+    help.id = 'options-setup-source-help';
     const list = append(card, 'fieldset', 'source-choice-group setup-choice-list');
+    list.setAttribute('aria-describedby', help.id);
     appendText(list, 'legend', t('optionsChooseAutomaticSource'), 'ui-sr-only');
     const sources = getProviders().filter((entry) => entry.enabled !== false);
     const choice = sources.find((entry) => entry.key === state.setupSource) ||
@@ -1396,6 +1406,7 @@
       radio.type = 'radio';
       radio.name = 'setup-source';
       radio.value = entry.key;
+      radio.dataset.focusKey = `setup-source-${entry.key}`;
       radio.checked = Boolean(choice && choice.key === entry.key);
       const content = append(label, 'div', 'source-choice-content setup-choice-copy');
       appendText(content, 'strong', getProviderLabel(entry));
@@ -1424,17 +1435,54 @@
 
   }
 
-  function renderSetupReview(card, provider, view, needsSave) {
+  function getSetupReview() {
+
+    const savedProvider = getSelectedProvider();
+    const draftProvider = state.setupStep === 'review' &&
+      getProviders().find((entry) => entry.enabled !== false && entry.key === state.setupSource);
+    const provider = draftProvider || savedProvider;
+    if (!provider) return {provider, action: null};
+    const action = savedProvider && provider.key === savedProvider.key ?
+      getSetupProxyRequirement(provider.key) || 'apply' : 'save';
+    return {provider, action};
+
+  }
+
+  function setupReviewChanged() {
+
+    const status = root.querySelector('[data-setup-apply-status]');
+    if (!status) return false;
+    const {provider, action} = getSetupReview();
+    return !ifShowInitialSetup() || !provider ||
+      provider.key !== status.dataset.setupProvider || action !== status.dataset.setupApplyStatus;
+
+  }
+
+  function getSetupProxyRequirement(providerKey) {
 
     const mods = state.snapshot.state.pacMods;
     const count = getProxyCandidateCount(mods);
+    const sourceProxies = mods.usePacScriptProxies !== false;
+    if (providerKey === 'antifilter') {
+      if (!count || count > 32) return 'connections';
+      if (!sourceProxies) return 'sourceProxies';
+      if (!mods.useProxyRulesForAntifilter) return 'consent';
+    }
+    if ((providerKey === 'Антизапрет' && !sourceProxies && !count) ||
+        (providerKey === 'antizapret-local' && (!count || count > 32))) {
+      return 'connections';
+    }
+    return null;
+
+  }
+
+  function renderSetupReview(card, provider, view, action) {
+
+    const mods = state.snapshot.state.pacMods;
     const antifilter = provider.key === 'antifilter';
     const antizapret = provider.key === 'Антизапрет';
     const localAntizapret = provider.key === 'antizapret-local';
     const sourceProxies = mods.usePacScriptProxies !== false;
-    const needsConnection = antifilter &&
-      !(count > 0 && count <= 32 && mods.useProxyRulesForAntifilter && sourceProxies) ||
-      antizapret && !sourceProxies && !count || localAntizapret && (!count || count > 32);
     appendText(card, 'p', t('optionsSetupSourceSelected', [getProviderLabel(provider)]));
     const description = localAntizapret ? 'optionsLocalAntizapretHelp' :
       antifilter ? 'antifilterProxyRequired' :
@@ -1444,12 +1492,12 @@
     const privacy = append(card, 'details');
     appendText(privacy, 'summary', t('optionsSetupProxyPrivacyTitle'));
     appendText(privacy, 'p', t('optionsSetupProxyPrivacy'), 'section-description');
-    const status = appendText(card, 'p', needsSave ? t('optionsSetupSaveHelp') :
-      getSetupApplyStatus(provider, view), 'field-help');
-    status.dataset.setupApplyStatus = 'true';
+    const status = appendText(card, 'p', getSetupReviewStatus(provider, view, action), 'field-help');
+    status.dataset.setupApplyStatus = action;
+    status.dataset.setupProvider = provider.key;
     status.id = 'options-setup-apply-status';
     const actions = append(card, 'div', 'setup-actions');
-    if (needsSave) {
+    if (action === 'save') {
       const save = createButton(actions, t('optionsSetupSave'), 'primary');
       save.disabled = state.pending.size > 0;
       save.setAttribute('aria-describedby', status.id);
@@ -1460,13 +1508,18 @@
         });
         if (state.activeSection === 'overview') focusSetup();
       };
-    } else if (needsConnection) {
+    } else if (action !== 'apply') {
       const configure = createButton(actions, t('optionsSetupConfigureProxies'), 'primary');
-      configure.onclick = () => navigateTo('proxy-methods');
+      configure.setAttribute('aria-describedby', status.id);
+      configure.onclick = () => navigateTo({
+        consent: 'proxy-source-consent',
+        sourceProxies: 'proxy-source-enabled',
+      }[action] || 'proxy-methods');
     } else {
       const apply = createButton(actions, t(state.lastErrorCode ?
         'popupRetry' : 'optionsApplyConfiguration'), 'primary', t('optionsApplyingConfiguration'));
       apply.dataset.setupApplyAction = 'true';
+      apply.dataset.focusKey = 'setup-apply';
       apply.disabled = state.pending.size > 0 || hasDirtyDrafts();
       apply.setAttribute('aria-describedby', status.id);
       apply.onclick = () => applyConfiguration(apply, true);
@@ -1485,8 +1538,14 @@
 
   }
 
-  function getSetupApplyStatus(provider, view) {
+  function getSetupReviewStatus(provider, view, action) {
 
+    if (action === 'save') return t('optionsSetupSaveHelp');
+    if (action === 'connections') return t('optionsSetupConfigureProxiesHelp');
+    if (action === 'consent' || action === 'sourceProxies') {
+      return t('optionsSetupEnableProxyOption', [t(action === 'consent' ?
+        'antifilterProxyConsent' : 'optionsUseSourceProvidedProxies')]);
+    }
     if (!provider) return t('optionsSetupWaitingForSource');
     if (state.pending.has('configuration:apply') || view.kind === 'applying') {
       return t('optionsSetupApplying');
@@ -1523,7 +1582,7 @@
   function navigateTo(section) {
 
     window.location.hash = section;
-    activateSection(section, true);
+    activateHashTarget(true);
 
   }
 
@@ -1576,7 +1635,7 @@
     const custom = providers.filter((provider) =>
       provider.type === 'custom',
     );
-    const builtInCard = append(section, 'div', 'settings-card ui-card');
+    const builtInCard = append(section, 'div', 'settings-card ui-card source-panel');
     appendText(builtInCard, 'h3', t('optionsBuiltInProviders'));
     appendText(
         builtInCard,
@@ -1675,22 +1734,13 @@
     const header = append(content, 'div', 'source-choice-header');
     const copy = append(header, 'div');
     appendText(copy, 'div', getProviderLabel(provider), 'item-title');
-    const status = appendText(
-        header,
-        'span',
-        provider.enabled === false ?
-          t('optionsDisabled') :
-          selected ? t('optionsSelected') : t('optionsAvailable'),
-        selected && provider.enabled !== false ?
-          'ui-pill success' :
-          'scope-badge',
-    );
-    statusId += 1;
-    status.id = `options-source-status-${statusId}`;
-    status.dataset.sourceChoiceStatus = provider.key;
     appendText(content, 'p', getProviderDescription(provider), 'item-meta');
-    if (input.disabled) {
-      input.setAttribute('aria-describedby', status.id);
+    if (selected || input.disabled) {
+      const status = appendText(header, 'span',
+          t(input.disabled ? 'optionsDisabled' : 'optionsSelected'), 'scope-badge');
+      statusId += 1;
+      status.id = `options-source-status-${statusId}`;
+      if (input.disabled) input.setAttribute('aria-describedby', status.id);
     }
     input.onchange = () => {
       if (!input.checked) {
@@ -1712,7 +1762,8 @@
     if (result) {
       if (onSaved) onSaved();
       await refresh({
-        message: t('optionsRoutingSourceSaved'),
+        message: t(getSetupProxyRequirement(providerKey) ?
+          'optionsSetupSourceSaved' : 'optionsRoutingSourceSaved'),
         tone: 'success',
       });
       return;
@@ -1737,7 +1788,7 @@
         summary,
         'span',
         formatCount(
-            (provider.urls || []).length,
+            provider.urlCount || 0,
             'optionsOneSourceAddress',
             'optionsManySourceAddresses',
         ),
@@ -1762,7 +1813,7 @@
         provider.label,
         {required: true},
     );
-    appendField(
+    const description = appendField(
         form,
         'text',
         `provider.${provider.key}.description`,
@@ -1774,7 +1825,7 @@
         'textarea',
         `provider.${provider.key}.urls`,
         t('optionsPacUrls'),
-        (provider.urls || []).join('\n'),
+        '',
         {
           full: true,
           help: t('optionsPacUrlsSafeHelp'),
@@ -1810,7 +1861,8 @@
         t('optionsDuplicateSource'),
         'quiet',
     );
-    duplicate.onclick = () => copyProviderToAddDraft(provider);
+    let storedUrls = null;
+    duplicate.onclick = () => copyProviderToAddDraft(provider, storedUrls);
     const use = createButton(
         actions,
         state.snapshot.state.currentPacProviderKey === provider.key ?
@@ -1832,8 +1884,42 @@
         t('optionsDeleting'),
     );
     remove.onclick = () => deleteCustomProvider(provider, remove);
-    bindDraftForm(form, key, {save});
-    renderDraftConflict(form, key);
+    const editorInputs = [name, description, urls, enabled, save, duplicate];
+    editorInputs.forEach((input) => {
+      input.disabled = true;
+    });
+    let loadingAddresses = false;
+    const loadAddresses = async () => {
+      if (!disclosure.details.open || storedUrls || loadingAddresses) {
+        return;
+      }
+      loadingAddresses = true;
+      try {
+        const editor = await rpc.callBackground('getCustomPacProviderEditor', {
+          key: provider.key,
+          expectedRevision: savedRevision(),
+        });
+        if (!disclosure.details.open || !root.contains(form)) {
+          return;
+        }
+        storedUrls = editor.urls;
+        urls.value = storedUrls.join('\n');
+        editorInputs.forEach((input) => {
+          input.disabled = false;
+        });
+        bindDraftForm(form, key, {save});
+        renderDraftConflict(form, key);
+        updateDraftPresentation();
+      } catch (_error) {
+        if (disclosure.details.open && root.contains(form)) {
+          setMessage(t('optionsRefreshFailedDraftsKept'), 'error', () => refresh());
+        }
+      } finally {
+        loadingAddresses = false;
+      }
+    };
+    disclosure.details.addEventListener('toggle', loadAddresses);
+    loadAddresses();
 
   }
 
@@ -1881,7 +1967,7 @@
         },
     );
     const actions = append(form, 'div', 'provider-actions full');
-    const saveAndUse = createButton(
+    const saveAndSelect = createButton(
         actions,
         t('optionsSaveAndUse'),
         'primary',
@@ -1893,11 +1979,11 @@
         '',
         t('optionsSaving'),
     );
-    saveAndUse.onclick = () => addCustomProvider(
+    saveAndSelect.onclick = () => addCustomProvider(
         form,
         name,
         urls,
-        saveAndUse,
+        saveAndSelect,
         true,
     );
     saveOnly.onclick = () => addCustomProvider(
@@ -2070,7 +2156,7 @@
 
   }
 
-  function copyProviderToAddDraft(provider) {
+  function copyProviderToAddDraft(provider, urls) {
 
     state.openDisclosures.add('provider-add');
     const baseline = [
@@ -2089,7 +2175,7 @@
       {
         name: 'newProvider.urls',
         type: 'textarea',
-        value: (provider.urls || []).join('\n'),
+        value: urls.join('\n'),
         checked: false,
       },
     ];
@@ -2295,10 +2381,11 @@
     if (!input) {
       throw new Error('EMPTY_SITE');
     }
+    if (input === '*') return input;
     if (input.startsWith('*.')) {
       try {
         const wildcardHost = new URL(`https://${input.slice(2)}`).hostname;
-        if (wildcardHost && /^[a-z0-9.-]+$/i.test(wildcardHost)) {
+        if (/^[a-z0-9][a-z0-9.-]*$/i.test(wildcardHost)) {
           return `*.${wildcardHost.toLowerCase()}`;
         }
       } catch (error) {
@@ -2338,9 +2425,21 @@
 
   function getSiteRules(pacMods = state.snapshot.state.pacMods) {
 
-    return Array.isArray(pacMods && pacMods.exceptions) ?
-      pacMods.exceptions :
-      [];
+    return (pacMods.exceptions || []).concat(pacMods.rules || []);
+
+  }
+
+  // Imported rules stay in their original bucket. Never copy the combined
+  // editor list back into exceptions or a second, hidden rule would survive.
+  function patchSiteRule(index, replacement) {
+
+    const mods = createPacModsPatch({});
+    const split = mods.exceptions.length;
+    const entries = index < split ? mods.exceptions : mods.rules;
+    const offset = index < split ? index : index - split;
+    if (replacement) entries[offset] = replacement;
+    else entries.splice(offset, 1);
+    return mods;
 
   }
 
@@ -2438,7 +2537,7 @@
         '',
         {
           help: t('optionsSiteScopeHelp'),
-          placeholder: 'example.com or *.example.com',
+          placeholder: t('optionsSiteExample'),
           required: true,
         },
     );
@@ -2520,7 +2619,7 @@
       return;
     }
     const note = form.querySelector('[name="siteRule.note"]');
-    const rules = getSiteRules().concat({
+    const rules = state.snapshot.state.pacMods.exceptions.concat({
       pattern,
       action: routeInput.value,
       enabled: true,
@@ -2559,9 +2658,8 @@
     appendText(
         meta,
         'span',
-        rule.pattern.startsWith('*.') ?
-          t('optionsDomainScope') :
-          t('optionsExactHostScope'),
+        rule.pattern.startsWith('*.') ? t('optionsDomainScope') :
+          rule.pattern.startsWith('*') ? t('optionsStoredPattern') : t('optionsExactHostScope'),
         'scope-badge',
     );
     appendText(
@@ -2642,20 +2740,22 @@
   async function updateSiteRule(options) {
 
     clearValidation(options.form);
+    const rules = getSiteRules();
+    const original = rules[options.index];
+    if (!original) {
+      setMessage(t('optionsConflictError'), 'error');
+      return;
+    }
     let pattern;
     try {
-      pattern = normalizeSiteRuleInput(options.pattern.value);
+      pattern = options.pattern.value === original.pattern ?
+        original.pattern : normalizeSiteRuleInput(options.pattern.value);
     } catch (error) {
       showFieldError(options.pattern, t('optionsEnterValidSite'));
       options.pattern.focus();
       return;
     }
-    const rules = getSiteRules().slice();
-    if (!rules[options.index]) {
-      setMessage(t('optionsConflictError'), 'error');
-      return;
-    }
-    if (rules.some((rule, index) =>
+    if (pattern !== original.pattern && rules.some((rule, index) =>
       index !== options.index &&
       String(rule.pattern || '').toLowerCase() === pattern,
     )) {
@@ -2663,20 +2763,16 @@
       options.pattern.focus();
       return;
     }
-    if (options.route.value === 'AUTO') {
-      rules.splice(options.index, 1);
-    } else {
-      rules[options.index] = {
-        pattern,
-        action: options.route.value,
-        enabled: options.enabled.checked,
-        note: options.note.value.trim(),
-      };
-    }
+    const replacement = options.route.value === 'AUTO' ? null : {
+      pattern,
+      action: options.route.value,
+      enabled: options.enabled.checked,
+      note: options.note.value.trim(),
+    };
     const result = await savePacMods(
         options.draftKey,
         options.button,
-        createPacModsPatch({exceptions: rules}),
+        patchSiteRule(options.index, replacement),
         () => updateSiteRule(options),
     );
     if (result) {
@@ -2694,16 +2790,14 @@
     if (!window.confirm(t('optionsConfirmRemoveRule', [rule.pattern]))) {
       return;
     }
-    const rules = getSiteRules().slice();
-    if (!rules[index]) {
+    if (getSiteRules()[index] !== rule) {
       setMessage(t('optionsConflictError'), 'error');
       return;
     }
-    rules.splice(index, 1);
     const result = await savePacMods(
         draftKey,
         button,
-        createPacModsPatch({exceptions: rules}),
+        patchSiteRule(index, null),
     );
     if (result) {
       state.drafts.delete(draftKey);
@@ -2742,8 +2836,8 @@
     const torBrowser = isObject(pacMods.torBrowser) &&
       pacMods.torBrowser.enabled === true && pacMods.torBrowser.useForProxyRules !== false ? 1 : 0;
     const warp = isObject(pacMods.warp) &&
-      pacMods.warp.enabled === true && pacMods.warp.useForProxyRules !== false &&
-      String(pacMods.warp.proxyString || '').trim() ? 1 : 0;
+      pacMods.warp.enabled === true && pacMods.warp.useForProxyRules !== false ?
+      window.mv3WarpProxy.parseList(pacMods.warp.proxyString).length : 0;
     return own + localTor + torBrowser + warp;
 
   }
@@ -2887,10 +2981,11 @@
         '',
         'connection-toggle',
     );
+    input.id = 'proxy-source-enabled';
     input.onchange = () => updateEnabledStatus(status, input.checked);
 
     appendCheckbox(block, 'useProxyRulesForAntifilter', t('antifilterProxyConsent'),
-        pacMods.useProxyRulesForAntifilter === true, t('antifilterProxyHelp'));
+        pacMods.useProxyRulesForAntifilter === true, t('antifilterProxyHelp')).id = 'proxy-source-consent';
 
   }
 
@@ -3007,7 +3102,7 @@
 
   function renderWarpMethod(parent, warp) {
 
-    const proxyString = warp.proxyString ||
+    const proxyString = typeof warp.proxyString === 'string' ? warp.proxyString :
       'SOCKS5 127.0.0.1:40000; HTTPS 127.0.0.1:40000';
     const healthError = getProxyConnectionHealthError('warp');
     const connection = createProxyConnectionCard(parent, {
@@ -3183,8 +3278,8 @@
     const count = own +
       (getChecked(form, 'localTor.enabled') && getChecked(form, 'localTor.useForProxyRules') ? 1 : 0) +
       (getChecked(form, 'torBrowser.enabled') && getChecked(form, 'torBrowser.useForProxyRules') ? 1 : 0) +
-      (getChecked(form, 'warp.enabled') && getChecked(form, 'warp.useForProxyRules') &&
-        getValue(form, 'warp.proxyString') ? 1 : 0);
+      (getChecked(form, 'warp.enabled') && getChecked(form, 'warp.useForProxyRules') ?
+        window.mv3WarpProxy.parseList(getValue(form, 'warp.proxyString')).length : 0);
     const status = root.querySelector('[data-proxy-availability]');
     if (!status) {
       return;
@@ -4899,9 +4994,11 @@
     }
     const setupStatus = root.querySelector('[data-setup-apply-status]');
     if (setupStatus && state.snapshot) {
-      setupStatus.textContent = getSetupApplyStatus(
-          getSelectedProvider(),
+      const {provider} = getSetupReview();
+      setupStatus.textContent = getSetupReviewStatus(
+          provider,
           deriveControlView(),
+          setupStatus.dataset.setupApplyStatus,
       );
     }
     const setupApply = root.querySelector('[data-setup-apply-action]');

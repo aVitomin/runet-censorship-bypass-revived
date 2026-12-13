@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280">
   <title>Runet Censorship Bypass promotional artwork</title>
-  <desc>The existing blue routing shield on a dark blue background with branching routes. Brand artwork, not a product screenshot.</desc>
+  <desc>The original blue routing shield on a dark blue background with branching routes. Brand artwork, not a product screenshot.</desc>
   <defs>
     <radialGradient id="background" cx="50%" cy="42%" r="76%">
       <stop offset="0" stop-color="#244fab"/>
@@ -21,5 +21,5 @@
     <circle cx="49" cy="72" r="4"/><circle cx="27" cy="140" r="4"/><circle cx="49" cy="208" r="4"/>
     <circle cx="391" cy="72" r="4"/><circle cx="413" cy="140" r="4"/><circle cx="391" cy="208" r="4"/>
   </g>
-  <image href="../../../../extension/src/assets/brand/icon-512.png" x="108" y="28" width="224" height="224"/>
+  <image href="../../brand/revived-1.0.png" x="108" y="28" width="224" height="224"/>
 </svg>

@@ -132,7 +132,7 @@
     "message": "The update operation is in progress. Existing routing continues during preparation; saved settings stay pending."
   },
   "providerLifecycleSafetyHelp": {
-    "message": "Checking prepares routing data. Updating it keeps the applied settings and leaves saved changes pending. It leaves routing off if it was off. Check the proxy connection separately."
+    "message": "Checking prepares new data. An update keeps the settings already in effect and leaves saved changes unapplied. If routing is off, it stays off. To test a proxy, use Check connection separately."
   },
   "providerLifecycleApplyRechecks": {
     "message": "Apply update checks and prepares the data again. If routing is off, the data is prepared for the next time you apply settings."
@@ -158,11 +158,26 @@
   "transferImport": {
     "message": "Import settings: choose a JSON file"
   },
+  "transferSettingsExportFailed": {
+    "message": "Couldn’t export settings. Select Export settings to try again."
+  },
+  "transferSupportExportFailed": {
+    "message": "Couldn’t export the support report. Select Export for support to try again."
+  },
+  "transferSupportIssueLink": {
+    "message": "Report a problem on GitHub"
+  },
+  "transferExportLimit": {
+    "message": "These settings exceed the file size or item limit. Reduce the number of rules or connections before exporting."
+  },
+  "transferGlobalUnsupported": {
+    "message": "Firefox cannot import the all-sites pattern (*). Review this rule in the original settings before importing."
+  },
   "transferSupport": {
     "message": "Export for support"
   },
   "transferSupportHelp": {
-    "message": "The report includes environment, status, source type and saved/applied routing flags. Applied settings are unavailable when control is off or unverified. Site rules, addresses and credentials are excluded. The report cannot be imported as settings."
+    "message": "Review the report before sharing. It includes versions, source type and routing status, without site rules, addresses or sign-in details. Use Export settings to transfer your configuration."
   },
   "transferPreview": {
     "message": "Import preview"
@@ -186,7 +201,7 @@
     "message": "Settings file prepared. It contains site rules and proxy addresses; keep it private."
   },
   "transferSupportExported": {
-    "message": "Support report prepared. You can attach it to an issue: site rules, addresses and credentials are excluded."
+    "message": "Support report prepared. Review the file before attaching it manually to a GitHub issue."
   },
   "transferInvalid": {
     "message": "The file is not a valid settings export. Nothing was imported."
@@ -231,7 +246,7 @@
     "message": "Save settings"
   },
   "unifiedPopupConflict": {
-    "message": "Settings changed elsewhere. Review the current state and confirm again."
+    "message": "Settings changed in another window. Review the current rules and try again."
   },
   "unifiedControlLost": {
     "message": "The browser or another extension controls the proxy. Check proxy control before applying again."
@@ -294,7 +309,7 @@
     "message": "Site rule saved, but not applied. Previous settings remain active."
   },
   "unifiedPopupPending": {
-    "message": "Saved settings are pending. Applying the site rule will also apply those settings."
+    "message": "Applying this rule will also activate other saved changes."
   },
   "unifiedTransition": {
     "message": "Currently: $1. Selected: $2."
@@ -312,7 +327,7 @@
     "message": "Runet Censorship Bypass — Revived"
   },
   "extDesc": {
-    "message": "Independent Anticensority fork. Control website routing with Auto, Proxy and Direct rules."
+    "message": "Choose which sites use a proxy. Review matching rules and see request failures by domain."
   },
   "popupTitle": {
     "message": "Routing status"
@@ -354,7 +369,7 @@
     "message": "Routing is turned off"
   },
   "popupControlOffHelp": {
-    "message": "The browser uses its system proxy settings. Your saved routing setup is kept."
+    "message": "Your browser is using system proxy settings. Your rules are saved."
   },
   "popupControlExternal": {
     "message": "Another extension or browser policy controls proxy settings"
@@ -363,7 +378,7 @@
     "message": "Another extension or browser policy controls proxy settings. This extension will not override that ownership."
   },
   "popupControlExternalClearedHelp": {
-    "message": "This extension is off. The other extension or policy remains in control. Any saved proxy setting from this extension will be removed when control returns."
+    "message": "This extension is off. Another extension or a browser policy still controls the proxy. The saved proxy setting will be removed when control returns to RCB."
   },
   "popupControlApplying": {
     "message": "Applying changes…"
@@ -471,7 +486,7 @@
     "message": "This site"
   },
   "popupCurrentTabUnavailable": {
-    "message": "Current page unavailable"
+    "message": "Site rules unavailable"
   },
   "popupPageCannotBeControlledHelp": {
     "message": "A site-specific route cannot be set for this browser or internal page. The extension's global proxy state is unchanged."
@@ -485,16 +500,16 @@
     }
   },
   "popupAutoModeDescription": {
-    "message": "Applying Auto removes the selected rule for this site. Your other rules and selected source still apply."
+    "message": "The selected source and your site rules determine the route."
   },
   "popupProxyModeDescription": {
-    "message": "Routes this site through an enabled Proxy connection."
+    "message": "Route requests to this site through a configured proxy."
   },
   "popupDirectModeDescription": {
-    "message": "Connects to this site directly."
+    "message": "Bypass the extension’s proxy for requests to this site."
   },
   "popupProxyRouteNeedsMethod": {
-    "message": "Proxy routing needs at least one enabled connection: Tor, WARP, or a custom proxy server."
+    "message": "Enable a proxy connection in Settings first."
   },
   "popupConfigureProxyMethods": {
     "message": "Configure proxy connections"
@@ -523,7 +538,7 @@
     "message": "Only this hostname can be used for localhost and IP addresses."
   },
   "popupDomainScopeSafeHelp": {
-    "message": "Domain scope follows public-suffix boundaries."
+    "message": "Check the domain above. The rule also covers its subdomains."
   },
   "popupConnectionSummary": {
     "message": "Connection summary"
@@ -695,6 +710,89 @@
   },
   "popupDomainAndSubdomains": {
     "message": "Domain and subdomains"
+  },
+  "popupRuleOverlap": {
+    "message": "Several rules match. Review them in Site rules."
+  },
+  "popupSavedMatch": {
+    "message": "Saved but not applied: $FIRST$",
+    "placeholders": {
+      "first": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupStoredScope": {
+    "message": "This saved rule covers a different set of sites. Check the scope before applying."
+  },
+  "popupConfirmRemoval": {
+    "message": "Remove $FIRST$ for all sites it covers",
+    "placeholders": {
+      "first": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupConfirmScope": {
+    "message": "Change the rule for $FIRST$ to $SECOND$. Other subdomains may be affected.",
+    "placeholders": {
+      "first": {
+        "content": "$1"
+      },
+      "second": {
+        "content": "$2"
+      }
+    }
+  },
+  "popupConfirmDomain": {
+    "message": "Apply the change to every site covered by $FIRST$",
+    "placeholders": {
+      "first": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupPendingOnly": {
+    "message": "Review your saved changes before applying them."
+  },
+  "popupConfirmAffected": {
+    "message": "Apply to the domain and its subdomains, including sites with their own rules."
+  },
+  "optionsStoredPattern": {
+    "message": "Saved pattern"
+  },
+  "popupGlobalRule": {
+    "message": "This rule covers every site. Review it in Site rules."
+  },
+  "popupRemoveOverride": {
+    "message": "Apply to remove this rule. Other rules still apply."
+  },
+  "popupSettingsAction": {
+    "message": "Settings"
+  },
+  "popupScopeNotApplied": {
+    "message": "The new scope takes effect after you select Apply."
+  },
+  "popupAutoSource": {
+    "message": "Current source: $1"
+  },
+  "popupManualMode": {
+    "message": "Your site rules apply without an automatic list."
+  },
+  "brandFullName": {
+    "message": "Runet Censorship Bypass"
+  },
+  "unifiedSiteSavedApplyFailed": {
+    "message": "Site rule saved. The settings couldn’t be applied."
+  },
+  "unifiedOfflineTransition": {
+    "message": "Routing is off. You changed the selection from $1 to $2."
+  },
+  "popupDraftSelection": {
+    "message": "Selected mode — $1."
+  },
+  "popupAppliedMode": {
+    "message": "Applied mode — $1"
   },
   "popupRulePreview": {
     "message": "Rule: $PATTERN$",
@@ -953,7 +1051,7 @@
     "message": "DIRECT policy"
   },
   "optionsReplaceDirectWithProxy": {
-    "message": "Replace DIRECT with selected proxy candidates"
+    "message": "Use selected proxies instead of DIRECT"
   },
   "optionsRemoveDirectFallbacks": {
     "message": "Remove DIRECT fallbacks"
@@ -995,7 +1093,7 @@
     "message": "WARP is treated as a local proxy."
   },
   "popupDirectReplacementNoCandidateWarning": {
-    "message": "DIRECT replacement needs an enabled proxy candidate."
+    "message": "Enable a proxy to replace DIRECT."
   },
   "popupNoPacOrOwnProxyWarning": {
     "message": "Proxies supplied by the selected source are disabled and no custom proxy server is enabled."
@@ -1070,7 +1168,7 @@
     "message": "Unavailable: session storage could not be verified"
   },
   "optionsAuthBindingUnavailableHelp": {
-    "message": "Routing may remain active while proxy sign-in for new requests is blocked for safety. Restart the browser completely. Your settings are saved; applying them again or restarting only the extension will not clear this lock."
+    "message": "Routing can stay on while proxy sign-in for new requests is blocked. Restart the browser completely to restore sign-in. Your settings are saved."
   },
   "optionsSaveNotifications": {
     "message": "Save notifications"
@@ -1271,7 +1369,7 @@
     "message": "The automatic routing data update failed. Open settings for details."
   },
   "optionsPageTitle": {
-    "message": "Runet Censorship Bypass — Revived settings"
+    "message": "Settings · RCB Revived"
   },
   "optionsPageSubtitle": {
     "message": "Manage how sites are routed and which proxy connections are available."
@@ -1284,6 +1382,26 @@
   },
   "optionsNavRoutingSources": {
     "message": "Routing source"
+  },
+  "optionsSettingsHeading": {
+    "message": "Routing settings"
+  },
+  "optionsSiteExample": {
+    "message": "example.com or *.example.com"
+  },
+  "optionsSetupEnableProxyOption": {
+    "message": "Select Configure proxy connections and turn on “$SETTING$”.",
+    "placeholders": {
+      "setting": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSetupConfigureProxiesHelp": {
+    "message": "Select Configure proxy connections and check which connections are enabled for Proxy rules."
+  },
+  "optionsSetupSourceSaved": {
+    "message": "Source saved."
   },
   "optionsNavSiteRules": {
     "message": "Site rules"
@@ -1304,31 +1422,31 @@
     "message": "Advanced"
   },
   "optionsOverviewDescription": {
-    "message": "See whether the extension proxy is active and what needs attention."
+    "message": "Check the current route and any changes waiting to be applied."
   },
   "optionsRoutingSourcesDescription": {
-    "message": "Choose a routing source and manage trusted custom sources."
+    "message": "Choose the rules that Auto uses. You can also add a trusted custom source."
   },
   "optionsSiteRulesDescription": {
-    "message": "Override Auto for exact hosts or a domain and its subdomains."
+    "message": "Choose Proxy or Direct for one host or for a domain and its subdomains."
   },
   "optionsProxyMethodsDescription": {
-    "message": "Configure the proxy connections available to explicit Proxy rules."
+    "message": "Set up connections for Proxy rules and choose whether Auto can use proxies from the routing source."
   },
   "optionsUpdatesHealthDescription": {
     "message": "Control routing-data refreshes and check a configured proxy connection."
   },
   "optionsDiagnosticsDescriptionNew": {
-    "message": "Review technical status details useful for support and troubleshooting."
+    "message": "See who controls the browser proxy, the update result, and the last connection check."
   },
   "optionsMaintenanceDescription": {
-    "message": "Refresh routing data, check a proxy connection, and review support diagnostics."
+    "message": "Check for routing data updates, test a proxy connection, or open Diagnostics."
   },
   "optionsAdvancedDescriptionNew": {
-    "message": "Manage uncommon routing policies, notifications, and expert operations."
+    "message": "Set routing exceptions and notifications, or run individual troubleshooting steps."
   },
   "optionsAboutDescription": {
-    "message": "View version, release, project, license, and attribution information."
+    "message": "Runet Censorship Bypass — Revived. RCB is an independent fork of Anticensority."
   },
   "optionsLoadingPage": {
     "message": "Loading saved settings and current proxy status…"
@@ -1409,7 +1527,7 @@
     "message": "Site did not open in your check"
   },
   "optionsSetupSiteFailureHelp": {
-    "message": "Check the site's mode in the popup and confirm the selected source or proxy is available."
+    "message": "Open the extension popup on that site and check its mode. If the route needs a proxy, check that the proxy is reachable."
   },
   "optionsSetupMarkOpened": {
     "message": "The site opened"
@@ -1448,7 +1566,7 @@
     "message": "Set up Antizapret in the browser separately"
   },
   "optionsSetupSourceUnavailable": {
-    "message": "Could not load rules for this source. Check your connection, try again, or choose another source."
+    "message": "Couldn’t load the rules. Check your internet connection and try again, or choose another source."
   },
   "optionsSetupIntro": {
     "message": "Three short steps are enough to start. Nothing changes in the browser until you apply routing."
@@ -1460,22 +1578,22 @@
     "message": "Choose a routing source"
   },
   "optionsSetupSourceHelp": {
-    "message": "Choose the source that fits your connection."
+    "message": "You can review your choice before applying it."
   },
   "optionsSetupSourceSettings": {
     "message": "All source settings"
   },
   "optionsSetupSourceAntizapret": {
-    "message": "Start without your own proxy if the service is available on your network."
+    "message": "Use the provider’s proxies if Antizapret is available on your network."
   },
   "optionsSetupSourceAnticensority": {
-    "message": "Requires a compatible local service such as Tor for proxy routes."
+    "message": "Start Tor, Tor Browser or a compatible local proxy for sites that need it."
   },
   "optionsSetupSourceAntifilter": {
-    "message": "Provides a list of sites. You supply the proxy connection."
+    "message": "Use the Antifilter list with your own proxy."
   },
   "optionsSetupSourceManual": {
-    "message": "Set a route per site. Direct needs no proxy."
+    "message": "Choose your own rules. Proxy mode needs a connection."
   },
   "optionsSetupChooseAntizapret": {
     "message": "Choose Antizapret"
@@ -1493,7 +1611,7 @@
     "message": "Anticensority’s routes normally use a local service such as Tor. Start that service, or configure your own connection and routing rules."
   },
   "optionsSetupVerifyHelp": {
-    "message": "Return to the site tab and reload it. Check the site mode in the extension popup. To change it, select a mode and click Apply."
+    "message": "Reload the site. Check the site mode in the extension popup. Before applying a new mode, review any other saved changes."
   },
   "optionsSetupSourceNotSelected": {
     "message": "Not selected"
@@ -1541,9 +1659,9 @@
     "message": "Apply and verify"
   },
   "optionsSetupSave": {"message": "Save"},
-  "optionsSetupSaveHelp": {"message": "Save your settings. Select Apply when you are ready for the browser to use them."},
+  "optionsSetupSaveHelp": {"message": "Save the selected source. This won’t change active routing."},
   "optionsSetupApplyHelp": {
-    "message": "Saved settings affect the browser only after you apply them."
+    "message": "Select Apply to use the saved settings."
   },
   "optionsSetupWaitingForSource": {
     "message": "Waiting for a source"
@@ -1601,7 +1719,7 @@
     "message": "Add a custom source only when you trust its PAC addresses."
   },
   "optionsPacUrlsSafeHelp": {
-    "message": "One HTTPS address per line. Loopback HTTP is allowed for local testing. Full addresses stay inside this editor."
+    "message": "Enter one HTTPS address per line. For local testing, HTTP is allowed on loopback addresses. Only this editor displays the full addresses."
   },
   "optionsCustomProviderEnabledHelp": {
     "message": "Disabled sources remain saved but cannot be selected."
@@ -1619,7 +1737,7 @@
     "message": "Add only PAC addresses you trust. A PAC controls routing decisions in the browser."
   },
   "optionsSaveAndUse": {
-    "message": "Save and use"
+    "message": "Save and select"
   },
   "optionsSaveOnly": {
     "message": "Save only"
@@ -1659,16 +1777,16 @@
     }
   },
   "optionsAddSiteRuleTaskHelp": {
-    "message": "Use Proxy or Direct for an exception. Auto is represented by having no rule."
+    "message": "Choose Proxy or Direct. To return to Auto, remove the rule."
   },
   "optionsSiteLimitationsHelp": {
-    "message": "IP addresses and localhost can use exact rules only. Domain-wide rules require a valid domain suffix. Internationalized domains are shown in their normalized browser form."
+    "message": "Use an exact match for IP addresses and localhost. International domain names appear in the format your browser uses."
   },
   "optionsSiteOrDomain": {
     "message": "Site or domain scope"
   },
   "optionsSiteScopeHelp": {
-    "message": "Use example.com for an exact host or *.example.com for the domain and its subdomains. URLs are normalized to a host."
+    "message": "example.com matches only that host. *.example.com also covers its subdomains. A pasted URL is reduced to its hostname."
   },
   "optionsRoute": {
     "message": "Route"
@@ -1677,7 +1795,7 @@
     "message": "This rule affects only the matching site scope; it does not turn the extension proxy on or off."
   },
   "optionsNormalizedScopePending": {
-    "message": "The normalized scope will appear here."
+    "message": "Enter a site to preview the rule."
   },
   "optionsNormalizedScopePreview": {
     "message": "Normalized scope: $SCOPE$",
@@ -1728,7 +1846,7 @@
     "message": "Normalized scope"
   },
   "optionsAutoRemovesRuleHelp": {
-    "message": "Choosing Auto removes this saved exception so the selected source decides."
+    "message": "To remove this rule, select Save rule, then Apply. Other matching rules still apply."
   },
   "optionsDisabledRuleHelp": {
     "message": "A disabled rule remains saved but does not affect routing."
@@ -1773,7 +1891,7 @@
     }
   },
   "optionsProxyAvailabilityHelp": {
-    "message": "This count reflects enabled, configured connections for explicit Proxy rules; connection and authentication checks are in Maintenance. Auto can use the selected routing source separately."
+    "message": "This count includes enabled connections for Proxy rules. Test the connection and sign-in under Maintenance. Auto can also use the selected source."
   },
   "optionsConfigureProxyConnections": {
     "message": "Configure Proxy connections"
@@ -1821,7 +1939,7 @@
     "message": "Advanced proxy-routing policies"
   },
   "optionsAdvancedProxyPoliciesHelp": {
-    "message": "Scope custom proxy servers here. Direct replacement and Direct fallback policies remain in Advanced."
+    "message": "Choose which sites can use your proxy servers here. Open Advanced to control Direct replacement and fallback."
   },
   "optionsOpenAdvancedRouting": {
     "message": "Open Advanced routing settings"
@@ -1856,7 +1974,7 @@
     "message": "Advanced: allow this method to replace a Direct result only when that policy is enabled."
   },
   "optionsProxyStringHelp": {
-    "message": "Use the existing PAC proxy-string format. Candidate order is not changed here."
+    "message": "Separate PAC entries with semicolons in the order to try them. Invalid entries are ignored. Use custom proxy servers for sign-in details."
   },
   "optionsOwnProxyEditorHelp": {
     "message": "Custom proxy servers are optional. Passwords are stored locally for authentication and are never shown after saving. Chromium does not support SOCKS4A. For proxy-side DNS, use SOCKS5 if your server supports it."
@@ -1943,7 +2061,7 @@
     "message": "Checked connection"
   },
   "optionsHealthCheckNeedsProxyRuleHelp": {
-    "message": "A meaningful check requires an applied Proxy rule and a previously known target site."
+    "message": "Apply a Proxy rule for a site, then open that site so the extension has a target to check."
   },
   "optionsShowExpertDetails": {
     "message": "Technical details"
@@ -1994,7 +2112,7 @@
     "message": "Unknown"
   },
   "optionsWhitelistHelpNew": {
-    "message": "Allowlist entries follow the existing exact-host and wildcard matching rules."
+    "message": "When the allowlist has enabled entries, sites outside it connect directly. Explicit Direct and Proxy rules take priority."
   },
   "optionsNoWhitelistRules": {
     "message": "No allowlist entries are configured."
@@ -2039,7 +2157,7 @@
     "message": "Saved settings changed while you were editing"
   },
   "optionsConflictHelp": {
-    "message": "Your draft is preserved. Review it against the latest saved state before trying again."
+    "message": "Settings changed while you were editing. Compare your edits with the latest saved settings before trying again."
   },
   "optionsConflictActionHelp": {
     "message": "Review the preserved draft or discard your edits."
@@ -2103,7 +2221,7 @@
     "message": "Settings are ready to apply"
   },
   "optionsApplyWorkflowHelp": {
-    "message": "Apply validates, prepares and activates the saved routing settings."
+    "message": "Select Apply to check your saved settings and turn on routing."
   },
   "optionsApplyConfiguration": {
     "message": "Apply"
@@ -2148,10 +2266,10 @@
     "message": "Antifilter"
   },
   "antifilterSourceHelp": {
-    "message": "Antifilter supplies exact website names without proxy servers. Configure connections in Proxy connections and allow their use for Antifilter. Save prepares settings; Apply downloads the list and activates routing. Subdomains need their own list entry."
+    "message": "Antifilter lists exact hostnames. Subdomains need separate entries. Set up a proxy in Proxy connections and allow Antifilter to use it. Save the settings, then select Apply to fetch the list if needed and turn on routing."
   },
   "antifilterProxyConsent": {
-    "message": "Use my Proxy-rule connections for sites in the Antifilter list"
+    "message": "Use the connections enabled for Proxy rules on sites in the Antifilter list"
   },
   "antifilterProxyHelp": {
     "message": "Uses enabled own proxies, local Tor, Tor Browser and WARP in that order. This permission applies only to Antifilter matches; other sites keep their existing routing rules. No proxy service is included."
@@ -2160,7 +2278,7 @@
     "message": "Download Antifilter list"
   },
   "antifilterProxyRequired": {
-    "message": "Enable at least one proxy connection for Proxy rules and allow its use for Antifilter. Keep source routing enabled. At most 32 connections are supported."
+    "message": "Enable a connection for Proxy rules and allow Antifilter to use it. Keep source routing enabled. You can use up to 32 connections."
   },
   "antifilterPreparationRequired": {
     "message": "Download the Antifilter list before saving this source."
@@ -2243,11 +2361,35 @@
   "resourcesTitle": {
     "message": "Website resources"
   },
+  "resourcesDifferentSite": {
+    "message": "The source tab switched sites. Results were cleared. Once the new page loads, reopen Website resources from that tab."
+  },
+  "resourcesPageIncomplete": {
+    "message": "The capture didn’t confirm a successful page load. Check the original tab. If the page opens, run the capture again."
+  },
+  "resourcesTimedOut": {
+    "message": "Two minutes elapsed. Domains to review: $1. Unfinished requests may have no recorded outcome."
+  },
+  "resourcesReloadFailed": {
+    "message": "Could not reload the source tab. Reload it manually or repeat the action that failed."
+  },
+  "resourcesDomainColumn": {
+    "message": "Domain"
+  },
+  "resourcesRequestsColumn": {
+    "message": "Requests"
+  },
+  "resourcesFailuresColumn": {
+    "message": "Failures"
+  },
+  "resourcesReviewAgain": {
+    "message": "Review again"
+  },
   "resourcesIntro": {
-    "message": "Start capture, reproduce the problem in the source tab, then stop and review the domains."
+    "message": "Start capture, then reload the original tab or repeat the action that failed."
   },
   "resourcesPrivacy": {
-    "message": "Capture covers only this non-private tab: up to 2 minutes, 100 domains and 1000 requests. Only hostnames, types and counts; no page addresses, content or passwords. Results stay in this page’s memory until cleared, closed, navigation to another site, or 10 minutes from start."
+    "message": "Capture is limited to the original non-private tab. It stops after 2 minutes, 100 hostnames or 1,000 requests, whichever comes first. The page load outcome, hostnames, request types and counts stay in memory. Full URLs, page content and passwords are not stored. Clear results at any time. They also clear when either tab closes, the original tab switches to a different hostname or 10 minutes after capture started."
   },
   "resourcesStart": {
     "message": "Start capture"
@@ -2265,7 +2407,7 @@
     "message": "Open settings"
   },
   "resourcesCapturing": {
-    "message": "Capture is on. Domains found: $1. Reproduce the problem in the source tab."
+    "message": "Capturing requests. Domains found: $1."
   },
   "resourcesIdle": {
     "message": "Capture is off. Select Start capture when ready."
@@ -2286,43 +2428,43 @@
     "message": "Could not read settings. Select Stop and review again or start a new capture."
   },
   "resourcesStopped": {
-    "message": "Capture stopped. Domains to review: $1."
+    "message": "Domains recorded: $1."
   },
   "resourcesLimited": {
-    "message": "Capture limit reached. Showing the first $1 domains; the list may be incomplete."
+    "message": "Capture limit reached. Domains recorded: $1. Some requests may be missing."
   },
   "resourcesResults": {
-    "message": "Select only the domains you need"
+    "message": "Capture results"
   },
   "resourcesCaution": {
-    "message": "A failure does not always mean censorship. Leave ads and analytics unselected unless needed."
+    "message": "Failures include browser errors and HTTP responses of 400 or above. Counts may exclude unfinished requests. They don’t identify the failed resource type or prove blocking."
   },
   "resourcesEmpty": {
-    "message": "No additional domains found. In a new capture, reload the site and play the video or repeat the action that fails."
+    "message": "No other domains were recorded. Requests to this site are not listed. Start a new capture and repeat the action if needed."
   },
   "resourcesCounts": {
     "message": "Requests: $1 · Failures: $2"
   },
   "resourcesRuleDIRECT": {
-    "message": "An existing Direct rule is preserved unchanged."
+    "message": "Direct rule"
   },
   "resourcesRulePROXY": {
-    "message": "Already covered by a Proxy rule."
+    "message": "Proxy rule"
   },
   "resourcesProxyRequired": {
-    "message": "First configure a connection for Proxy rules: your proxy, Tor, Tor Browser or WARP. A website list does not provide a connection."
+    "message": "In Proxy connections, enable a connection for Proxy rules and save your settings. Return here and select Review again."
   },
   "resourcesGlobalScope": {
-    "message": "Rules affect the whole browser, including other sites. Only exact hosts are saved. To activate them, select Apply in settings."
+    "message": "These rules cover only the hostnames you select. After you apply them, requests from other sites to those hosts will also use the rules."
   },
   "resourcesSave": {
     "message": "Save selected rules"
   },
   "resourcesSaved": {
-    "message": "Rules saved, not applied. Open settings, review all pending changes, then select Apply."
+    "message": "Rules saved. Review pending changes in settings and select Apply. Reload the source tab and try again."
   },
   "resourcesSaveFailed": {
-    "message": "Rules were not saved. Settings may have changed elsewhere: review the results again and reselect domains. Active routing was not changed."
+    "message": "Could not save rules. Select Stop and review to read the latest settings, then choose the domains again."
   },
   "resourcesType_image": {
     "message": "images"
@@ -2346,9 +2488,9 @@
     "message": "other"
   },
   "resourcesPrivacySummary": {
-    "message": "Only domains from the selected tab, for up to 2 minutes. Results stay in this page’s memory."
+    "message": "Only this tab, for up to two minutes."
   },
   "resourcesDetails": {
-    "message": "What is captured and when it is erased"
+    "message": "Capture and privacy"
   }
 }

@@ -51,14 +51,14 @@ ul {
 }
 
 h1 {
-  margin-bottom: var(--ui-space-0-5);
-  font-size: 24px;
+  margin-bottom: 0;
+  font-size: clamp(26px, 3vw, 34px);
   line-height: var(--ui-line-height-tight);
 }
 
 h2 {
   margin-bottom: var(--ui-space-0-5);
-  font-size: 20px;
+  font-size: 23px;
   line-height: var(--ui-line-height-tight);
 }
 
@@ -84,30 +84,34 @@ ul:last-child {
 }
 
 .options-shell {
-  width: min(1280px, 100%);
+  width: min(1200px, 100%);
   margin: 0 auto;
   padding: var(--ui-space-3);
 }
 
 .options-header {
   display: flex;
-  gap: var(--ui-space-2);
-  align-items: flex-start;
+  gap: var(--ui-space-3);
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--ui-space-3);
+  margin-bottom: var(--ui-space-4);
+  padding-bottom: var(--ui-space-2);
+  border-bottom: 1px solid var(--ui-color-divider);
 }
 
 .appearance-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ui-space-1-5);
+  display: grid;
+  flex: 0 1 320px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-1);
 }
 
-.options-header-copy {
-  max-width: 760px;
+.appearance-controls .theme-field,
+.language-field {
+  width: 100%;
+  min-width: 0;
 }
 
-.options-subtitle,
 .section-description,
 .field-help,
 .item-meta,
@@ -116,14 +120,13 @@ ul:last-child {
   color: var(--ui-color-text-muted);
 }
 
-.options-subtitle,
 .section-description {
+  max-width: 76ch;
   margin-bottom: 0;
 }
 
 .language-field {
   display: grid;
-  flex: 0 0 180px;
   gap: var(--ui-space-0-5);
 }
 
@@ -137,8 +140,8 @@ ul:last-child {
 
 .options-layout {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
-  gap: var(--ui-space-3);
+  grid-template-columns: 204px minmax(0, 1fr);
+  gap: var(--ui-space-4);
   align-items: start;
 }
 
@@ -147,7 +150,8 @@ ul:last-child {
   top: var(--ui-space-2);
   display: grid;
   gap: var(--ui-space-0-5);
-  padding: var(--ui-space-1);
+  padding-inline-end: var(--ui-space-2);
+  border-inline-end: 1px solid var(--ui-color-divider);
 }
 
 .options-nav a {
@@ -170,14 +174,7 @@ ul:last-child {
 .options-nav a[aria-current="page"] {
   color: var(--ui-color-accent);
   background: var(--ui-color-accent-surface);
-}
-
-.options-nav a[aria-current="page"]::before {
-  width: 4px;
-  height: 20px;
-  border-radius: var(--ui-radius-pill);
-  background: currentColor;
-  content: "";
+  font-weight: var(--ui-font-weight-bold);
 }
 
 .options-nav a:focus-visible {
@@ -199,7 +196,12 @@ ul:last-child {
 }
 
 .section-header {
-  padding: 0 var(--ui-space-0-5);
+  padding-block: 0 var(--ui-space-0-5);
+}
+
+.section-header h2 {
+  width: fit-content;
+  max-width: 100%;
 }
 
 .section-header h2[tabindex="-1"]:focus-visible {
@@ -211,6 +213,8 @@ ul:last-child {
 
 .settings-card {
   padding: var(--ui-space-3);
+  border-color: var(--ui-color-divider);
+  box-shadow: none;
 }
 
 .settings-card.compact {
@@ -245,23 +249,6 @@ ul:last-child {
 .status-card {
   display: grid;
   gap: var(--ui-space-2);
-  border-width: 1px 1px 1px 4px;
-}
-
-.status-card.success {
-  border-left-color: var(--ui-color-success);
-}
-
-.status-card.warning {
-  border-left-color: var(--ui-color-warning);
-}
-
-.status-card.error {
-  border-left-color: var(--ui-color-error);
-}
-
-.status-card.neutral {
-  border-left-color: var(--ui-color-text-muted);
 }
 
 .status-title {
@@ -276,8 +263,7 @@ ul:last-child {
   color: var(--ui-color-text-secondary);
 }
 
-.summary-grid,
-.method-grid {
+.summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ui-space-1);
@@ -416,10 +402,8 @@ ul:last-child {
 
 .summary-item {
   min-width: 0;
-  padding: var(--ui-space-1-5);
-  border: 1px solid var(--ui-color-divider);
-  border-radius: var(--ui-radius-medium);
-  background: var(--ui-color-surface-subtle);
+  padding-block: var(--ui-space-1);
+  border-top: 1px solid var(--ui-color-divider);
 }
 
 .summary-item .compact-label {
@@ -462,6 +446,53 @@ ul:last-child {
   margin-bottom: var(--ui-space-1);
   padding: 0;
   font-weight: var(--ui-font-weight-bold);
+}
+
+.source-panel .source-choice-group,
+.options-shell .setup-card .setup-choice-list {
+  gap: 0;
+}
+
+.options-shell .setup-card {
+  gap: var(--ui-space-2);
+  border-inline-start: 1px solid var(--ui-color-divider);
+}
+
+.setup-card h3 {
+  margin-bottom: 0;
+  font-size: var(--ui-font-size-title);
+}
+
+.setup-card .setup-progress {
+  gap: var(--ui-space-1) var(--ui-space-2);
+  padding-block-end: var(--ui-space-1);
+  border-bottom: 1px solid var(--ui-color-divider);
+  font-size: var(--ui-font-size-caption);
+}
+
+.setup-card .setup-progress [aria-current="step"] {
+  text-decoration: none;
+}
+
+.source-panel .source-choice,
+.options-shell .setup-card .setup-choice {
+  padding: var(--ui-space-1-5) var(--ui-space-1);
+  border: 0;
+  border-top: 1px solid var(--ui-color-divider);
+  border-radius: 0;
+  background: transparent;
+}
+
+.source-panel .source-choice:has(:checked),
+.options-shell .setup-card .setup-choice:has(:checked) {
+  border-color: var(--ui-color-divider);
+  background: var(--ui-color-accent-surface);
+  box-shadow: none;
+}
+
+.setup-card .setup-actions {
+  padding-top: var(--ui-space-1);
+  border-top: 1px solid var(--ui-color-divider);
 }
 
 .source-choice {
@@ -508,9 +539,7 @@ ul:last-child {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.item-row,
-.editor-panel,
-.method-card {
+.editor-panel {
   padding: var(--ui-space-2);
   border: 1px solid var(--ui-color-divider);
   border-radius: var(--ui-radius-medium);
@@ -655,10 +684,7 @@ textarea.ui-input {
 }
 
 .empty-state {
-  padding: var(--ui-space-3);
-  border: 1px dashed var(--ui-color-border);
-  border-radius: var(--ui-radius-medium);
-  text-align: center;
+  padding-block: var(--ui-space-1-5);
 }
 
 .empty-state .item-title {
@@ -839,11 +865,9 @@ details.disclosure[open] > summary {
 
   .options-header {
     display: grid;
+    gap: var(--ui-space-1-5);
+    justify-content: stretch;
     margin-bottom: var(--ui-space-2);
-  }
-
-  .language-field {
-    width: 100%;
   }
 
   .settings-card {
@@ -851,7 +875,6 @@ details.disclosure[open] > summary {
   }
 
   .summary-grid,
-  .method-grid,
   .field-grid {
     grid-template-columns: 1fr;
   }
@@ -910,9 +933,7 @@ details.disclosure[open] > summary {
   .status-banner,
   .status-card,
   .global-action-bar,
-  .item-row,
   .editor-panel,
-  .method-card,
   .connection-card,
   .compact-proxy-row,
   details.disclosure {
@@ -923,6 +944,8 @@ details.disclosure[open] > summary {
   .options-nav a[aria-current="page"] {
     color: LinkText;
     background: Canvas;
+    outline: 1px solid LinkText;
+    outline-offset: -2px;
   }
 
   .section-header h2[tabindex="-1"]:focus-visible {

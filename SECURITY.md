@@ -47,3 +47,23 @@ MV3 исходники в текущем `main`. Исторические MV2 и
 
 Публичные исправления и credit согласуются после устранения риска раскрытия.
 Общие сведения: [политика приватности](docs/release/PRIVACY.md).
+
+## English
+
+This policy covers the latest published Chromium and Firefox releases and
+their maintained Manifest V3 source in the current main branch.
+
+### Report a vulnerability
+
+Use [GitHub's private vulnerability form](https://github.com/aVitomin/runet-censorship-bypass-revived/security/advisories/new).
+Include the affected version, a brief description of the impact, the conditions
+needed to reproduce the issue and evidence with sensitive information removed.
+
+If the private form is unavailable, use the
+[public bug form](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new?template=bug_report.yml)
+only to request a secure contact. Use `[Security contact]` as the title. In
+required fields, enter `contact-only` or choose **Other or unknown** where
+available. Share technical details and attachments after a maintainer
+establishes a private channel.
+
+[Privacy notice](docs/release/PRIVACY.md#english)

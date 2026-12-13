@@ -102,10 +102,11 @@ SHA-256 XPI:
    сайта, выбранный режим и состояние маршрутизации.
 
 Режим **Только мои правила и подключения** не требует автоматической базы.
-Для режима **Прокси** нужно подходящее настроенное подключение.
+Для режима **Через прокси** нужно подходящее настроенное подключение.
 Расширение не предоставляет VPN или прокси-сервер и не запускает локальные службы.
 
-[Руководство пользователя](GUIDE.md).
+Требования других источников и настройка своих правил описаны в шагах для
+[Chromium](GUIDE.md#chromium) и [Firefox](GUIDE.md#firefox).
 
 ## Обновить расширение
 
@@ -124,7 +125,9 @@ SHA-256 XPI:
    и проверьте SHA-256.
 3. Полностью замените файлы в **той же постоянной папке**. Не смешивайте разные версии.
 4. На странице расширений нажмите **Перезагрузить** у существующей карточки.
-5. Проверьте настройки и явно примените их.
+   После замены файлов выполните этот шаг, даже если вы перезапустили браузер.
+5. Сверьте номер версии в карточке с номером скачанного выпуска. Откройте настройки,
+   проверьте сохранённые правила и нажмите **Применить**.
 
 ZIP не обновляется через магазин. Другая папка или переход с распакованной
 Chromium-версии на магазинную могут создать отдельную установку с собственным
@@ -163,9 +166,18 @@ including ESR releases on a compatible base. These are API-based compatibility
 estimates, not test results for every version or fork. Required MV3 and proxy
 extension APIs must be available; mobile browsers and WebView are outside this scope.
 
-For manual installation, verify the ZIP/XPI checksum. Load the extracted Chromium
-folder in Developer mode, or install the Mozilla-signed XPI through Firefox's
-Add-ons Manager. An unpacked Chromium installation needs manual file updates.
+For manual installation, compare the SHA-256 with the published
+[ZIP](#ручная-установка-chromium-zip) or [XPI](#ручная-установка-firefox-подписанный-xpi) checksum.
+For Chromium, extract the ZIP to a permanent folder. Open your browser's
+extensions page, turn on **Developer mode**, select **Load unpacked** and
+choose the folder containing `manifest.json`. For Firefox, open **Add-ons
+and themes**, use the gear menu to select **Install Add-on From File** and
+choose the signed XPI. Allow private-window access and pin the icon.
+To update an unpacked Chromium installation, turn off routing and verify the
+new ZIP against the release checksum. Replace all files in the same folder.
+On the extensions page, select **Reload** on the existing card, even if you
+have restarted the browser. Check the version and your saved rules before
+selecting **Apply**.
 Switching it to a store installation may require settings transfer; exported
 settings omit credentials and custom-source URLs. Disable the old installation
 before applying the new one.
@@ -180,5 +192,7 @@ If you choose **Antizapret**:
   **Download Antizapret rules**. If the download fails, select **Import PAC file**.
   For either option, enable your own proxy and turn on **Use provider proxies**.
 
-Save your settings and select **Apply**. Reload a site covered by a rule and
-check its hostname and mode in the popup. See the [user guide](GUIDE.md#english-summary).
+Save your settings and select **Apply**. Reload a site covered by a rule,
+check its hostname and mode in the popup and confirm it loads. For other sources
+or your own site rules, see the setup for [Chromium](GUIDE.md#chromium-1) or
+[Firefox](GUIDE.md#firefox-1).

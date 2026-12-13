@@ -17,7 +17,7 @@ in CI. Browser requirements and actual QA are separate in
 git clone https://github.com/aVitomin/runet-censorship-bypass-revived.git
 Set-Location .\runet-censorship-bypass-revived
 $Project = '.\extension'
-npm ci --prefix $Project
+npm ci --prefix $Project --ignore-scripts
 ```
 
 Never install dependencies or run npm scripts at repository root. Follow
@@ -46,7 +46,7 @@ AGENTS and CI remain authoritative. See [Testing](TESTING.md) for details.
 | Purpose | Path |
 | --- | --- |
 | Chromium runtime | `extension/src/chromium` |
-| Chromium entrypoint | `extension/src/chromium/background/service-worker.js` |
+| Chromium entrypoint | `extension/src/chromium/background/service-worker.js` builds as `background/service-worker-<version>.js` |
 | Chromium UI | `extension/src/chromium/pages/popup`, `pages/options` |
 | Chromium manifest | `extension/src/chromium/manifest.tmpl.json` |
 | Firefox runtime | `extension/src/firefox` |
@@ -113,8 +113,12 @@ promotion logic.
 
 The authoritative artwork is the procedural
 [generator](../../extension/src/chromium/test/generate-action-icons.js), despite
-its Chromium source location. It defines geometry, palette, 4× supersampling and
-PNG encoding; there is no separate SVG/master. From repository root:
+its Chromium source location. It defines a symmetric shield and a white
+fork fading into a coral cross and an emerald check. The shapes remain
+distinct without color. These are brand marks, not a per-request success
+indicator. Runtime state and the browser badge identify the current mode.
+The generator supersamples at 8× below 30 px and 4× at larger sizes.
+It encodes transparent PNGs without external libraries. From repository root:
 
 ```powershell
 node .\extension\src\chromium\test\generate-action-icons.js

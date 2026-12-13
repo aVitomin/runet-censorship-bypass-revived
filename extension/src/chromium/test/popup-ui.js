@@ -156,6 +156,12 @@ class FakeNode {
 
   }
 
+  contains(node) {
+
+    return this === node || this.childNodes.some((child) => child.contains(node));
+
+  }
+
   focus() {
 
     this.ownerDocument.activeElement = this;
@@ -193,7 +199,7 @@ function createDocument() {
     },
     getElementById(id) {
 
-      return id === 'popup-root' ? document.root : null;
+      return findAll(document.root, (node) => node.id === id)[0] || null;
 
     },
     dispatch(type) {
@@ -522,6 +528,21 @@ describe('Chromium popup UI', () => {
 
       });
 
+  it('keeps focus on popup controls when browser state refreshes', async () => {
+    const harness = createPopupHarness();
+    harness.start();
+    await flushUi();
+    for (const key of ['settings', 'details', 'resources']) {
+      const current = () => findAll(harness.root, (node) => node.dataset.focusKey === key)[0];
+      const previous = current();
+      previous.focus();
+      await harness.emitProxyChange();
+      await flushUi();
+      expect(current()).not.to.equal(previous);
+      expect(harness.document.activeElement).to.equal(current());
+    }
+  });
+
   it('distinguishes active routing from unavailable proxy sign-in', async () => {
 
     const harness = createPopupHarness({state: createPopupState({
@@ -545,6 +566,7 @@ describe('Chromium popup UI', () => {
       method === 'refreshRoutingData' ? deferred.promise : state});
     harness.start(); await flushUi();
     expect(harness.root.textContent).to.include('over 30 days old');
+    expect(harness.root.textContent).to.include('Current source: Antizapret');
     const direct = getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct');
     direct.checked = true; direct.onchange();
     const button = findButton(harness.root, 'Check for updates');
@@ -598,7 +620,7 @@ describe('Chromium popup UI', () => {
     const direct = getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct');
     direct.checked = true;
     direct.onchange();
-    expect(harness.root.textContent).to.include('Saved settings are pending.');
+    expect(harness.root.textContent).to.include('Applying this rule will also activate other saved changes.');
     expect(findLink(harness.root, 'Review in Options')).to.exist;
     expect(harness.calls.some((entry) => entry.method === 'applySiteConfiguration')).to.equal(false);
     await findButton(harness.root, 'Apply all saved changes').onclick();
@@ -624,7 +646,7 @@ describe('Chromium popup UI', () => {
     reopened.start();
     await flushUi();
     expect(getRadios(reopened.root, 'site-mode').find((input) => input.value === 'auto').checked).to.equal(true);
-    expect(reopened.root.textContent).to.include('Check passed');
+    expect(reopened.root.textContent).not.to.include('Check passed');
     expect(first.calls.map((entry) => entry.method)).to.deep.equal(['getPopupState']);
 
   });
@@ -649,7 +671,7 @@ describe('Chromium popup UI', () => {
     await flushUi();
     await findButton(harness.root, 'Apply all saved changes').onclick();
     expect(harness.calls.filter((entry) => entry.method === 'applySavedConfiguration')).to.have.length(1);
-    expect(harness.root.textContent).to.include('Settings changed elsewhere');
+    expect(harness.root.textContent).to.include('Settings changed in another window');
     expect(findButton(harness.root, 'Apply all saved changes')).to.exist;
 
   });
@@ -671,6 +693,67 @@ describe('Chromium popup UI', () => {
 
   });
 
+  it('distinguishes a first apply failure after saving a site rule from a failure before saving', async function() {
+
+    for (const saved of [true, false]) {
+      const state = createPopupState({
+        configuration: {savedRevision: 3, effectiveId: null, active: false, pending: false,
+          applying: false, blocked: false, pendingCategories: []},
+        proxyApplied: false,
+        proxyApplyStatus: 'cleared',
+        proxyControl: {levelOfControl: 'controllable_by_this_extension', canControl: true,
+          controlledByThisExtension: false, controlsPac: false},
+      });
+      const harness = createPopupHarness({rpcHandler(method) {
+
+        if (method === 'getPopupState') return state;
+        return {ok: false, saved, previousActive: false, popupState: state,
+          error: {code: 'PROXY_RULE_NO_CANDIDATE'}, status: 'error'};
+
+      }});
+      harness.start();
+      await flushUi();
+      const selected = getRadios(harness.root, 'site-mode').find((radio) => radio.value === 'direct');
+      selected.checked = true;
+      selected.onchange();
+      await findButton(harness.root, 'Apply and turn on').onclick();
+      const error = findAll(harness.root, (node) => node.getAttribute('role') === 'alert')[0];
+      const savedNotice = translate(CATALOGS.en, 'unifiedSiteSavedApplyFailed');
+      expect(error.textContent.includes(savedNotice)).to.equal(saved);
+      expect(error.textContent).to.not.include('Previous settings remain active');
+      expect(error.textContent).to.include(translate(CATALOGS.en, 'popupNoProxyCandidate'));
+    }
+
+  });
+
+  it('describes the changed choice while routing is off and clears it on undo', async function() {
+
+    const state = createPopupState({
+      configuration: {savedRevision: 3, effectiveId: null, active: false, pending: false,
+        applying: false, blocked: false, pendingCategories: []},
+      proxyApplied: false,
+      proxyApplyStatus: 'cleared',
+      proxyControl: {levelOfControl: 'controllable_by_this_extension', canControl: true,
+        controlledByThisExtension: false, controlsPac: false},
+    });
+    const harness = createPopupHarness({state});
+    harness.start();
+    await flushUi();
+    const choose = (value) => {
+      const radio = getRadios(harness.root, 'site-mode').find((item) => item.value === value);
+      radio.checked = true;
+      radio.onchange();
+    };
+    choose('direct');
+    const description = translate(CATALOGS.en, 'unifiedOfflineTransition', ['Auto', 'Direct']);
+    expect(harness.root.textContent).to.include(description);
+    expect(harness.root.textContent).to.not.include('Currently: Auto');
+    choose('auto');
+    expect(harness.root.textContent).to.not.include(description);
+    expect(harness.calls.map((call) => call.method)).to.deep.equal(['getPopupState']);
+
+  });
+
   it('loads with one read-only RPC and separates global control from site route',
       async () => {
 
@@ -683,7 +766,7 @@ describe('Chromium popup UI', () => {
         expect(harness.root.textContent).to.include('Routing is active');
         expect(harness.root.textContent).to.include('This site');
         expect(harness.root.textContent)
-            .to.include('Applying Auto removes the selected rule for this site.');
+            .to.include('The selected source and your site rules determine the route.');
         expect(findButton(harness.root, 'Turn off extension proxy')).to.exist;
         expect(findButton(harness.root, 'Apply')).to.equal(null);
         expect(harness.root.textContent).to.not.include('Connection summary');
@@ -711,6 +794,30 @@ describe('Chromium popup UI', () => {
         expect(settings).to.have.length(1);
 
       });
+
+  it('keeps a single Settings action and allows retry after an initial read error', async () => {
+    for (const language of ['en', 'ru']) {
+      let reads = 0;
+      const harness = createPopupHarness({language, rpcHandler: async (method) => {
+        if (method === 'getPopupState' && !reads++) throw new Error('fixture');
+        return createPopupState({uiLanguage: language});
+      }});
+      harness.start();
+      await flushUi();
+      const catalog = CATALOGS[language];
+      const settings = () => findAll(harness.root, (node) =>
+        node.tagName === 'BUTTON' && node.getAttribute('aria-label') === catalog.popupOpenSettings.message);
+      expect(settings()).to.have.length(1);
+      const headings = findAll(harness.root, (node) => node.tagName === 'H1');
+      expect(headings).to.have.length(1);
+      expect(headings[0].textContent).to.include('RCB Revived');
+      expect(headings[0].textContent).to.include(catalog.brandFullName.message);
+      await findButton(harness.root, catalog.popupRetry.message).onclick();
+      expect(settings()).to.have.length(1);
+      expect(harness.root.textContent).to.include('audit.example');
+      expect(reads).to.equal(2);
+    }
+  });
 
   it('renders a stable accessible loading state before the model resolves',
       async () => {
@@ -874,7 +981,7 @@ describe('Chromium popup UI', () => {
         expect(external.calls.map((call) => call.method)).to.include('clearProxy');
         expect(external.root.textContent).to.include('Routing is turned off');
         expect(external.root.textContent)
-            .to.include('The other extension or policy remains in control');
+            .to.include('Another extension or a browser policy still controls the proxy');
         expect(findButton(external.root, 'Turn off extension proxy')).to.equal(null);
 
       });
@@ -1009,8 +1116,10 @@ describe('Chromium popup UI', () => {
         proxyRadio.checked = true;
         proxyRadio.onchange();
         expect(noCandidate.root.textContent)
-            .to.include('Proxy routing needs at least one enabled');
-        expect(noCandidate.root.textContent).to.include('Currently: Auto. Selected: Proxy.');
+            .to.include('Enable a proxy connection in Settings first.');
+        expect(noCandidate.root.textContent).to.include(
+            translate(CATALOGS.en, 'unifiedOfflineTransition', ['Auto', 'Proxy']),
+        );
         const proxySettings = findLink(
             noCandidate.root,
             'Configure proxy connections',
@@ -1078,7 +1187,9 @@ describe('Chromium popup UI', () => {
         expect(findButton(harness.root, 'Turn off extension proxy')).to.exist;
         expect(getRadios(harness.root, 'site-mode').every((radio) => radio.disabled))
             .to.equal(true);
-        expect(harness.root.textContent).to.include('Currently: Auto. Selected: Direct.');
+        expect(harness.root.textContent).to.include(
+            translate(CATALOGS.en, 'popupDraftSelection', ['Direct']),
+        );
 
       });
 
@@ -1159,7 +1270,7 @@ describe('Chromium popup UI', () => {
             'Could not connect to Tor Browser',
         );
 
-        currentState = createPopupState({proxyHealth: healthyHealth});
+        currentState = createPopupState({mode: 'proxy', proxyHealth: healthyHealth});
         await harness.emitStorageChange(
             {proxyHealth: failedHealth},
             {proxyHealth: healthyHealth},
@@ -1349,7 +1460,7 @@ describe('Chromium popup UI', () => {
     harness.start();
     await flushUi();
 
-    expect(harness.root.textContent).to.include('Current page unavailable');
+    expect(harness.root.textContent).to.include('Site rules unavailable');
     expect(harness.root.textContent)
         .to.include('A site-specific route cannot be set');
     expect(getRadios(harness.root, 'site-mode')).to.have.length(0);
@@ -1436,7 +1547,14 @@ describe('Chromium popup UI', () => {
             .find((radio) => radio.value === 'host');
         hostRadio.checked = true;
         hostRadio.onchange();
-        await findButton(harness.root, 'Apply').onclick();
+        const apply = findButton(harness.root, 'Apply');
+        expect(apply.disabled).to.equal(true);
+        const confirm = findAll(harness.root, (node) => node.type === 'checkbox')[0];
+        expect(harness.root.textContent).to.include('*.audit.example');
+        confirm.checked = true;
+        confirm.onchange();
+        expect(apply.disabled).to.equal(false);
+        await apply.onclick();
         await flushUi();
         expect(harness.root.textContent).to.include('requested change failed');
         expect(harness.root.textContent).to.not.include(hostileError);
@@ -1444,6 +1562,48 @@ describe('Chromium popup UI', () => {
             .to.have.length(0);
 
       });
+
+  it('shows the original wildcard and directs conflicting edits to Site rules', async () => {
+
+    const state = createPopupState({
+      mode: 'direct',
+      configuration: pendingConfiguration(),
+      siteRule: {mode: 'direct', scope: 'domain', pattern: '*.example', overlap: true},
+      savedRoute: {mode: 'proxy', scope: 'host', pattern: 'audit.example'},
+    });
+    const harness = createPopupHarness({state});
+    harness.start();
+    await flushUi();
+    expect(harness.root.textContent).to.include('*.example');
+    expect(harness.root.textContent).to.include(
+        translate(CATALOGS.en, 'popupAppliedMode', ['Direct · *.example']),
+    );
+    expect(harness.root.textContent).to.include('Saved but not applied: Proxy');
+    expect(findLink(harness.root, 'Site rules').href).to.match(/#site-rules$/);
+    expect(getRadios(harness.root, 'site-mode').every((radio) => radio.disabled)).to.equal(true);
+
+  });
+
+  it('requires a decision before covering another saved host from Auto', async () => {
+
+    const state = createPopupState();
+    state.sitePatterns.domainHasRules = true;
+    const harness = createPopupHarness({state});
+    harness.start();
+    await flushUi();
+    const direct = getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct');
+    direct.checked = true;
+    direct.onchange();
+    const apply = findButton(harness.root, 'Apply');
+    expect(apply.disabled).to.equal(true);
+    apply.onclick();
+    expect(harness.calls.length).to.equal(1);
+    const host = getRadios(harness.root, 'site-scope').find((input) => input.value === 'host');
+    host.checked = true;
+    host.onchange();
+    expect(findButton(harness.root, 'Apply').disabled).to.equal(false);
+
+  });
 
   it('renders natural Russian status copy without English popup fallbacks',
       async () => {
@@ -1457,7 +1617,7 @@ describe('Chromium popup UI', () => {
 
         expect(harness.root.textContent).to.include('Маршрутизация включена');
         expect(harness.root.textContent).to.include('Этот сайт');
-        expect(harness.root.textContent).to.include('Проверка пройдена');
+        expect(harness.root.textContent).not.to.include('Проверка пройдена');
         expect(harness.root.textContent).to.not.include('Routing is active');
 
         const setup = createPopupHarness({

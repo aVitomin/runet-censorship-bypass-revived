@@ -1,5 +1,5 @@
-name: Сообщить об ошибке
-description: Не работает установка, маршрутизация или интерфейс
+name: Сообщить об ошибке / Report a bug
+description: Установка, маршрутизация или интерфейс / Installation, routing or interface
 title: "[Bug]: "
 labels:
   - bug
@@ -8,68 +8,72 @@ body:
     attributes:
       value: |
         Сначала проверьте [раздел помощи](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) и похожие обращения.
-        Об уязвимостях сообщайте [приватно](https://github.com/aVitomin/runet-censorship-bypass-revived/security/advisories/new).
+        Об уязвимостях сообщайте [приватно](https://github.com/aVitomin/runet-censorship-bypass-revived/security/advisories/new). Если форма недоступна, [запросите безопасный канал связи](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SECURITY.md#как-сообщить).
         Не прикладывайте экспорт настроек, профили, HAR/NetLog, пароли или частные адреса.
+
+        For English instructions, see [support](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english). Use the [private form](https://github.com/aVitomin/runet-censorship-bypass-revived/security/advisories/new) for vulnerabilities. If it is unavailable, [request a secure contact](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SECURITY.md#report-a-vulnerability). Keep settings exports, profiles, HAR/NetLog, passwords and private addresses out of the report.
   - type: input
     id: environment
     attributes:
-      label: Браузер и операционная система
-      placeholder: "Например: Firefox 156.0.1, Windows 11"
+      label: Браузер и ОС / Browser and OS
+      placeholder: Firefox 156.0.1, Windows 11
     validations:
       required: true
   - type: input
     id: extension_version
     attributes:
-      label: Версия расширения
-      description: Указана на странице расширений браузера или в разделе «О программе».
+      label: Версия расширения / Extension version
+      description: На странице расширений или в разделе «О программе». See the browser extension page or About.
     validations:
       required: true
   - type: dropdown
     id: installation
     attributes:
-      label: Как установлено
+      label: Как установлено / Installation method
       options:
-        - Chromium — ZIP из GitHub, распакованная установка
-        - Firefox — подписанный XPI из GitHub
+        - Chromium ZIP (GitHub) — распакованная установка / unpacked
+        - Firefox XPI (GitHub) — подписанный / signed
         - Chrome Web Store
         - Firefox Add-ons
-        - Локальная сборка или временная установка для разработки
-        - Другой способ или неизвестно
+        - Локальная сборка или временная установка / Local build or temporary install
+        - Другой способ или неизвестно / Other or unknown
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Что произошло и как повторить
-      description: Опишите шаги, ожидаемый и фактический результат.
+      label: Что произошло и как повторить / What happened and how to reproduce it
+      description: Укажите шаги, ожидаемый и фактический результат. Include steps, expected and actual results.
       placeholder: |
-        Шаги: …
-        Ожидалось: …
-        Получилось: …
+        Шаги / Steps:
+        Ожидалось / Expected:
+        Получилось / Actual:
     validations:
       required: true
   - type: textarea
     id: context
     attributes:
-      label: Состояние и дополнительные сведения
-      description: "Необязательно: Авто/Прокси/Напрямую, выбранный источник, включены ли прокси от источника, другие VPN/прокси, видимая ошибка. Пользовательские источники указывайте без URL. Можно приложить просмотренный «Экспорт для поддержки», но не экспорт настроек."
+      label: Состояние и дополнительные сведения / Status and additional details
+      description: |
+        При необходимости укажите режим сайта, состояние маршрутизации, источник без частного URL, настройки прокси источника, другие VPN/прокси и видимую ошибку. Можно приложить просмотренный файл «Экспорт для поддержки».
+        If relevant, include site mode, routing status, source type without private URLs, provider proxy settings, other VPNs/proxies and visible errors. You can attach a reviewed Export for support file.
   - type: textarea
     id: loading_times
     attributes:
-      label: Если сайты загружаются медленно
+      label: Если сайты загружаются медленно / Slow loading
       description: |
-        Необязательно: сравните режимы на одной странице по [короткой инструкции](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#slow-pages).
-        По три значения Load в секундах; вместо времени можно написать «не открывается». Не применяйте другие ожидающие изменения ради проверки.
+        Необязательно. Запишите три значения Load в секундах в текущем режиме по [инструкции](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#slow-pages). Если страница не открылась, укажите это. Пропустите режимы, для которых пришлось бы применить другие сохранённые изменения, изменить правило для других сайтов или отключить нужный прокси.
+        Optional. Record three Load times in seconds in your current mode using the [slow pages instructions](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#slow-pages-en). If the page failed to load, say so. Skip any mode that would apply other saved changes, edit a rule that affects other sites, or disable a proxy you need.
       placeholder: |
-        Страница без личных параметров: …
-        Обычный режим: … / … / … с
-        Напрямую: … / … / … с
-        Прокси расширения выключен: … / … / … с
-        Содержимое появляется позже Load: да / нет
+        Публичная страница / Public page:
+        Режим сайта / Site mode:
+        Состояние маршрутизации / Routing status:
+        Значения Load или ошибка загрузки / Load times or load failure:
+        Содержимое появляется позже Load / Content appears after Load:
   - type: checkboxes
     id: privacy
     attributes:
-      label: Перед отправкой
+      label: Перед отправкой / Before submitting
       options:
-        - label: Я проверил(а), что текст и вложения не содержат секретов, частных адресов, истории посещений или деталей уязвимости. Для запроса `[Security contact]` оставлены только contact-only сведения.
+        - label: В тексте и вложениях нет секретов, частных адресов, истории посещений или деталей уязвимости. Для запроса `[Security contact]` оставлены только значения `contact-only` или «Неизвестно». / Text and attachments omit secrets, private addresses, browsing history and vulnerability details. A `[Security contact]` request uses only `contact-only` or unknown values.
           required: true

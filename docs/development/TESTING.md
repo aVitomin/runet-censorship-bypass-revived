@@ -4,7 +4,7 @@ Run commands from repository root. The only npm root is `extension`:
 
 ```powershell
 $Project = '.\extension'
-npm ci --prefix $Project
+npm ci --prefix $Project --ignore-scripts
 ```
 
 ## Select one final gate
@@ -68,16 +68,28 @@ npm audit signatures --prefix $Project
 npm --prefix $Project run audit:prod
 ```
 
-Static policy allows one npm root, exact direct pins, official registry URLs,
-integrity and only the reviewed install-script baseline (`fsevents@2.3.3`, optional).
-MV2/nested Options compiler are excluded; a new nested package is an unreviewed
-dependency boundary. Registry age is checked for newly selected direct PR versions.
+Static policy requires one npm root, `package-lock.json` as its install lockfile,
+exact direct pins and valid integrity. Each lock slot must resolve to the
+canonical npm registry tarball for its own package
+name and version. Package aliases are prohibited. The reviewed install-script
+metadata baseline is optional `fsevents@2.3.3` for macOS. A new nested package
+root requires dependency review.
+
+CI checks registry age for releases newly selected in the complete lockfile,
+including transitive dependencies and selections changed by overrides. PRs use
+the target base commit. Pushes compare against the pre-push commit. Manual
+dispatches and new-branch pushes without a previous commit use the published
+dependency baseline. That commit must match the release tag recorded in
+`docs/release-current.json` and be an ancestor of the checkout.
+
+Moving or deduplicating the same locked release requires no lookup. A source
+or integrity change for an existing release fails the gate before age review.
 The default is 168 hours. Earlier updates require a maintainer-authored exact
 name/version/integrity review in `scripts/reviewed-dependencies.json`, schemaVersion
 1 with `reviews`, source commit/date/rationale and checks for source, maintainers,
 license, contents, code-diff, registry-signature, provenance, advisories and lock-delta.
-CI checks completeness/byte binding, not the truth of conclusions. Different bytes
-need a new review; registry/metadata failures remain blocking. Popularity and age
+CI checks completeness and byte binding. Registry metadata failures remain
+blocking. Popularity and age
 alone never establish safety.
 
 A package-root move requires reviewed tooling/CI/build updates. Base comparison
@@ -94,11 +106,14 @@ for esbuild/optional fsevents is not run. Workflow permission is `contents: read
 custom license/severity policy is disabled, and Scorecard is advisory. This is
 historical exact-release evidence, not approval of future Action versions.
 
-CI runs `audit:prod` (`npm audit --omit=dev`) after installation and blocks any
-production advisory. Selected `tldts` dependency files ship in both packages;
-Gulp/test tools do not. Builds need ordinary `npm ci`, not `--omit=dev`. Full
-`npm audit --prefix $Project` remains diagnostic: dev advisories need separate
-reachability/current-advisory review. Repository build globs never process user
+CI checks supply-chain policy before installing dependencies. All workflow
+installs use `npm ci --ignore-scripts`. Browser jobs wait for the policy job and
+release packaging also waits for both browser jobs. CI runs `audit:prod`
+(`npm audit --omit=dev`) after installation and blocks any production advisory.
+Selected `tldts` dependency files ship in both packages. Builds also need the
+development tooling. Full `npm audit --prefix $Project` remains diagnostic.
+Development advisories need separate reachability and current-advisory review.
+Repository build globs never process user
 rules or downloaded PAC. Updating a test client needs API/smoke review even if
 runtime bytes stay unchanged. Never use unreviewed major overrides or
 `npm audit fix --force` to make reports green.
@@ -112,7 +127,7 @@ runtime bytes stay unchanged. Never use unreviewed major overrides or
 | `npm --prefix $Project run test:firefox` | Firefox state/routing/auth/UI and provider suites |
 | `npm --prefix $Project run test:tooling` | Safe build cleanup, strict renderer templates, deterministic Firefox data generation, actual shared/browser ESLint rule application |
 | `npm --prefix $Project run lint:chromium` | Focused lint feedback; not a final gate |
-| `npm --prefix $Project run build:chromium` | Build plus runtime-icon and package-integrity checks |
+| `npm --prefix $Project run build:chromium` | Build plus runtime-icon, exact file-inventory and package-integrity checks |
 | `npm --prefix $Project run verify:chromium` | Chromium lint/tests/verified build |
 | `npm --prefix $Project run verify:firefox` | Firefox lint/tests/verified build |
 | `npm --prefix $Project run verify` | One aggregate lint, one all-suite Mocha run, both builds |
@@ -125,9 +140,9 @@ Build checks require correctly cased referenced icons and exclude docs, tests,
 profiles, logs, archives and secret-related metadata. Do not hard-code file counts.
 
 CI additionally checks the tracked tree with `git diff --exit-code`. Firefox-only
-changes need no Chromium gate unless shared inputs changed. CI runs equivalent
-policy/tooling/browser jobs independently, with Chromium smoke and stable final
-**Verify MV3**. Every required job must pass. MV2 is historical, not a maintained
+changes need no local Chromium gate unless shared inputs changed. In CI, the
+browser jobs wait for policy and tooling checks, then run in parallel. Chromium
+also runs browser smoke. The final required check is **Verify MV3**. Every required job must pass. MV2 is historical, not a maintained
 build/test target. See [Release process](RELEASE_PROCESS.md) for artifact gates.
 
 ## Chromium browser smoke
@@ -198,8 +213,8 @@ Build both packages, then pass the installed browsers to the screenshot runner:
 node ./scripts/cross-browser-visual-qa.mjs --chromium-bin '<Chrome executable>' --firefox-bin '<Firefox executable>'
 ```
 
-The runner captures nine site-panel states and seven Options sections for each
-browser in English and Russian at device scales 100%, 125% and 150%. It checks
+The runner captures eleven Chromium panel states, twelve Firefox panel states
+and seven Options sections per browser in English and Russian at device scales 100%, 125% and 150%. It checks
 horizontal overflow, clipped controls and required UI elements. Results go in
 a new run directory under `.local/cross-browser-visual-qa`.
 

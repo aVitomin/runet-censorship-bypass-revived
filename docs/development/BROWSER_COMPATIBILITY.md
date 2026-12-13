@@ -2,7 +2,7 @@
 
 ## Expected minimums
 
-The 1.2.0 manifests target desktop **Chromium 108+** and **Firefox 140+**,
+The current manifests target desktop **Chromium 108+** and **Firefox 140+**,
 including ESR on a compatible base, provided the required extension APIs exist.
 These are source/API-based minimums, not tests of every version, OS or fork.
 
@@ -61,6 +61,9 @@ require Firefox 154 or Chromium 156 specifically:
 | Signed Firefox 1.1.0 → temporary unsigned 1.1.1 | Windows Firefox 159.0.1 | OFF, applied and pending settings persisted after restart and temporary reinstallation. |
 | Signed Firefox 1.1.0 → signed 1.1.1 | Windows Firefox 159.0.1 | Signature-enforced permanent upgrade and restart. OFF, applied and pending settings persisted. |
 | Signed Firefox 1.1.1 → signed 1.2.0 | Windows (browser version absent from signed test receipt) | Signature-enforced permanent upgrade and restart. OFF, applied and pending settings persisted. See the [1.2.0 record](releases/1.2.0.md). |
+| Signed Firefox 1.2.0 → signed 1.2.1 | Windows (browser version absent from signed test receipt) | Permanent update and restart in two profiles retained OFF, applied and pending settings. |
+| Unpacked Chromium 1.2.1 → 1.3.0 candidate | Windows Chrome 159.0.8154.59 | Replacement in the same folder with Chrome closed or open, followed by restart. Verified the new worker and preserved OFF, applied rules and pending changes. |
+| Signed Firefox 1.2.1 → temporary unsigned 1.3.0 candidate | Windows Firefox 159.0.1 | Retained OFF, applied rules and pending changes. Restart restored 1.2.1. Reinstalling the temporary candidate retained the same state. |
 
 These records do not prove store automatic delivery or comprehensive routing/UI
 coverage. Chromium 108 and Firefox 140 were not individually launched; Linux

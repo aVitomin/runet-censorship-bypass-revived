@@ -72,12 +72,15 @@ Ownership requires exact identity plus
 persist that field. Other extra fields or `autoLogin: true` are mismatches.
 Never overwrite or clear settings without exact ownership.
 
-On control loss, withdraw the session immediately, enter `BLOCKED_CONTROL_LOSS`,
-clear ephemeral routing/auth state and asynchronously persist OFF with cleanup
-identity. Do not call `settings.set` or clear foreign settings. If Firefox later
-resurfaces the exact owned floor while OFF, release only that layer and clear its
-identity after confirmed release; never restore ON/READY. This still depends on
-timely `proxy.settings.onChange` delivery: existing listeners may run before it.
+A confirmed ownership mismatch, whether observed during replacement or in
+`proxy.settings.onChange`, withdraws the session and clears ephemeral routing and
+authentication state immediately. A failed API read alone does not establish a
+change of owner. For an ordinary source the controller persists OFF with the
+cleanup identity. A lost Antizapret floor stays blocked until explicit Turn off.
+Never overwrite or clear foreign settings. If Firefox resurfaces the exact
+owned floor while OFF, release only that layer and clear its identity after
+confirmation. Recovery must not restart routing without an explicit Apply.
+Listeners may run before the browser delivers the change event.
 
 ## Durable activation and recovery
 
@@ -159,6 +162,22 @@ initializing states are read-only. Stale revisions fail. External Save conflicts
 preserve Draft until explicit Discard. Popup site changes use the same exact
 revision/promotion path; a saved patch remains Saved if replacement fails.
 Unrelated pending changes require explicit `applyAll` confirmation.
+The popup projects the winning stored pattern and any differing saved match
+for the current host. Overlapping matches require review in Site rules. A
+public suffix change never rewrites an existing rule by itself.
+
+An interrupted first Save can return to revision zero only after verifying
+the unchanged initial tuple. New first-write markers bind the routing
+descriptor, dataset identity and presence of an empty credential record.
+Mixed tuples remain blocked. Activation and recovery track ownership changes
+through persistence and recheck the floor and private access before READY.
+When the provider reuses configured connections, equivalent entries already
+in that chain are skipped without collapsing different auth, DNS or timeout
+policies. During a DNS-floor change, recovery keeps the previous generation
+as the rollback target until the new one can be committed. A failed
+replacement restores the previous journal when storage allows it. After
+control loss, OFF cleanup rechecks exact ownership even if the matching
+floor already resurfaced during publication.
 
 Public configuration status exposes active/pending/applying/blocked and categories
 `siteRules`, `proxyConnections`, `routingSettings`, not addresses, passwords,
@@ -227,7 +246,10 @@ Effective in READY. Prepare active updates from Effective settings/credentials,
 recheck identity, receipt, private access and ownership, commit ON, then publish
 one generation without releasing the floor. Only dataset metadata may update
 Saved afterward; newer pending user settings/credentials stay pending. Recovery
-uses ON to finish/roll back the exact journal; inconsistent journals block it.
+uses the exact ON record to finish or roll back the journal. Under canonical
+OFF, recovery may discard an interrupted active promotion journal only when
+verified pointers are still OLD, Saved still matches the old config, and there
+is no settings transaction. Other inconsistent states block recovery.
 Public status contains sanitized status/times/error category, public versions,
 availability/channel/source date, never URLs, keys, hashes, credentials, endpoints,
 `authRef`, floor identity or browsing data.

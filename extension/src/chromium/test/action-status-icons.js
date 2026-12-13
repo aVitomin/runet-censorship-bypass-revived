@@ -126,6 +126,36 @@ Mocha.describe('Chromium runtime action icons', function() {
 
       });
 
+  Mocha.it('keeps the cross and check visible at toolbar sizes with distinct state glyphs',
+      function() {
+
+        for (const size of [16, 19, 20, 32, 38]) {
+          const states = getExpectedActionIcons().filter((entry) => entry.size === size);
+          const pngs = states.map(({fileName}) =>
+            Fs.readFileSync(Path.join(SHARED_ASSET_ROOT, 'icons', fileName)));
+          Chai.expect(new Set(pngs.map((png) => png.toString('base64'))).size).to.equal(6);
+          const active = pngs[states.findIndex(({variant}) => variant === 'active')];
+          const rgba = Zlib.inflateSync(active.subarray(41, 41 + active.readUInt32BE(33)));
+          const counts = {red: 0, green: 0, leftMark: 0, rightMark: 0};
+          for (let y = 0; y < size / 2; y += 1) {
+            for (let x = 0; x < size; x += 1) {
+              const offset = y * (size * 4 + 1) + 1 + x * 4;
+              const [r, g, b, a] = rgba.subarray(offset, offset + 4);
+              if (a < 230) continue;
+              if (x < size / 2 && r > g + 45 && r > b + 35) counts.red += 1;
+              if (x > size / 2 && g > r + 45 && g > b + 12) counts.green += 1;
+              if (Math.min(r, g, b) > 200) {
+                counts[x < size / 2 ? 'leftMark' : 'rightMark'] += 1;
+              }
+            }
+          }
+          for (const [part, count] of Object.entries(counts)) {
+            Chai.expect(count, `${part} at ${size}px`).to.be.greaterThan(1);
+          }
+        }
+
+      });
+
   Mocha.it('derives the unbundled 512px branding export from the same generator',
       function() {
 

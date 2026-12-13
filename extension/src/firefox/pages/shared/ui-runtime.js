@@ -134,6 +134,7 @@
     'TRANSFER_VERSION',
     'TRANSFER_LIMIT',
     'TRANSFER_NO_CONFIGURATION',
+    'TRANSFER_GLOBAL_UNSUPPORTED',
     'ROUTING_CONFIG_TOO_LARGE',
     'SELECTED_DATASET_UNAVAILABLE',
     'SITE_PAGE_NOT_CONTROLLABLE',
@@ -361,7 +362,10 @@
     if (value.privateWindowAccess === 'UNKNOWN') {
       appendText(notice, 'p', t('permissionPrivateAccessUnknown'));
     }
-    appendText(notice, 'p', t('permissionPrivateAccessSteps'));
+    const steps = append(notice, 'ol');
+    for (const key of ['permissionPrivateAccessSteps', 'permissionPrivateAccessAllow', 'permissionPrivateAccessReturn']) {
+      appendText(steps, 'li', t(key));
+    }
     const check = append(notice, 'button');
     check.type = 'button';
     check.dataset.operational = 'true';

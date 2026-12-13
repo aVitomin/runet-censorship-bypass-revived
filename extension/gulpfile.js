@@ -36,6 +36,10 @@ const templatePlugin = (context) => new Transform({
   objectMode: true,
   transform(file, encoding, cb) {
 
+  // A replaced unpacked installation can retain the old worker at an unchanged URL.
+  if (file.relative === Path.join('background', 'service-worker.js')) {
+    file.basename = context.workerFile;
+  }
   const suffixes = ['.tmpl.json', '.tmpl.js'];
   if ( suffixes.some( (suff) => file.path.endsWith(suff) ) ) {
 
@@ -74,7 +78,7 @@ const sharedIconSrc = './src/assets/icons/**/*';
 const sharedUiSrc = ['./src/shared/ui-theme.js', './src/shared/ui-theme.css',
   './src/shared/site-resources.js', './src/shared/site-resources-ui.js', './src/shared/site-resources.css',
   './src/shared/routing-data-status.js', './src/shared/routing-data-status.css',
-  './src/shared/options-setup.css'];
+  './src/shared/options-setup.css', './src/shared/popup-surface.css'];
 const firefoxRuntimeSrc = [
   './src/firefox/manifest.json',
   './src/firefox/background/off-state.js',
@@ -177,6 +181,7 @@ const copyChromiumIcons = function(cb) {
 const copyChromiumTransfer = function(cb) {
 
   gulp.src([
+    './src/shared/routing-contract.js',
     './src/shared/domain-block-codec.js',
     './src/shared/domain-source-policy.js',
     './src/shared/domain-stream-import.js',

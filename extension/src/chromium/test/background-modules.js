@@ -43,6 +43,8 @@ function loadBackgroundModules() {
   BACKGROUND_EXPORTS.forEach((name) => delete global[name]);
   global.self = global;
   global.tldts = require('tldts');
+  global.mv3WarpProxy = require('../pages/shared/warp-proxy');
+  global.mv3RoutingContract = require('../../shared/routing-contract');
   global.rucbDomainBlockCodec = require('../../shared/domain-block-codec');
   global.rucbAntifilterSource = require('../../shared/antifilter-source');
   if (!global.crypto) {

@@ -462,11 +462,13 @@
     async function privateAccess() {
 
       try {
-        return await extensionApi.isAllowedIncognitoAccess() ?
-          'GRANTED' : 'DENIED';
+        const allowed = await extensionApi.isAllowedIncognitoAccess();
+        if (allowed === true) return 'GRANTED';
+        if (allowed === false) return 'DENIED';
       } catch (_error) {
-        return 'UNKNOWN';
+        // An unavailable check does not establish that the permission was denied.
       }
+      return 'UNKNOWN';
 
     }
 
@@ -767,12 +769,16 @@
       }
       const titleKey = type === 'HEALTH_FAILURE' ?
         'notificationHealthTitle' : 'notificationProtectionTitle';
-      const messageKey = {
-        BLOCKED_PRIVATE_ACCESS: 'notificationPrivateAccessBlocked',
+      let messageKey = {
         CONTROL_LOSS: 'notificationControlLoss',
         HEALTH_FAILURE: 'notificationHealthFailure',
         RECOVERY_BLOCKED: 'notificationRecoveryBlocked',
       }[type];
+      if (type === 'BLOCKED_PRIVATE_ACCESS') {
+        const access = await privateAccess();
+        messageKey = access === 'DENIED' ? 'notificationPrivateAccessBlocked' :
+          access === 'UNKNOWN' ? 'notificationPrivateAccessUnknown' : 'notificationRecoveryBlocked';
+      }
       try {
         await notificationsApi.create(`firefox-operational-${type}`, {
           type: 'basic',
@@ -967,7 +973,9 @@
 
       await initialize();
       const activation = activationSnapshot() || {};
-      if (activation.recoveryStatus === 'BLOCKED_PRIVATE_ACCESS') {
+      if (activation.durableIntent === 'ON' && (activation.recoveryStatus === 'BLOCKED_PRIVATE_ACCESS' ||
+          activation.failureCode === 'PRIVATE_ACCESS_CHECK_FAILED' ||
+          activation.failureCode === 'PRIVATE_ACCESS_REQUIRED')) {
         return notificationNow('BLOCKED_PRIVATE_ACCESS');
       }
       if (activation.durableIntent === 'ON' &&

@@ -119,7 +119,7 @@ function makeController(options = {}) {
       if (options.privateAccessError) {
         throw options.privateAccessError;
       }
-      return options.privateAccess !== false;
+      return 'privateAccess' in options ? options.privateAccess : true;
     },
     generateHighPortCandidate: options.generateHighPortCandidate || (() => {
 
@@ -262,6 +262,17 @@ describe('Firefox fail-closed proxy control', function() {
         Assert.strictEqual(proxy.calls.clear, 0);
 
       });
+
+  it('classifies a non-boolean permission result as an unavailable check', async function() {
+    for (const privateAccess of [undefined, null, 'false']) {
+      const fixture = makeController({privateAccess});
+      Assert.deepStrictEqual(await fixture.controller.checkPrivateAccess(), {
+        ok: false, error: {code: 'PRIVATE_ACCESS_CHECK_FAILED'},
+      });
+      Assert.strictEqual(fixture.proxy.calls.set, 0);
+      Assert.strictEqual(fixture.proxy.calls.clear, 0);
+    }
+  });
 
   it('reports denied private access and mismatched recovery ownership',
       async function() {

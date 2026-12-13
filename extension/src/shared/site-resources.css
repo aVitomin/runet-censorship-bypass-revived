@@ -1,22 +1,112 @@
 * { box-sizing: border-box; }
-body { margin: 0; padding: 24px; color: var(--ui-color-text); background: var(--ui-color-canvas); font: 16px/1.55 system-ui, sans-serif; }
-main { max-width: 880px; margin: 0 auto; }
-h1 { font-size: 1.65rem; line-height: 1.25; }
+
+body {
+  margin: 0;
+  padding: clamp(1rem, 5vw, 2.5rem);
+  color: var(--ui-color-text);
+  background: var(--ui-color-canvas);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main { max-inline-size: 46rem; margin-inline: auto; }
+h1, h2 { inline-size: fit-content; margin: 0; line-height: 1.25; }
+h1 { font-size: clamp(1.45rem, 4vw, 2rem); }
 h2 { font-size: 1.25rem; }
-.resource-target { font-weight: 650; overflow-wrap: anywhere; }
-.resource-muted, small { color: var(--ui-color-text-muted); }
-.resource-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-button { font: inherit; padding: 10px 16px; border: 1px solid var(--ui-color-border); border-radius: 8px; color: var(--ui-color-text); background: var(--ui-color-surface); cursor: pointer; }
+.resource-header .resource-brand { margin: 0 0 .5rem; }
+.resource-header p { margin-block: .5rem 0; }
+.resource-target { color: var(--ui-color-text-secondary); font-weight: 650; overflow-wrap: anywhere; }
+.resource-intro { max-inline-size: 64ch; }
+.resource-note { max-inline-size: 68ch; margin-block: .75rem 0; color: var(--ui-color-text-muted); font-size: .875rem; }
+
+.resource-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 1rem; }
+.resource-result-actions { margin-block: .75rem 0; }
+.resource-result-actions[hidden] { display: none; }
+button {
+  max-inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: .5rem .875rem;
+  border: 1px solid var(--ui-color-border);
+  border-radius: .375rem;
+  color: var(--ui-color-text);
+  background: var(--ui-color-surface);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
 button:hover:enabled { border-color: var(--ui-color-accent); }
-button:disabled { opacity: .65; cursor: default; }
-button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--ui-color-focus); outline-offset: 3px; }
-.resource-privacy { margin: 16px 0; }
-summary { cursor: pointer; color: var(--ui-color-accent); }
-.resource-status { font-weight: 600; }
-.resource-warning { padding: 12px; border-radius: 8px; color: var(--ui-color-warning); background: var(--ui-color-warning-surface); }
-.resource-warning:empty { display: none; }
-.resource-row { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-surface); margin: 8px 0; align-items: flex-start; }
-.resource-row input { margin-top: 6px; width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--ui-color-accent); }
-.resource-row span { min-width: 0; overflow-wrap: anywhere; }
-.resource-row strong, .resource-row small { display: block; }
-@media (max-width: 440px) { body { padding: 16px; } .resource-actions button { flex: 1 1 100%; } }
+button.resource-primary {
+  border-color: var(--ui-color-primary);
+  color: var(--ui-color-primary-text);
+  background: var(--ui-color-primary);
+  font-weight: 650;
+}
+button.resource-primary:hover:enabled,
+button.resource-primary:active:enabled {
+  border-color: var(--ui-color-primary-hover);
+  background: var(--ui-color-primary-hover);
+}
+button.resource-quiet { border-color: transparent; background: transparent; color: var(--ui-color-text-secondary); }
+button:disabled, button.resource-primary:disabled {
+  border-color: var(--ui-color-divider);
+  color: var(--ui-color-disabled);
+  background: var(--ui-color-surface-subtle);
+  cursor: default;
+}
+:is(button, input, summary, h1[tabindex], h2[tabindex]):focus-visible {
+  outline: 2px solid var(--ui-color-focus);
+  outline-offset: .25rem;
+}
+
+.resource-status { margin-block: .75rem .5rem; color: var(--ui-color-text-secondary); font-size: .875rem; }
+.resource-status--active { color: var(--ui-color-accent); }
+.resource-status--warning { color: var(--ui-color-warning); }
+.resource-feedback {
+  max-inline-size: 66ch;
+  margin-block: .875rem .25rem;
+  padding-inline-start: .75rem;
+  border-inline-start: 2px solid currentColor;
+}
+.resource-feedback--warning { color: var(--ui-color-warning); }
+.resource-feedback--error { color: var(--ui-color-error); }
+.resource-feedback--success { color: var(--ui-color-success); }
+:is(.resource-status, .resource-feedback, .resource-target):empty { margin: 0; padding: 0; border: 0; }
+
+.resource-results:not(:empty) { margin-block: 1rem 0; }
+.resource-table {
+  inline-size: 100%;
+  margin-block: .75rem 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.resource-table th, .resource-table td { padding: .625rem .5rem; border-block-end: 1px solid var(--ui-color-divider); }
+.resource-table th {
+  color: var(--ui-color-text-secondary);
+  background: var(--ui-color-surface-subtle);
+  font-size: .875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.resource-table .resource-number { inline-size: 5.5rem; text-align: end; font-variant-numeric: tabular-nums; }
+.resource-failures { color: var(--ui-color-error); font-weight: 650; }
+.resource-domain { display: flex; align-items: flex-start; gap: .625rem; }
+label.resource-domain { cursor: pointer; }
+.resource-domain input { flex: none; inline-size: 1.125rem; block-size: 1.125rem; margin: .1875rem 0 0; accent-color: var(--ui-color-accent); }
+.resource-domain span { min-inline-size: 0; overflow-wrap: anywhere; }
+.resource-domain small { display: block; color: var(--ui-color-text-muted); font-size: .8125rem; }
+.resource-scope { margin-block: 1rem .75rem; color: var(--ui-color-text-secondary); }
+
+.resource-privacy { margin-block: 1.25rem 0; padding-block-start: .75rem; border-block-start: 1px solid var(--ui-color-divider); }
+.resource-privacy summary { inline-size: fit-content; min-block-size: 1.5rem; color: var(--ui-color-text-secondary); font-size: .875rem; cursor: pointer; }
+.resource-privacy summary:hover { color: var(--ui-color-accent); }
+
+@media (max-width: 26rem) {
+  .resource-table th, .resource-table td { padding-inline: .375rem; }
+  .resource-table .resource-number { inline-size: 4.5rem; }
+  .resource-domain { gap: .375rem; }
+}
+
+@media (forced-colors: active) {
+  button.resource-primary:enabled { border-color: Highlight; }
+  :is(button, input, summary, h1[tabindex], h2[tabindex]):focus-visible { outline-color: Highlight; }
+}

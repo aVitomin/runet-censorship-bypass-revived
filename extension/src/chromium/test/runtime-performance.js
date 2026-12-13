@@ -283,11 +283,11 @@ Mocha.describe('Chromium runtime performance operation counts', function() {
           indexedDbReads: 3,
           indexedDbWrites: 2,
           storageGets: 46, // GC reads authoritative Effective and Saved roots.
-          storageSets: 13,
+          storageSets: 14, // Persist the verified raw pointer for the matching Saved source.
           tabGets: 2,
           pacDownloads: 1,
           pacCooks: 1,
-          hashOperations: 13,
+          hashOperations: 17, // Bind the retrieval definition and verify the raw bytes.
           proxySettingsWrites: 1,
           actionCalls: 8,
         });
@@ -325,13 +325,13 @@ Mocha.describe('Chromium runtime performance operation counts', function() {
           'proxySettingsWrites',
           'actionCalls',
         ])).to.deep.equal({
-          storageGets: 25, // GC reads authoritative Effective and Saved roots.
-          storageSets: 6,
-          indexedDbReads: 2,
+          storageGets: 26, // Includes the Saved raw pointer update and artifact collection.
+          storageSets: 7,
+          indexedDbReads: 3, // Check the raw body before reusing a previous cook.
           indexedDbWrites: 0,
           tabGets: 2,
           pacCooks: 0,
-          hashOperations: 6,
+          hashOperations: 9,
           proxySettingsReads: 2,
           proxySettingsWrites: 0,
           actionCalls: 8,

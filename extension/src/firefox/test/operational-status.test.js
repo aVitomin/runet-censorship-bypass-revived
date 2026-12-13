@@ -130,7 +130,12 @@ function harness(overrides = {}) {
       getURL: (path) => `moz-extension://fixture/${path}`,
     },
     extensionApi: {
-      isAllowedIncognitoAccess: async () => overrides.privateAccess !== false,
+      async isAllowedIncognitoAccess() {
+
+        if (overrides.privateAccess === 'UNKNOWN') throw new Error('Permission unavailable');
+        return overrides.privateAccess !== false;
+
+      },
     },
     proxySettings: {
       async get() {
@@ -415,6 +420,22 @@ describe('Firefox operational status', function() {
         (await off.controller.reconcileStartupAttention()).status,
         'NOT_REQUIRED',
     );
+
+  });
+
+  it('uses separate notification copy for denied and unverified private access', async function() {
+
+    for (const [privateAccess, failureCode, recoveryStatus, message] of [
+      [false, 'PRIVATE_ACCESS_REQUIRED', 'BLOCKED_PRIVATE_ACCESS', 'notificationPrivateAccessBlocked'],
+      ['UNKNOWN', 'PRIVATE_ACCESS_CHECK_FAILED', 'FAILED', 'notificationPrivateAccessUnknown'],
+      [true, 'PRIVATE_ACCESS_REQUIRED', 'BLOCKED_PRIVATE_ACCESS', 'notificationRecoveryBlocked'],
+    ]) {
+      const test = harness({privateAccess, activation: {
+        runtimeState: 'FAILED', active: false, durableIntent: 'ON', recoveryStatus, failureCode,
+      }});
+      Assert.strictEqual((await test.controller.reconcileStartupAttention()).ok, true);
+      Assert.strictEqual(test.notifications[0].details.message, 'message:' + message);
+    }
 
   });
 

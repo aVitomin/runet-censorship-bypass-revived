@@ -6,9 +6,9 @@
   --ui-space-3: 24px;
   --ui-space-4: 32px;
   --ui-radius-small: 6px;
-  --ui-radius-medium: 10px;
-  --ui-radius-large: 14px;
-  --ui-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-radius-medium: 8px;
+  --ui-radius-large: 12px;
+  --ui-font-family: "Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ui-font-size-caption: 12px;
   --ui-font-size-body: 14px;
   --ui-font-size-control: 14px;
@@ -50,6 +50,12 @@ textarea {
   background: var(--ui-color-surface);
 }
 
+input,
+select,
+textarea {
+  border-color: var(--ui-color-control-border);
+}
+
 button {
   min-height: var(--ui-control-height);
   padding: var(--ui-space-1) var(--ui-space-1-5);
@@ -58,9 +64,9 @@ button {
 }
 
 button.primary {
-  border-color: var(--ui-color-accent);
-  color: var(--ui-color-on-accent);
-  background: var(--ui-color-accent);
+  border-color: var(--ui-color-primary);
+  color: var(--ui-color-primary-text);
+  background: var(--ui-color-primary);
 }
 
 button:hover:not(:disabled) {
@@ -68,8 +74,8 @@ button:hover:not(:disabled) {
 }
 
 button.primary:hover:not(:disabled) {
-  border-color: var(--ui-color-accent-hover);
-  background: var(--ui-color-accent-hover);
+  border-color: var(--ui-color-primary-hover);
+  background: var(--ui-color-primary-hover);
 }
 
 button:disabled,
@@ -121,8 +127,10 @@ summary:focus-visible {
   background: var(--ui-color-error-surface);
 }
 
-.permission-onboarding {
+.permission-onboarding.status {
   display: grid;
+  border-inline-start: 3px solid var(--ui-color-warning);
+  background: var(--ui-color-surface-subtle);
   gap: var(--ui-space-1);
   color: var(--ui-color-text-secondary);
 }
@@ -141,10 +149,13 @@ summary:focus-visible {
   justify-self: start;
 }
 
-.permission-separate-note {
-  padding-top: var(--ui-space-1);
-  border-top: 1px solid var(--ui-color-divider);
-  color: var(--ui-color-text-muted);
+.permission-onboarding ol {
+  margin: 0;
+  padding-inline-start: 1.5em;
+}
+
+.permission-onboarding li + li {
+  margin-top: var(--ui-space-0-5);
 }
 
 .muted {

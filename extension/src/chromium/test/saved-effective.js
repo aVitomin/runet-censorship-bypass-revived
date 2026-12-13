@@ -224,6 +224,56 @@ describe('Chromium Saved and Effective generations', function() {
 
   });
 
+  it('separates a different pending site rule and refuses to overwrite it from the popup', async function() {
+
+    const h = await active();
+    const tabUrl = 'https://sub.example.com/';
+    await save(h, {exceptions: [{pattern: '*.example.com', action: 'DIRECT'}]});
+    const snapshot = await h.callRpc('getPopupState', {tabUrl});
+    Assert.equal(snapshot.mode, 'auto');
+    Assert.equal(snapshot.savedRoute.mode, 'direct');
+    Assert.equal(snapshot.savedRoute.pattern, '*.example.com');
+    const before = h.getState().savedRevision;
+    const result = await h.callRpcRaw('applySiteConfiguration', {
+      expectedRevision: before, expectedEffectiveId: snapshot.configuration.effectiveId,
+      tabUrl, mode: 'proxy', scope: 'host', applyAll: true,
+    });
+    Assert.equal(result.error.code, 'SAVED_REVISION_CHANGED');
+    Assert.equal(h.getState().savedRevision, before);
+
+  });
+
+  it('reports the active source when an empty source choice is still pending', async function() {
+    const h = await active();
+    await h.callRpc('setCurrentPacProvider', {providerKey: null});
+    const {diagnostics} = await h.callRpc('exportConfiguration', {support: true});
+    Assert.equal(diagnostics.active, true);
+    Assert.equal(diagnostics.pending, true);
+    Assert.equal(diagnostics.sourceAvailable, true);
+    Assert.equal(diagnostics.settings.saved.source, 'none');
+  });
+
+  it('allows Direct with an inactive legacy wildcard while still checking a new Proxy rule', async function() {
+
+    const h = await createRuntimeHarness({pacMods: {rules: [{pattern: '*..', action: 'PROXY'}]}});
+    const tabUrl = 'https://one.example.org/';
+    const snapshot = await h.callRpc('getPopupState', {tabUrl});
+    Assert.equal(snapshot.mode, 'auto');
+    Assert.equal(snapshot.proxyCandidates.available, false);
+    const saveMode = (siteMode) => h.callRpc('applyPopupChanges', {
+      operation: 'save', expectedRevision: h.getState().savedRevision, tabUrl,
+      draft: {siteMode, siteScope: 'host'},
+    });
+    const direct = await saveMode('direct');
+    Assert.equal(direct.ok, true, direct.error && direct.error.code);
+    Assert.equal(h.getState().pacMods.rules[0].pattern, '*..');
+    const before = h.getState().savedRevision;
+    const rejected = await saveMode('proxy');
+    Assert.equal(rejected.error.code, 'PROXY_RULE_NO_CANDIDATE');
+    Assert.equal(h.getState().savedRevision, before);
+
+  });
+
   it('requires explicit popup confirmation before saving or applying pending settings', async function() {
 
     const h = await active();
@@ -445,6 +495,77 @@ describe('Chromium Saved and Effective generations', function() {
     gate.release();
     Assert.equal((await applying).ok, true);
     Assert.equal((await challenge(h, 'ambiguous')).cancel, true);
+
+  });
+
+  it('defers provider refresh through a same-PAC credential Apply and recovers after restart', async function() {
+
+    const h = await active();
+    const before = await effective(h);
+    const revision = await save(h);
+    const gate = h.blockProxySettingsSetCallback();
+    const applying = h.callRpc('applyCookedPac', {expectedRevision: revision});
+    await gate.started;
+    const generation = h.getState().pacWorkflowGeneration;
+    h.resetCounts();
+    let refresh;
+    try {
+      refresh = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: false});
+    } finally {
+      gate.release();
+    }
+
+    Assert.equal((await applying).ok, true);
+    Assert.equal(refresh.status, 'skipped');
+    Assert.equal(refresh.error.code, 'PAC_OPERATION_IN_PROGRESS');
+    Assert.equal(h.getState().pacWorkflowGeneration, generation);
+    Assert.equal(h.counts.pacDownloads, 0);
+    Assert.equal(h.counts.proxySettingsClears, 0);
+    const after = await effective(h);
+    Assert.equal(after.cookedPacCache.cookedPacSha256, before.cookedPacCache.cookedPacSha256);
+    Assert.equal(after.savedRevision, revision);
+    const restarted = await createRuntimeHarness({initialLocalStorage: h.getLocalStorage(),
+      pacMods: h.getState().pacMods, initialProxyDetails: h.getProxyDetails()});
+    Assert.equal((await effective(restarted)).id, after.id);
+    start(restarted, 'after-refresh-and-apply');
+    Assert.equal((await challenge(restarted, 'after-refresh-and-apply')).authCredentials.password,
+        'synthetic-B');
+
+  });
+
+  it('defers the refresh alarm during Clear and leaves pending Saved settings off', async function() {
+
+    const clock = {now: Date.now()};
+    const h = await createRuntimeHarness({clock, pacMods: {ownProxies: [proxy()]}});
+    Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+    await save(h);
+    const saved = h.getState();
+    const periodicUpdate = h.context.mv3PeriodicUpdate;
+    await new Promise((resolve) =>
+      h.chromeApi.alarms.clear(periodicUpdate.RETRY_ALARM_NAME, resolve));
+    clock.now += 13 * 60 * 60 * 1000;
+    const gate = h.blockProxySettingsRead();
+    const clearing = h.callRpc('clearProxy');
+    await gate.started;
+    const generation = h.getState().pacWorkflowGeneration;
+    h.resetCounts();
+    try {
+      h.events.alarm.dispatch({name: periodicUpdate.ALARM_NAME});
+      await h.waitForAsyncWork();
+      const retry = h.getAlarms().find((alarm) => alarm.name === periodicUpdate.RETRY_ALARM_NAME);
+      Assert.equal(retry && retry.scheduledTime, clock.now + 15 * 60 * 1000);
+      Assert.equal(h.getState().pacWorkflowGeneration, generation);
+      Assert.equal(h.counts.pacDownloads, 0);
+    } finally {
+      gate.release();
+    }
+
+    Assert.equal((await clearing).ok, true);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+    Assert.equal(h.getState().proxyApply.status, 'cleared');
+    Assert.equal(h.getState().savedRevision, saved.savedRevision);
+    Assert.deepEqual(h.getState().pacMods, saved.pacMods);
+    Assert.equal(await effective(h), null);
 
   });
 
@@ -770,8 +891,8 @@ describe('Chromium Saved and Effective generations', function() {
     Assert.equal(lastEvents.length, 1);
     Assert.equal(lastEvents[0].type, 'non_proxy_ignored');
     Assert.equal(lastEvents[0].requestId, null);
-    Assert.equal(lastEvents[0].host, null);
-    Assert.equal(lastEvents[0].port, null);
+    Assert.equal(lastEvents[0].host, undefined);
+    Assert.equal(lastEvents[0].port, undefined);
 
   });
 
@@ -786,8 +907,8 @@ describe('Chromium Saved and Effective generations', function() {
     const rejection = status.lastEvents.find((event) => event.requestId === 'known');
     Assert.equal(rejection.type, 'error');
     Assert.equal(rejection.isProxy, true);
-    Assert.equal(rejection.host, 'other.example');
-    Assert.equal(rejection.port, '8443');
+    Assert.equal(rejection.host, undefined);
+    Assert.equal(rejection.port, undefined);
     Assert.equal((await challenge(h, 'missing')).cancel, true);
 
   });

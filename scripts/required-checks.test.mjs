@@ -54,6 +54,13 @@ test('selects supply-chain review for dependency and workflow changes', () => {
   assert.ok(plan.checks.includes('node .\\scripts\\verify-supply-chain.mjs'));
 });
 
+test('verifies dependency review records against the lockfile without a browser gate', () => {
+  const plan = planForPaths(['scripts/reviewed-dependencies.json']);
+  assert.ok(plan.checks.includes('node .\\scripts\\verify-supply-chain.mjs'));
+  assert.ok(plan.checks.includes('node --test .\\scripts\\*.test.mjs'));
+  assert.ok(!plan.checks.some((check) => check.startsWith('npm ')));
+});
+
 test('selects dual-browser release checks when a release packager changes', () => {
   for (const browser of ['chromium', 'firefox']) {
     const plan = planForPaths([
@@ -223,7 +230,7 @@ test('current manifests, shared icon ownership and scoped instructions match the
   const firefox = JSON.parse(read(`${SOURCES.firefox}/manifest.json`));
   assert.equal(chromium.manifest_version, 3);
   assert.equal(firefox.manifest_version, 3);
-  assert.equal(chromium.background.service_worker, 'background/service-worker.js');
+  assert.equal(chromium.background.service_worker, 'background/${workerFile}');
   assert.equal(chromium.background.scripts, undefined);
   assert.equal(firefox.background.service_worker, undefined);
   assert.equal(firefox.background.persistent, false);

@@ -34,6 +34,17 @@
     return now - status.sourceUpdatedAt > OLD_AFTER_MS ? 'OLD' : 'DATED';
   }
 
+  function sourceLabel(status, t) {
+    return t(status.source === 'antizapret-local' ?
+      'optionsLocalAntizapretTitle' : `routingDataSource_${status.source}`);
+  }
+
+  function autoDescription(status, t) {
+    if (!status || !status.active || status.source === 'none') return t('popupAutoModeDescription');
+    if (status.source === 'manual') return t('popupManualMode');
+    return t('popupAutoSource', [sourceLabel(status, t)]);
+  }
+
   function render(parent, options) {
     const {status, pending, result, onCheck, translate: t} = options;
     const doc = parent.ownerDocument;
@@ -52,8 +63,7 @@
       append('p', t('routingDataUnavailable'), 'routing-data-note');
       return;
     }
-    append('p', t(status.source === 'antizapret-local' ?
-      'optionsLocalAntizapretTitle' : `routingDataSource_${status.source}`), 'routing-data-source');
+    append('p', sourceLabel(status, t), 'routing-data-source');
     const locale = doc.documentElement && doc.documentElement.lang || undefined;
     const date = (value) => value ? new Date(value).toLocaleString(locale) :
       t('routingDataUnknown');
@@ -90,5 +100,5 @@
     }
   }
 
-  return Object.freeze({validate, freshness, render, RESULTS, OLD_AFTER_MS});
+  return Object.freeze({validate, freshness, render, autoDescription, RESULTS, OLD_AFTER_MS});
 });

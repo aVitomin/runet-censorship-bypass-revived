@@ -22,6 +22,75 @@ const CHROMIUM_SOURCE_ROOT = Path.resolve(__dirname, '..');
 const CHROMIUM_LOCALES = Object.freeze(['en', 'ru']);
 const EXPECTED_CHROMIUM_VERSION = Templates.contexts.chromium.storeVersion;
 const EXPECTED_CHROMIUM_VERSION_NAME = Templates.contexts.chromium.version;
+const NOTICE_SOURCES = distributionNoticeSources('chromium');
+const PACKAGE_SOURCE_COPIES = Object.freeze({
+  'background/common/routing-contract.js': '../shared/routing-contract.js',
+  'pages/shared/popup-surface.css': '../shared/popup-surface.css',
+  'pages/shared/warp-proxy.js': 'pages/shared/warp-proxy.js',
+});
+const EXPECTED_ICONS = ['active', 'busy', 'external', 'loading', 'off', 'warning']
+    .flatMap((state) => [16, 19, 20, 32, 38].map((size) =>
+      `icons/action-${state}-${size}.png`,
+    )).concat([
+      'icons/action-active-48.png',
+      'icons/action-active-64.png',
+      'icons/action-active-128.png',
+    ]);
+const EXPECTED_FILES = new Set([
+  ...CHROMIUM_LOCALES.map((locale) => `_locales/${locale}/messages.json`),
+  ...EXPECTED_ICONS,
+  ...Object.keys(NOTICE_SOURCES),
+  ...Object.keys(PACKAGE_SOURCE_COPIES),
+  'background/action-status.js',
+  'background/common/antifilter-source.js',
+  'background/common/antizapret-pac.js',
+  'background/common/configuration-transfer-ui.js',
+  'background/common/configuration-transfer.js',
+  'background/common/domain-block-codec.js',
+  'background/common/domain-candidate-store.js',
+  'background/common/domain-source-policy.js',
+  'background/common/domain-stream-import.js',
+  'background/common/provider-dataset.js',
+  'background/configuration-transfer.js',
+  'background/domain-provider-pac.js',
+  'background/effective-config.js',
+  'background/hash.js',
+  'background/pac-artifacts.js',
+  'background/pac-cook.js',
+  'background/pac-download.js',
+  'background/pac-mods.js',
+  'background/pac-providers.js',
+  'background/periodic-update.js',
+  'background/proxy-auth.js',
+  'background/proxy-health.js',
+  'background/proxy-settings.js',
+  `background/${Templates.contexts.chromium.workerFile}`,
+  'background/site-scope.js',
+  'background/state.js',
+  'background/storage.js',
+  'background/vendor/tldts/LICENSE',
+  'background/vendor/tldts/dist/index.umd.min.js',
+  'manifest.json',
+  'pages/options/index.html',
+  'pages/options/index.js',
+  'pages/options/options.css',
+  'pages/popup/index.html',
+  'pages/popup/index.js',
+  'pages/popup/popup.css',
+  'pages/resources/index.html',
+  'pages/resources/index.js',
+  'pages/shared/i18n.js',
+  'pages/shared/options-setup.css',
+  'pages/shared/routing-data-status.css',
+  'pages/shared/routing-data-status.js',
+  'pages/shared/rpc-client.js',
+  'pages/shared/site-resources-ui.js',
+  'pages/shared/site-resources.css',
+  'pages/shared/site-resources.js',
+  'pages/shared/ui-theme.css',
+  'pages/shared/ui-theme.js',
+  'pages/shared/ui-tokens.css',
+]);
 
 const ALLOWED_RUNTIME_DIRECTORIES = new Set([
   'background/vendor/tldts/dist',
@@ -179,7 +248,7 @@ function listPackageEntries(root) {
 function verifyPackageIntegrity(root) {
 
   Assert.ok(Fs.existsSync(root), `Missing Chromium package directory: ${root}`);
-  Assert.ok(Fs.statSync(root).isDirectory(), `Not a directory: ${root}`);
+  Assert.ok(Fs.lstatSync(root).isDirectory(), `Not a regular directory: ${root}`);
   const entries = listPackageEntries(root);
   const forbidden = entries.filter(({reason}) => reason);
   if (forbidden.length > 0) {
@@ -188,7 +257,23 @@ function verifyPackageIntegrity(root) {
         .join('\n');
     throw new Error(`Forbidden Chromium package entries:\n${details}`);
   }
+  const actual = new Set(entries.map(({path}) => path));
+  const missing = [...EXPECTED_FILES].filter((path) => !actual.has(path)).sort();
+  const unexpected = [...actual].filter((path) => !EXPECTED_FILES.has(path)).sort();
+  if (missing.length || unexpected.length) {
+    const details = [
+      ...missing.map((path) => `- missing ${path}`),
+      ...unexpected.map((path) => `- unexpected ${path}`),
+    ].join('\n');
+    throw new Error(`Chromium package inventory mismatch:\n${details}`);
+  }
   verifyDistributionNotices(root, 'chromium');
+  for (const [relativePath, sourcePath] of Object.entries(PACKAGE_SOURCE_COPIES)) {
+    const source = Fs.readFileSync(Path.resolve(CHROMIUM_SOURCE_ROOT, sourcePath));
+    const packaged = Fs.readFileSync(Path.join(root, relativePath));
+    Assert.ok(packaged.equals(source),
+        `Packaged Chromium file differs from its source: ${relativePath}`);
+  }
   return entries.length;
 
 }
@@ -227,6 +312,11 @@ function verifyPackagedManifestIdentity(root) {
   Assert.strictEqual(manifest.version, EXPECTED_CHROMIUM_VERSION);
   Assert.strictEqual(manifest.version_name, EXPECTED_CHROMIUM_VERSION_NAME);
   Assert.strictEqual(manifest.minimum_chrome_version, '108');
+  const worker = `background/service-worker-${manifest.version}.js`;
+  Assert.strictEqual(manifest.background.service_worker, worker);
+  const source = Fs.readFileSync(Path.join(CHROMIUM_SOURCE_ROOT, 'background', 'service-worker.js'));
+  Assert.ok(Fs.readFileSync(Path.join(root, worker)).equals(source),
+      'Versioned Chromium worker differs from its source');
   return {
     version: manifest.version,
     versionName: manifest.version_name,
@@ -236,6 +326,29 @@ function verifyPackagedManifestIdentity(root) {
 
 if (typeof describe === 'function') {
   describe('Chromium package integrity', function() {
+
+    function writePackageFixture(root) {
+
+      const sourceFiles = Object.assign({}, NOTICE_SOURCES, {
+        'background/vendor/tldts/LICENSE':
+          Path.resolve(__dirname, '../../../node_modules/tldts/LICENSE'),
+      });
+      for (const name of EXPECTED_FILES) {
+        const destination = Path.join(root, name);
+        Fs.mkdirSync(Path.dirname(destination), {recursive: true});
+        if (sourceFiles[name]) {
+          Fs.copyFileSync(sourceFiles[name], destination);
+        } else if (PACKAGE_SOURCE_COPIES[name]) {
+          Fs.copyFileSync(
+              Path.resolve(CHROMIUM_SOURCE_ROOT, PACKAGE_SOURCE_COPIES[name]),
+              destination,
+          );
+        } else {
+          Fs.writeFileSync(destination, '');
+        }
+      }
+
+    }
 
     it('rejects repository-only QA and audit documents', function() {
 
@@ -292,20 +405,84 @@ if (typeof describe === 'function') {
 
       const packageRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'chromium-notices-'));
       try {
-        const sources = Object.assign({}, distributionNoticeSources('chromium'), {
-          'background/vendor/tldts/LICENSE':
-            Path.resolve(__dirname, '../../../node_modules/tldts/LICENSE'),
-        });
-        for (const [name, source] of Object.entries(sources)) {
-          const destination = Path.join(packageRoot, name);
-          Fs.mkdirSync(Path.dirname(destination), {recursive: true});
-          Fs.copyFileSync(source, destination);
-        }
-        Assert.strictEqual(verifyPackageIntegrity(packageRoot), Object.keys(sources).length);
-        Fs.unlinkSync(Path.join(packageRoot, 'THIRD_PARTY_NOTICES/MPL-2.0.txt'));
-        Assert.throws(() => verifyPackageIntegrity(packageRoot));
+        writePackageFixture(packageRoot);
+        Assert.strictEqual(verifyPackageIntegrity(packageRoot), EXPECTED_FILES.size);
+        Fs.appendFileSync(Path.join(packageRoot, 'THIRD_PARTY_NOTICES/MPL-2.0.txt'), '\n');
+        Assert.throws(() => verifyPackageIntegrity(packageRoot), /Changed distribution license bytes/);
       } finally {
         Fs.rmSync(packageRoot, {recursive: true, force: true});
+      }
+
+    });
+
+    it('rejects unexpected runtime files and requires the shared routing contract', function() {
+
+      const packageRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'chromium-inventory-'));
+      try {
+        writePackageFixture(packageRoot);
+        const unexpected = Path.join(packageRoot, 'pages/unexpected.json');
+        Fs.writeFileSync(unexpected, '{}');
+        Assert.throws(() => verifyPackageIntegrity(packageRoot), /unexpected pages\/unexpected\.json/);
+        Fs.unlinkSync(unexpected);
+        Fs.unlinkSync(Path.join(packageRoot, 'background/common/routing-contract.js'));
+        Assert.throws(
+            () => verifyPackageIntegrity(packageRoot),
+            /missing background\/common\/routing-contract\.js/,
+        );
+      } finally {
+        Fs.rmSync(packageRoot, {recursive: true, force: true});
+      }
+
+    });
+
+    for (const relativePath of [
+      'background/common/routing-contract.js',
+      'pages/shared/popup-surface.css',
+      'pages/shared/warp-proxy.js',
+    ]) {
+      it(`rejects different bytes at the expected package path ${relativePath}`, function() {
+
+        const packageRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'chromium-source-copy-'));
+        try {
+          writePackageFixture(packageRoot);
+          Assert.strictEqual(verifyPackageIntegrity(packageRoot), EXPECTED_FILES.size);
+          const packagedPath = Path.join(packageRoot, relativePath);
+          const bytes = Fs.readFileSync(packagedPath);
+          bytes[0] ^= 0x01;
+          Fs.writeFileSync(packagedPath, bytes);
+          Assert.throws(() => verifyPackageIntegrity(packageRoot), {
+            message: `Packaged Chromium file differs from its source: ${relativePath}`,
+          });
+        } finally {
+          Fs.rmSync(packageRoot, {recursive: true, force: true});
+        }
+
+      });
+    }
+
+    it('rejects stale worker URLs and code in a new Chromium release', function() {
+
+      const root = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'chromium-worker-'));
+      try {
+        const file = Path.join(root, 'manifest.json');
+        const worker = `background/service-worker-${EXPECTED_CHROMIUM_VERSION}.js`;
+        const manifest = {
+          version: EXPECTED_CHROMIUM_VERSION,
+          version_name: EXPECTED_CHROMIUM_VERSION_NAME,
+          minimum_chrome_version: '108',
+          background: {service_worker: 'background/service-worker.js'},
+        };
+        Fs.writeFileSync(file, JSON.stringify(manifest));
+        Assert.throws(() => verifyPackagedManifestIdentity(root), Assert.AssertionError);
+        manifest.background.service_worker = worker;
+        Fs.writeFileSync(file, JSON.stringify(manifest));
+        Fs.mkdirSync(Path.join(root, 'background'));
+        Fs.writeFileSync(Path.join(root, worker), '// old entrypoint');
+        Assert.throws(() => verifyPackagedManifestIdentity(root), /differs from its source/);
+        Fs.copyFileSync(Path.join(CHROMIUM_SOURCE_ROOT, 'background/service-worker.js'), Path.join(root, worker));
+        verifyPackagedManifestIdentity(root);
+      } finally {
+        Fs.rmSync(root, {recursive: true, force: true});
       }
 
     });

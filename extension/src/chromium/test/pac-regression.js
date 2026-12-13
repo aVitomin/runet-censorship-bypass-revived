@@ -9,11 +9,6 @@ const {Dataset, compactArtifact} = require('../../tooling/test-support/domain-da
 
 const PROVIDER = Object.freeze({key: 'test-provider'});
 const PROVIDER_PROXY_RESULT = 'PROXY 192.0.2.10:8080';
-const PROVIDER_MIXED_RESULT = [
-  PROVIDER_PROXY_RESULT,
-  'DIRECT',
-  'SOCKS5 192.0.2.11:1080',
-].join('; ');
 
 function createProviderPac(proxyResult) {
 
@@ -181,6 +176,33 @@ Mocha.describe('Chromium PAC routing regressions', function() {
         .to.equal('HTTPS own.example:443');
     Chai.expect(evaluatePac(wildcard.cookedPacData, 'sub.example.com'))
         .to.equal('HTTPS own.example:443');
+
+  });
+
+  Mocha.it('applies whitelist precedence only when an enabled row exists', async function() {
+
+    const disabled = {pattern: 'disabled.example', enabled: false};
+    const active = {pattern: 'active.example', enabled: true};
+    const direct = 'direct.example';
+    const proxy = 'proxy.example';
+    const mods = {
+      ownProxies: [ownProxy('own.example', 443)],
+      exceptions: [{pattern: direct, action: 'DIRECT'}, {pattern: proxy, action: 'PROXY'}],
+    };
+    for (const [whitelist, ordinary, onion] of [
+      [[], PROVIDER_PROXY_RESULT, 'SOCKS5 localhost:9050; SOCKS5 localhost:9150'],
+      [[disabled], PROVIDER_PROXY_RESULT, 'SOCKS5 localhost:9050; SOCKS5 localhost:9150'],
+      [[disabled, active], 'DIRECT', 'DIRECT'],
+    ]) {
+      const cooked = await cook(Object.assign({}, mods, {whitelist}), RAW_ALWAYS_PROXY_PAC);
+      Chai.expect(cooked.ok).to.equal(true);
+      Chai.expect(evaluatePac(cooked.cookedPacData, disabled.pattern)).to.equal(ordinary);
+      Chai.expect(evaluatePac(cooked.cookedPacData, active.pattern))
+          .to.equal(PROVIDER_PROXY_RESULT);
+      Chai.expect(evaluatePac(cooked.cookedPacData, 'service.onion')).to.equal(onion);
+      Chai.expect(evaluatePac(cooked.cookedPacData, direct)).to.equal('DIRECT');
+      Chai.expect(evaluatePac(cooked.cookedPacData, proxy)).to.equal('HTTPS own.example:443');
+    }
 
   });
 
@@ -763,17 +785,111 @@ Mocha.describe('Chromium PAC routing regressions', function() {
 
       });
 
-  Mocha.it('characterizes malformed WARP candidate output for browser QA',
+  Mocha.it('rejects explicit Proxy when WARP contains only unusable candidates',
+      async function() {
+
+        for (const proxyString of [
+          'INVALID',
+          '',
+          '   ',
+          ' direct ; DiReCt warp-proxy.test:443',
+          'UNKNOWN warp-proxy.test:443',
+          'PROXY warp-proxy.test',
+          'HTTPS warp-proxy.test:65536; SOCKS5 localhost:0; PROXY localhost:1e2',
+          'HTTPS bad host:443; PROXY [2001:db8:::1]:8080',
+          'HTTPS warp-proxy.test:443/path',
+        ]) {
+          const result = await cook({
+            warp: {enabled: true, proxyString},
+            exceptions: [{pattern: 'proxy.example', action: 'PROXY'}],
+          });
+
+          Chai.expect(result.ok, proxyString).to.equal(false);
+          Chai.expect(result.error.code, proxyString).to.equal('PROXY_RULE_NO_CANDIDATE');
+        }
+
+      });
+
+  Mocha.it('uses only valid ordered WARP entries for explicit Proxy and Direct replacement',
       async function() {
 
         const result = await cook({
-          warp: {enabled: true, proxyString: 'INVALID'},
-          exceptions: [{pattern: 'proxy.example', action: 'PROXY'}],
+          warp: {
+            enabled: true,
+            proxyString: [
+              'INVALID',
+              ' socks5 [2001:DB8::2]:1080 ',
+              'DIRECT',
+              'https synthetic:placeholder@warp.test:443',
+              'socks localhost:1080',
+            ].join('; '),
+            useAsDirectReplacement: true,
+          },
+          replaceDirectWithProxy: true,
+          exceptions: [
+            {pattern: 'proxy.example', action: 'PROXY'},
+            {pattern: 'direct.example', action: 'DIRECT'},
+          ],
         });
 
         Chai.expect(result.ok).to.equal(true);
-        Chai.expect(evaluatePac(result.cookedPacData, 'proxy.example'))
-            .to.equal('INVALID');
+        const expected = 'SOCKS5 [2001:DB8::2]:1080; HTTPS warp.test:443; SOCKS4 localhost:1080';
+        Chai.expect(evaluatePac(result.cookedPacData, 'proxy.example')).to.equal(expected);
+        Chai.expect(evaluatePac(result.cookedPacData, 'provider-direct.test')).to.equal(expected);
+        Chai.expect(evaluatePac(result.cookedPacData, 'direct.example')).to.equal('DIRECT');
+        Chai.expect(result.cookedPacData).not.to.include('synthetic:placeholder');
+
+      });
+
+  Mocha.it('preserves Direct policy when WARP offers no replacement candidate',
+      async function() {
+
+        const warp = {enabled: true, useAsDirectReplacement: true, proxyString: 'INVALID; DIRECT'};
+        for (const noDirect of [false, true]) {
+          const result = await cook({warp, noDirect, replaceDirectWithProxy: true});
+          Chai.expect(result.ok).to.equal(true);
+          Chai.expect(evaluatePac(result.cookedPacData, 'provider-direct.test'))
+              .to.equal(noDirect ? '' : 'DIRECT');
+        }
+
+      });
+
+  Mocha.it('replaces an implicit provider fallback before omitting Direct', async function() {
+
+    const replacement = 'SOCKS5 warp.test:1080';
+    const warp = {enabled: true, useAsDirectReplacement: true, useForProxyRules: false,
+      proxyString: replacement};
+    const mods = {warp, noDirect: true, replaceDirectWithProxy: true,
+      exceptions: [{pattern: 'explicit.example', action: 'DIRECT'}]};
+    for (const [providerResult, flags, expected] of [
+      [PROVIDER_PROXY_RESULT, {usePacScriptProxies: false}, replacement],
+      [PROVIDER_PROXY_RESULT, {usePacScriptProxies: false, noDirect: false}, replacement],
+      [' DiReCt ', {}, replacement],
+      ['', {}, replacement],
+      [' \t ', {}, replacement],
+      ['', {warp: {}}, ''],
+      [PROVIDER_PROXY_RESULT, {usePacScriptProxies: false, warp: {}}, ''],
+      [PROVIDER_PROXY_RESULT, {}, PROVIDER_PROXY_RESULT],
+    ]) {
+      const cooked = await cook(Object.assign({}, mods, flags), createProviderPac(providerResult));
+      Chai.expect(cooked.ok).to.equal(true);
+      Chai.expect(evaluatePac(cooked.cookedPacData, 'provider-proxy.test')).to.equal(expected);
+      Chai.expect(evaluatePac(cooked.cookedPacData, 'explicit.example')).to.equal('DIRECT');
+    }
+
+  });
+
+  Mocha.it('separates the new cooking hash from the previous recoverable PAC hash',
+      async function() {
+
+        const mods = {noDirect: true};
+        const result = await cook(mods);
+        for (const version of [6, 7]) {
+          const oldHash = await global.mv3PacCook.hashPacMods(mods, version);
+          Chai.expect(result.pacModsSha256).not.to.equal(oldHash);
+          Chai.expect(await global.mv3PacCook.matchesPreviousPacMods('test-provider', mods, oldHash))
+              .to.equal(true);
+        }
 
       });
 
@@ -809,22 +925,44 @@ Mocha.describe('Chromium PAC routing regressions', function() {
 
   });
 
-  Mocha.it('removes Direct without altering provider proxy candidate order',
+  Mocha.it('removes padded and lowercase Direct without altering provider candidate order',
       async function() {
 
-        const result = await cook(
-            {noDirect: true},
-            createProviderPac(PROVIDER_MIXED_RESULT),
-        );
+        const providerProxies = [PROVIDER_PROXY_RESULT, 'SOCKS5 [2001:db8::11]:1080'];
+        for (const [providerResult, expected] of [
+          [' \tdirect  ', ''],
+          [`  direct  ; ${providerProxies.join('; ')}`, providerProxies.join('; ')],
+          [`${providerProxies.join('; DiReCt; ')};  direct  `, providerProxies.join('; ')],
+        ]) {
+          const result = await cook({noDirect: true}, createProviderPac(providerResult));
+          Chai.expect(result.ok).to.equal(true);
+          Chai.expect(evaluatePac(result.cookedPacData, 'provider-proxy.test'))
+              .to.equal(expected);
+        }
 
-        Chai.expect(result.ok).to.equal(true);
-        Chai.expect(evaluatePac(result.cookedPacData, 'provider-direct.test'))
-            .to.equal('');
-        Chai.expect(evaluatePac(result.cookedPacData, 'provider-proxy.test'))
-            .to.equal([
-              PROVIDER_PROXY_RESULT,
-              'SOCKS5 192.0.2.11:1080',
-            ].join('; '));
+      });
+
+  Mocha.it('replaces padded and lowercase Direct in place with or without noDirect',
+      async function() {
+
+        const replacement = 'SOCKS5 [2001:db8::21]:1080; HTTPS warp.test:443';
+        const firstProxy = PROVIDER_PROXY_RESULT;
+        const lastProxy = 'SOCKS5 [2001:db8::22]:1080';
+        const warp = {enabled: true, useAsDirectReplacement: true, proxyString: replacement};
+        for (const noDirect of [false, true]) {
+          for (const [providerResult, expected] of [
+            [' \tdirect  ', replacement],
+            [`  direct  ; ${firstProxy}`, `${replacement}; ${firstProxy}`],
+            [`${firstProxy}; dIrEcT ; ${lastProxy};  direct  `,
+              `${firstProxy}; ${replacement}; ${lastProxy}; ${replacement}`],
+          ]) {
+            const result = await cook({warp, noDirect, replaceDirectWithProxy: true},
+                createProviderPac(providerResult));
+            Chai.expect(result.ok).to.equal(true);
+            Chai.expect(evaluatePac(result.cookedPacData, 'provider-proxy.test'))
+                .to.equal(expected);
+          }
+        }
 
       });
 

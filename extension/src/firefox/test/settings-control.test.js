@@ -3,8 +3,11 @@
 const Assert = require('node:assert');
 const Crypto = require('node:crypto');
 const Config = require('../background/product-config');
+const Format = require('../../shared/configuration-transfer');
+const TransferUi = require('../../shared/configuration-transfer-ui');
 const Production = require('../background/production-provider');
 const Settings = require('../background/settings-control');
+const Transfer = require('../background/configuration-transfer');
 
 function sha256(bytes) {
 
@@ -112,6 +115,131 @@ async function rejectsCode(operation, code) {
 }
 
 describe('Firefox production settings control plane', function() {
+
+  it('exports and reimports the full Saved proxy capacity including both Tor profiles', async function() {
+    const config = Settings.createDefaultSettings();
+    config.ownProxies = Array.from({
+      length: Settings.MAX_PUBLIC_PROXIES - config.warp.candidates.length,
+    }, (_, index) => ownProxy({id: `own-${index}`, host: `proxy-${index}.example`}));
+    const api = controller(await initialStorage());
+    const saved = await api.replace(0, config);
+    const portable = Transfer.fromSettings(saved.settings);
+    const metadata = {exportedAt: '2026-01-01T00:00:00.000Z',
+      browser: {family: 'firefox', version: '148'}, extensionVersion: '1.2.1', locale: 'en', platform: 'linux'};
+    const report = Format.create(portable, metadata);
+    Assert.strictEqual(report.configuration.proxies.length, Settings.MAX_PUBLIC_PROXIES + 2);
+    const parsed = Format.parse(JSON.stringify(report));
+    const restored = Transfer.toSettings(parsed.configuration).settings;
+    Assert.deepStrictEqual(restored.ownProxies.map(({host}) => host),
+        config.ownProxies.map(({host}) => host));
+    Assert.strictEqual(restored.warp.candidates.length, config.warp.candidates.length);
+
+    const proxies = portable.proxies.filter(({kind}) => kind !== 'localTor' && kind !== 'torBrowser');
+    proxies.push(Object.assign({}, proxies[0], {name: 'over-profile-limit'}));
+    Assert.throws(() => Format.configuration(Object.assign({}, portable, {proxies})),
+        {code: 'TRANSFER_LIMIT'});
+  });
+
+  it('reserves the Firefox rule budget for enabled routes and allowlist entries after conversion', async function() {
+    const portable = Transfer.fromSettings(Settings.createDefaultSettings());
+    portable.routes = Array.from({length: 4094}, (_, index) =>
+      ({host: `site-${index}.example`, scope: 'host', mode: 'direct', enabled: true}));
+    portable.routes.push(
+        {host: 'routed.example', scope: 'domain', mode: 'proxy', enabled: true},
+        {host: 'ignored.example', scope: 'domain', mode: 'direct', enabled: false},
+        {host: 'default.example', scope: 'host', mode: 'auto', enabled: true},
+    );
+    portable.allowlist = [{host: '*allowed.example', scope: 'pattern', enabled: true},
+      {host: 'disabled.example', scope: 'host', enabled: false}];
+    const store = await initialStorage();
+    const api = controller(store);
+    const before = await api.get();
+    const converted = Transfer.toSettings(portable);
+    Assert.deepStrictEqual(converted.settings.rules.proxy, ['*.routed.example']);
+    Assert.deepStrictEqual(converted.settings.rules.whitelist, ['*allowed.example']);
+    Assert.deepStrictEqual(converted.unsupported, ['disabledRules', 'disabledRules']);
+    Assert.strictEqual(store.writes.length, 0);
+
+    portable.allowlist.push({host: 'one-more.example', scope: 'host', enabled: true});
+    Assert.throws(() => Transfer.toSettings(portable), {code: 'TRANSFER_FIREFOX_RULE_LIMIT'});
+    Assert.deepStrictEqual(await api.get(), before);
+    Assert.strictEqual(store.writes.length, 0);
+    Assert.strictEqual(store.removals.length, 0);
+
+    const saved = await api.replace(before.revision, converted.settings);
+    Assert.strictEqual(saved.revision, before.revision + 1);
+    Assert.strictEqual(saved.settings.rules.direct.length, 4094);
+    Assert.deepStrictEqual(saved.settings.rules, converted.settings.rules);
+    Assert.strictEqual(store.values[Config.GENERATIONS_STORAGE_KEY], undefined);
+  });
+
+  it('uses the Firefox candidate budget for proxy roles and built-in candidates', async function() {
+    const cases = [
+      {ownCount: 123, dualRoles: 123, onionCount: 2, valid: true},
+      {ownCount: 124, dualRoles: 123, onionCount: 2, valid: true},
+      {ownCount: 124, dualRoles: 124, onionCount: 2, valid: false},
+      {ownCount: 124, dualRoles: 124, onionCount: 0, valid: true},
+      {ownCount: 125, dualRoles: 125, onionCount: 0, valid: false},
+      {ownCount: 128, dualRoles: 0, onionCount: 2, valid: true},
+      {ownCount: 128, dualRoles: 128, onionCount: 0, manual: true, valid: true},
+      {ownCount: 128, dualRoles: 128, onionCount: 1, manual: true, valid: false},
+    ];
+    for (const {ownCount, dualRoles, onionCount, manual, valid} of cases) {
+      const settings = Settings.createDefaultSettings();
+      settings.warp.candidates = [];
+      settings.ownProxies = Array.from({length: ownCount}, (_, index) => ownProxy({
+        id: `own-${index}`, host: `proxy-${index}.example`, useAsDirectReplacement: index < dualRoles,
+      }));
+      if (manual) settings.source = 'manual';
+      const portable = Transfer.fromSettings(settings);
+      if (!onionCount) {
+        portable.proxies = portable.proxies.filter(({kind}) => kind === 'own');
+      } else if (onionCount === 1) {
+        portable.proxies.find(({kind}) => kind === 'torBrowser').useForOnion = false;
+      }
+      const store = await initialStorage();
+      const api = controller(store);
+      const before = await api.get();
+      const context = JSON.stringify({ownCount, dualRoles, onionCount, manual});
+      if (valid) {
+        const candidate = Transfer.toSettings(portable);
+        Assert.strictEqual(store.writes.length, 0, context);
+        const saved = await api.replace(before.revision, candidate.settings);
+        Assert.strictEqual(saved.revision, before.revision + 1, context);
+        Assert.strictEqual(saved.settings.ownProxies.length, ownCount, context);
+        Assert.strictEqual(store.values[Config.GENERATIONS_STORAGE_KEY], undefined, context);
+      } else {
+        Assert.throws(() => Transfer.toSettings(portable),
+            {code: 'TRANSFER_FIREFOX_PROXY_ROLE_LIMIT'}, context);
+        Assert.deepStrictEqual(await api.get(), before, context);
+        Assert.strictEqual(store.writes.length, 0, context);
+        Assert.strictEqual(store.removals.length, 0, context);
+      }
+    }
+  });
+
+  it('keeps duplicate converted rules distinct from an exceeded budget', function() {
+    const portable = Transfer.fromSettings(Settings.createDefaultSettings());
+    portable.allowlist = [{host: 'same.example', scope: 'domain', enabled: true},
+      {host: 'SAME.example.', scope: 'domain', enabled: true}];
+    Assert.throws(() => Transfer.toSettings(portable), {code: 'SETTINGS_MALFORMED'});
+  });
+
+  it('presents a settings export limit error without starting a download', async function() {
+    let downloads = 0;
+    const controller = TransferUi.createController({
+      call: async () => {
+        throw Object.assign(new Error('limit'), {code: 'TRANSFER_LIMIT'});
+      },
+      download: async () => {
+        downloads += 1;
+      },
+    });
+    await controller.export(false);
+    Assert.strictEqual(controller.state.error, 'TRANSFER_EXPORT_LIMIT');
+    Assert.strictEqual(controller.state.busy, false);
+    Assert.strictEqual(downloads, 0);
+  });
 
   it('requires explicit Antifilter route permission, reuses configured order and never borrows provider endpoints', function() {
     const settings = Settings.createDefaultSettings();
@@ -471,9 +599,11 @@ describe('Firefox production settings control plane', function() {
     await controller(store).replace(0, Settings.createDefaultSettings());
 
     Assert.strictEqual(store.writes.length, 2);
+    const mutation = store.writes[0][Config.SETTINGS_TRANSACTION_STORAGE_KEY];
+    Assert.match(mutation.initialTupleSha256, /^[a-f0-9]{64}$/);
     Assert.deepStrictEqual(store.writes[0], {
       [Config.SETTINGS_TRANSACTION_STORAGE_KEY]: {
-        schemaVersion: 1, status: 'WRITING',
+        schemaVersion: 2, status: 'WRITING', initialTupleSha256: mutation.initialTupleSha256,
       },
     });
     Assert.deepStrictEqual(Object.keys(store.writes[1]).sort(), [
@@ -482,6 +612,90 @@ describe('Firefox production settings control plane', function() {
       Config.SETTINGS_COMMIT_STORAGE_KEY,
     ].sort());
     Assert.strictEqual(store.removals.length, 1);
+
+  });
+
+  it('recovers untouched revision zero and retries Save after the record write fails', async function() {
+
+    const store = await initialStorage({failSetCall: 2});
+    const before = structuredClone(store.values);
+    const settings = Settings.createDefaultSettings();
+    settings.rules.direct = ['direct.example'];
+    await rejectsCode(controller(store).replace(0, settings),
+        Settings.ERRORS.SETTINGS_STORAGE_FAILED);
+
+    const resumed = storage(store.values);
+    const api = controller(resumed);
+    Assert.deepStrictEqual(await api.initialize(), {ok: true});
+    Assert.deepStrictEqual(resumed.values, before);
+    Assert.deepStrictEqual(await api.get(),
+        {revision: 0, settings: Settings.createDefaultSettings()});
+    Assert.deepStrictEqual(await api.replace(0, settings), {revision: 1, settings});
+
+  });
+
+  it('recovers an untouched legacy first-save marker without changing release defaults', async function() {
+
+    const store = await initialStorage();
+    store.values[Config.CONFIG_STORAGE_KEY].routingDescriptor.configurationVersion = 'old-release';
+    const before = structuredClone(store.values);
+    store.values[Config.SETTINGS_TRANSACTION_STORAGE_KEY] = {schemaVersion: 1, status: 'WRITING'};
+
+    Assert.strictEqual((await controller(store).get()).revision, 0);
+    Assert.deepStrictEqual(store.values, before);
+    Assert.deepStrictEqual(store.writes, []);
+
+  });
+
+  it('holds the initial marker if revision zero has a different dataset identity', async function() {
+
+    const store = await initialStorage({failSetCall: 2});
+    const settings = Settings.createDefaultSettings();
+    await rejectsCode(controller(store).replace(0, settings),
+        Settings.ERRORS.SETTINGS_STORAGE_FAILED);
+    store.values[Config.CONFIG_STORAGE_KEY].datasetIdentity.datasetVersion = 'different-v2';
+    const resumed = storage(store.values);
+
+    await rejectsCode(controller(resumed).get(), Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+    Assert.deepStrictEqual(resumed.removals, []);
+
+  });
+
+  it('keeps every partial first-save tuple blocked, even when saving unchanged defaults', async function() {
+
+    const keys = [Config.CONFIG_STORAGE_KEY, Config.CREDENTIALS_STORAGE_KEY,
+      Config.SETTINGS_COMMIT_STORAGE_KEY];
+    const settings = Settings.createDefaultSettings();
+    for (const writtenKeys of [
+      [keys[0]], [keys[1]], [keys[2]],
+      [keys[0], keys[1]], [keys[0], keys[2]], [keys[1], keys[2]],
+    ]) {
+      const store = await initialStorage({
+        failSetCall: 2,
+        partialSet(values, update) {
+
+          for (const key of writtenKeys) values[key] = structuredClone(update[key]);
+
+        },
+      });
+      await rejectsCode(controller(store).replace(0, settings),
+          Settings.ERRORS.SETTINGS_STORAGE_FAILED);
+      const legacy = structuredClone(store.values);
+      legacy[Config.SETTINGS_TRANSACTION_STORAGE_KEY] = {schemaVersion: 1, status: 'WRITING'};
+      for (const stored of [store.values, legacy]) {
+        const resumed = storage(stored);
+        const api = controller(resumed);
+
+        Assert.deepStrictEqual(await api.initialize(), {
+          ok: false, code: Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE,
+        });
+        await rejectsCode(api.get(), Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+        await rejectsCode(api.replace(0, settings),
+            Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+        Assert.deepStrictEqual(resumed.values, stored);
+        Assert.deepStrictEqual(resumed.removals, []);
+      }
+    }
 
   });
 
@@ -533,14 +747,18 @@ describe('Firefox production settings control plane', function() {
         Config.SETTINGS_TRANSACTION_STORAGE_KEY in store.values,
         true,
     );
-    const resumed = storage(store.values);
-    const result = await controller(resumed).get();
+    const legacy = structuredClone(store.values);
+    legacy[Config.SETTINGS_TRANSACTION_STORAGE_KEY] = {schemaVersion: 1, status: 'WRITING'};
+    for (const stored of [store.values, legacy]) {
+      const resumed = storage(stored);
+      const result = await controller(resumed).get();
 
-    Assert.strictEqual(result.revision, 1);
-    Assert.strictEqual(
-        Config.SETTINGS_TRANSACTION_STORAGE_KEY in resumed.values,
-        false,
-    );
+      Assert.strictEqual(result.revision, 1);
+      Assert.strictEqual(
+          Config.SETTINGS_TRANSACTION_STORAGE_KEY in resumed.values,
+          false,
+      );
+    }
 
   });
 

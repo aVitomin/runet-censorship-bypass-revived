@@ -686,7 +686,8 @@
 
     try {
       const allowed = await browser.extension.isAllowedIncognitoAccess();
-      return allowed ? 'GRANTED' : 'DENIED';
+      if (allowed === true) return 'GRANTED';
+      return allowed === false ? 'DENIED' : 'UNKNOWN';
     } catch (_error) {
       return 'UNKNOWN';
     }
@@ -799,7 +800,8 @@
     }
     return {savedRevision: saved.revision, effectiveId, active, pending, blocked,
       applying: configurationApplying, pendingCategories: categories,
-      reason: blocked ? privateAccess !== 'GRANTED' ? 'PRIVATE_ACCESS_REQUIRED' :
+      reason: blocked ? privateAccess === 'UNKNOWN' ? 'PRIVATE_ACCESS_CHECK_FAILED' :
+        privateAccess === 'DENIED' ? 'PRIVATE_ACCESS_REQUIRED' :
         activation.active && live.levelOfControl !== 'controlled_by_this_extension' ? 'CONTROL_LOSS' :
         activation.failureCode || activation.recoveryStatus : null};
 
@@ -826,6 +828,18 @@
 
   }
 
+  function pendingSiteRoute(snapshot, tabUrl) {
+
+    const target = siteControlApi.targetFromUrl(tabUrl);
+    if (!target.controllable || !snapshot.effective) return null;
+    const patterns = siteControlApi.patternsForHost(target.host);
+    const active = siteControlApi.routeForSettings(snapshot.effective.settings, patterns);
+    const saved = siteControlApi.routeForSettings(snapshot.saved.settings, patterns);
+    return saved.mode !== active.mode || saved.pattern !== active.pattern ||
+      saved.overlap !== active.overlap ? saved : null;
+
+  }
+
   async function getPopupState(message) {
 
     try {
@@ -838,10 +852,24 @@
         configurationStatus(snapshot),
         popupRoutingDataMetadata(snapshot),
       ]);
-      // Site controls and diagnostics describe Effective. Only the pending
-      // summary exposes Saved; no settings, credentials or raw URL are returned.
+      // Expose only this host's differing Saved match alongside Effective.
+      const savedRoute = configuration.pending && pendingSiteRoute(snapshot, message.tabUrl);
       routingData.active = configuration.active;
-      return {ok: true, result: {capabilities, site, operational, configuration, routingData}};
+      const result = {capabilities, site, operational, configuration, routingData};
+      if (site.target.controllable) {
+        // A site edit validates candidates against the exact Saved revision.
+        const proxyCandidateAvailable =
+          siteControlApi.proxyCandidateCount(snapshot.saved.settings) > 0;
+        const patterns = Object.assign({}, site.patterns);
+        if (site.route.mode === 'AUTO' && patterns.wildcardAvailable) {
+          const covered = ({settings}) => root.mv3RoutingContract.domainHasRules(patterns.wildcard,
+              settings.rules.direct.concat(settings.rules.proxy));
+          if (covered(snapshot.saved) || covered(routingSettings)) patterns.domainHasRules = true;
+        }
+        result.site = Object.assign({}, site, {patterns, proxyCandidateAvailable});
+      }
+      if (savedRoute) result.savedRoute = savedRoute;
+      return {ok: true, result};
     } catch (_error) {
       return errorResponse('SETTINGS_STATE_UNAVAILABLE');
     }
@@ -882,23 +910,30 @@
 
   async function applySiteConfiguration(message) {
 
-    const before = await configurationStatus();
+    const snapshot = await settingsController.getConfigurationSnapshot();
+    const before = await configurationStatus(snapshot);
     if (message.expectedRevision !== before.savedRevision ||
         message.expectedEffectiveId !== before.effectiveId) {
       return errorResponse('SAVED_REVISION_CHANGED');
     }
     if (before.pending && message.applyAll !== true) return errorResponse('PENDING_CONFIRMATION_REQUIRED');
+    if (before.pending && pendingSiteRoute(snapshot, message.tabUrl)) {
+      return errorResponse('SAVED_REVISION_CHANGED');
+    }
     configurationApplying = true;
     invalidateOptionsStatus();
     let saved;
     try {
       saved = await savedSiteController.replace(message);
       const applied = await applyPersistedProductConfiguration({expectedRevision: saved.revision});
-      const after = await configurationStatus();
-      after.applying = false;
+      // A failed status read cannot undo a confirmed Save. Only claim that the
+      // previous generation survived when it can be verified after Apply.
+      const after = await configurationStatus().catch(() => null);
+      if (after) after.applying = false;
       return {ok: true, result: {applied: applied.ok === true, saved: true,
         errorCode: applied.ok ? null : applied.error.code, configuration: after,
-        previousActive: before.active && after.active && before.effectiveId === after.effectiveId}};
+        previousActive: Boolean(before.active && after && after.active &&
+          before.effectiveId === after.effectiveId)}};
     } catch (error) {
       return errorResponse(safeSettingsErrorCode(error));
     } finally {
@@ -1199,10 +1234,10 @@
     if (['firefox.transfer.export', 'firefox.transfer.preview', 'firefox.transfer.import'].includes(type)) {
       return enqueueRpcControlOperation(async () => {
         try {
-          const snapshot = type === 'firefox.transfer.export' && message.support === true ?
-            await settingsController.getConfigurationSnapshot() : null;
-          const saved = snapshot ? snapshot.saved : await settingsController.get();
           if (type === 'firefox.transfer.export') {
+            const snapshot = message.support === true ?
+              await settingsController.getConfigurationSnapshot() : null;
+            const saved = snapshot ? snapshot.saved : await settingsController.get();
             const info = await browser.runtime.getBrowserInfo();
             const platform = await browser.runtime.getPlatformInfo();
             const metadata = {exportedAt: new Date().toISOString(),
@@ -1223,6 +1258,7 @@
           if (!parsed.configuration) transfer.fail('TRANSFER_NO_CONFIGURATION');
           const candidate = transferAdapter.toSettings(parsed.configuration);
           if (type === 'firefox.transfer.preview') {
+            const saved = await settingsController.get();
             return {ok: true, result: {expectedRevision: saved.revision,
               summary: transfer.preview(transferAdapter.fromSettings(saved.settings),
                   parsed.configuration, candidate.unsupported)}};
@@ -1234,8 +1270,11 @@
           );
           return {ok: true, result: {savedRevision: result.revision}};
         } catch (error) {
-          return errorResponse(['TRANSFER_INVALID', 'TRANSFER_VERSION', 'TRANSFER_LIMIT',
-            'TRANSFER_NO_CONFIGURATION'].includes(error.code) ? error.code : safeSettingsErrorCode(error));
+          const transferErrors = ['TRANSFER_INVALID', 'TRANSFER_VERSION', 'TRANSFER_LIMIT',
+            'TRANSFER_FIREFOX_RULE_LIMIT', 'TRANSFER_FIREFOX_PROXY_ROLE_LIMIT',
+            'TRANSFER_GLOBAL_UNSUPPORTED', 'TRANSFER_NO_CONFIGURATION'];
+          return errorResponse(transferErrors.includes(error.code) ?
+            error.code : safeSettingsErrorCode(error));
         }
       });
     }

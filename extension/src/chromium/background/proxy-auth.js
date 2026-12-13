@@ -85,12 +85,10 @@
         return null;
       }
       return {
-        type: proxy.type,
         host: normalizeHost(proxy.host),
         port: normalizePort(proxy.port),
         username: proxy.username || '',
         password: proxy.password || '',
-        ifHasCredentials: Boolean(proxy.username || proxy.password),
         ifHasUsableCredentials: Boolean(proxy.username || proxy.password),
       };
     }
@@ -99,13 +97,12 @@
     if (!proxyAsString) {
       return null;
     }
-    const match = proxyAsString.match(/^(\S+)\s+(.+)$/);
+    const match = proxyAsString.match(/^\S+\s+(.+)$/);
     if (!match) {
       return null;
     }
 
-    const type = match[1].toUpperCase();
-    const crededAddress = match[2].trim();
+    const crededAddress = match[1].trim();
     const atIndex = crededAddress.lastIndexOf('@');
     const ifHasCredentials = atIndex !== -1;
     const credentials = ifHasCredentials ? crededAddress.slice(0, atIndex) : '';
@@ -126,38 +123,11 @@
       '';
 
     return {
-      type,
       host: hostPort.host,
       port: hostPort.port,
       username,
       password,
-      ifHasCredentials,
       ifHasUsableCredentials: ifHasCredentials && Boolean(username || password),
-    };
-
-  }
-
-  function redactUsername(username) {
-
-    if (!username) {
-      return '';
-    }
-    if (username.length <= 2) {
-      return '*'.repeat(username.length);
-    }
-    return `${username[0]}***${username[username.length - 1]}`;
-
-  }
-
-  function summarizeProxy(proxy) {
-
-    return {
-      type: proxy.type,
-      host: proxy.host,
-      port: proxy.port,
-      hasUsername: Boolean(proxy.username),
-      hasPassword: Boolean(proxy.password),
-      username: redactUsername(proxy.username),
     };
 
   }
@@ -170,15 +140,9 @@
       pacMods.ownProxies :
       [];
     const credentialsByChallenger = {};
-    const summary = [];
-
     ownProxies.forEach((proxyString) => {
       const proxy = parseProxyScheme(proxyString);
-      if (!proxy) {
-        return;
-      }
-      summary.push(summarizeProxy(proxy));
-      if (!proxy.ifHasUsableCredentials) {
+      if (!proxy || !proxy.ifHasUsableCredentials) {
         return;
       }
       const key = getChallengerKey(proxy.host, proxy.port);
@@ -192,7 +156,6 @@
     return {
       enabled: proxyAuth.enabled !== false,
       credentialsByChallenger,
-      summary,
       credentialCount: Object.keys(credentialsByChallenger)
           .reduce((sum, key) => sum + credentialsByChallenger[key].length, 0),
       retryLimit: MAX_ATTEMPTS_PER_CHALLENGER,
@@ -356,16 +319,13 @@
 
   function createEvent(type, details, metadata = {}) {
 
-    const challenger = details && details.challenger || {};
+    const isProxy = Boolean(details && details.isProxy === true);
     return {
       type,
       at: Date.now(),
-      requestId: details && details.requestId || null,
-      isProxy: details && details.isProxy === true,
-      host: normalizeHost(challenger.host),
-      port: normalizePort(challenger.port),
+      requestId: isProxy ? details.requestId || null : null,
+      isProxy,
       hasCredentials: metadata.hasCredentials === true,
-      username: redactUsername(metadata.username || ''),
       message: metadata.message || null,
     };
 
@@ -496,7 +456,6 @@
         },
         createEvent('provided', details, {
           hasCredentials: true,
-          username: credential.username,
           message: 'Proxy credentials provided.',
         }),
     );
@@ -553,19 +512,10 @@
       lastEvents: proxyAuth.lastEvents || [],
       configuredCredentials: {
         count: config.credentialCount,
-        proxies: config.summary,
       },
       retryLimit: config.retryLimit,
       attemptsTracked,
     };
-
-  }
-
-  function recordProxyAuthEvent(event) {
-
-    return Object.assign({}, event, {
-      username: redactUsername(event && event.username || ''),
-    });
 
   }
 
@@ -605,7 +555,6 @@
     const status = getProxyAuthStatus(state);
     const providedEvent = createEvent('provided', known, {
       hasCredentials: true,
-      username: prepared.credentials[0].username,
       message: 'Proxy credentials provided.',
     });
     const eventText = JSON.stringify([
@@ -626,8 +575,9 @@
         !disabled.result.response.authCredentials,
       exactHostPortMatching: status.configuredCredentials.count === 1,
       passwordRedactedFromEvents: !eventText.includes(samplePassword),
-      usernameRedactedInStatus: status.configuredCredentials.proxies[0].username ===
-        'u***r',
+      usernameRedactedInStatus: !eventText.includes('"username"'),
+      endpointRedactedFromDiagnostics: !eventText.includes('proxy.example') &&
+        !eventText.includes('8443') && !eventText.includes('localhost'),
     };
 
   }
@@ -640,7 +590,6 @@
     handleProxyAuthRequired,
     getProxyAuthStatus,
     clearProxyAuthAttempts,
-    recordProxyAuthEvent,
     selfTest,
   });
 

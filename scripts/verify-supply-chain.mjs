@@ -24,7 +24,11 @@ const ignoredDirectories = new Set([
 ]);
 const directSections = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const exactVersionPattern = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
-const packageNamePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
+const commitShaPattern = /^[0-9a-f]{40}$/u;
+const zeroSha = '0'.repeat(40);
+const packageNameSource = '(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*';
+const packageNamePattern = new RegExp(`^${packageNameSource}$`, 'u');
+const lockPathPattern = new RegExp(`^(?:node_modules/${packageNameSource}/)*node_modules/(${packageNameSource})$`, 'u');
 const integrityPattern = /^(?:sha512|sha384|sha256|sha1)-[A-Za-z0-9+/]+={0,2}$/u;
 const acceptedLifecyclePackages = new Map([
   ['node_modules/fsevents', { name: 'fsevents', version: '2.3.3', optional: true }],
@@ -77,36 +81,12 @@ function inventoryPackageRoots(rootDirectory) {
 }
 
 function packageNameFromLockPath(lockPath) {
-  const segments = lockPath.split('/');
-  const marker = segments.lastIndexOf('node_modules');
-  if (marker < 0 || marker + 1 >= segments.length) {
-    return null;
-  }
-  const first = segments[marker + 1];
-  if (!first.startsWith('@')) {
-    return first;
-  }
-  const second = segments[marker + 2];
-  return second ? `${first}/${second}` : null;
+  return lockPathPattern.exec(lockPath)?.[1];
 }
 
-function validRegistryTarballPath(pathname, version) {
-  const segments = decodeURIComponent(pathname).split('/').filter(Boolean);
-  let packageName;
-  let separator;
-  let filename;
-  if (segments.length === 3) {
-    [packageName, separator, filename] = segments;
-  } else if (segments.length === 4 && segments[0].startsWith('@')) {
-    packageName = `${segments[0]}/${segments[1]}`;
-    [, , separator, filename] = segments;
-  } else {
-    return false;
-  }
-  const basename = packageName.split('/').at(-1);
-  return packageNamePattern.test(packageName)
-    && separator === '-'
-    && filename === `${basename}-${version}.tgz`;
+function registryTarball(name, version) {
+  const basename = name.split('/').at(-1);
+  return `https://registry.npmjs.org/${name}/-/${basename}-${version}.tgz`;
 }
 
 function validIntegrity(value) {
@@ -131,7 +111,7 @@ function sameKeys(left, right) {
     && leftKeys.every((value, index) => value === rightKeys[index]);
 }
 
-export function directSelectionsFromDocuments(manifest, lockfile, { requireExactPins = true } = {}) {
+function directSelectionsFromDocuments(manifest, lockfile) {
   const errors = [];
   const selections = new Map();
   const lockPackages = lockfile?.packages;
@@ -151,7 +131,7 @@ export function directSelectionsFromDocuments(manifest, lockfile, { requireExact
         errors.push(`package.json: unsupported package identity in ${section}`);
         continue;
       }
-      if (requireExactPins && !exactVersionPattern.test(specifier)) {
+      if (typeof specifier !== 'string' || !exactVersionPattern.test(specifier)) {
         errors.push(`package.json: ${name} in ${section} must use an exact version pin`);
         continue;
       }
@@ -164,7 +144,7 @@ export function directSelectionsFromDocuments(manifest, lockfile, { requireExact
         errors.push(`package-lock.json: selected version for ${name} is required`);
         continue;
       }
-      if (requireExactPins && selected.version !== specifier) {
+      if (selected.version !== specifier) {
         errors.push(`package-lock.json: selected version for ${name} must equal package.json ${specifier}`);
         continue;
       }
@@ -206,30 +186,20 @@ function validateAuthoritativeDocuments(manifest, lockfile, errors) {
     }
     const name = packageNameFromLockPath(lockPath);
     const identity = name && entry?.version ? `${name}@${entry.version}` : lockPath;
-    if (!name || !packageNamePattern.test(name) || typeof entry?.version !== 'string') {
+    if (!name || typeof entry?.version !== 'string' || !exactVersionPattern.test(entry.version)) {
       errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: invalid package entry ${lockPath}`);
       continue;
+    }
+    if (entry.name !== undefined && entry.name !== name) {
+      errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: package aliases are not allowed for ${identity}`);
     }
     if (entry.link === true) {
       errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: link source is not allowed for ${identity}`);
     }
     if (typeof entry.resolved !== 'string' || entry.resolved === '') {
       errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: resolved registry source is required for ${identity}`);
-    } else {
-      try {
-        const resolved = new URL(entry.resolved);
-        if (resolved.protocol !== 'https:'
-          || resolved.origin !== 'https://registry.npmjs.org'
-          || resolved.username
-          || resolved.password
-          || resolved.search
-          || resolved.hash
-          || !validRegistryTarballPath(resolved.pathname, entry.version)) {
-          errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: unexpected registry source for ${identity}`);
-        }
-      } catch {
-        errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: malformed registry source for ${identity}`);
-      }
+    } else if (entry.resolved !== registryTarball(name, entry.version)) {
+      errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: unexpected registry source for ${identity}`);
     }
     if (!validIntegrity(entry.integrity)) {
       errors.push(`${AUTHORITATIVE_PACKAGE}/package-lock.json: valid integrity is required for ${identity}`);
@@ -281,6 +251,9 @@ export function inspectRepository(rootDirectory = repoRoot) {
   for (const directory of expectedPackageRoots) {
     const manifestPath = path.join(rootDirectory, directory, 'package.json');
     const lockfilePath = path.join(rootDirectory, directory, 'package-lock.json');
+    if (fs.existsSync(path.join(rootDirectory, directory, 'npm-shrinkwrap.json'))) {
+      errors.push(`${directory}/npm-shrinkwrap.json: alternate lockfile would take precedence over package-lock.json`);
+    }
     if (!fs.existsSync(manifestPath) || !fs.existsSync(lockfilePath)) {
       continue;
     }
@@ -313,12 +286,44 @@ export function inspectRepository(rootDirectory = repoRoot) {
   };
 }
 
-export function changedDirectSelections(currentManifest, currentLockfile, baseManifest, baseLockfile) {
-  const current = directSelectionsFromDocuments(currentManifest, currentLockfile);
-  const base = directSelectionsFromDocuments(baseManifest, baseLockfile, { requireExactPins: false });
-  return [...current.values()]
-    .filter((selection) => base.get(selection.name)?.version !== selection.version)
-    .sort((left, right) => left.name.localeCompare(right.name));
+function lockedSelections(lockfile) {
+  if (!lockfile?.packages?.[''] || typeof lockfile.packages[''] !== 'object') {
+    throw new SupplyChainVerificationError(['package-lock.json: packages[""] is required']);
+  }
+  const selections = [];
+  for (const [lockPath, entry] of Object.entries(lockfile.packages)) {
+    const name = packageNameFromLockPath(lockPath);
+    if (name && entry && (entry.name === undefined || entry.name === name)) {
+      selections.push({ name, version: entry.version, resolved: entry.resolved, integrity: entry.integrity });
+    }
+  }
+  return selections;
+}
+
+export function changedLockedSelections(currentLockfile, baseLockfile) {
+  // npm may move a release between slots. Each release has one registry
+  // tarball, so its established source and integrity must survive a move.
+  const releaseKey = ({name, version}) => `${name}@${version}`;
+  const base = new Map(lockedSelections(baseLockfile).map((entry) => [releaseKey(entry), entry]));
+  const changed = new Map();
+  const current = new Map();
+  const errors = new Set();
+  for (const selection of lockedSelections(currentLockfile)) {
+    const key = releaseKey(selection);
+    const before = base.get(key) ?? current.get(key);
+    if (before && (before.resolved !== selection.resolved || before.integrity !== selection.integrity)) {
+      errors.add(`${key}: locked source or integrity differs for the same release`);
+    }
+    if (!base.has(key)) {
+      changed.set(key, { name: selection.name, version: selection.version });
+    }
+    current.set(key, selection);
+  }
+  if (errors.size > 0) {
+    throw new SupplyChainVerificationError([...errors].sort());
+  }
+  return [...changed.values()].sort((left, right) => left.name.localeCompare(right.name)
+    || left.version.localeCompare(right.version));
 }
 
 async function registryPublicationTime(name, version) {
@@ -357,13 +362,15 @@ export function validateDependencyReviews(document, lockfile) {
   }
   const requiredChecks = ['source', 'maintainers', 'license', 'contents', 'code-diff',
     'registry-signature', 'provenance', 'advisories', 'lock-delta'];
+  const selections = lockedSelections(lockfile);
   for (const entry of document.reviews) {
     const key = `${entry?.name}@${entry?.version}`;
-    const selected = lockfile?.packages?.[`node_modules/${entry?.name}`];
+    const matching = selections.filter(({name, version}) => name === entry?.name && version === entry?.version);
     if (!packageNamePattern.test(entry?.name ?? '') ||
         !exactVersionPattern.test(entry?.version ?? '') || reviewed.has(key) ||
-        !selected || selected.version !== entry.version ||
-        !integrityPattern.test(entry.integrity ?? '') || selected.integrity !== entry.integrity ||
+        !matching.length || !integrityPattern.test(entry.integrity ?? '') ||
+        matching.some((selected) => selected.integrity !== entry.integrity ||
+          selected.resolved !== registryTarball(entry.name, entry.version)) ||
         !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/commit\/[0-9a-f]{40}$/u.test(entry.source ?? '') ||
         typeof entry.reviewedAt !== 'string' || !Number.isFinite(Date.parse(entry.reviewedAt)) ||
         typeof entry.reason !== 'string' || entry.reason.trim().length < 40 ||
@@ -438,7 +445,7 @@ function gitJson(baseSha, relativePath, rootDirectory) {
     return JSON.parse(content);
   } catch {
     throw new SupplyChainVerificationError([
-      `${relativePath}: unable to read the PR base version; dependency age review cannot continue`,
+      `${relativePath}: unable to read the dependency base version; dependency age review cannot continue`,
     ]);
   }
 }
@@ -476,7 +483,7 @@ export function resolveBasePackageRoot(packageRoot, baseFiles, nameStatus) {
 
 export function readBasePackage(baseSha, currentManifest, rootDirectory = repoRoot,
   packageRoot = AUTHORITATIVE_PACKAGE) {
-  if (!/^[0-9a-f]{40}$/u.test(baseSha)) {
+  if (!commitShaPattern.test(baseSha) || baseSha === zeroSha) {
     throw new SupplyChainVerificationError(['SUPPLY_CHAIN_BASE_SHA must be a lowercase 40-character Git SHA']);
   }
   const options = {cwd: rootDirectory, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024,
@@ -490,7 +497,7 @@ export function readBasePackage(baseSha, currentManifest, rootDirectory = repoRo
     // unique package identity, and the unchanged dependency/age policy.
     changes = execFileSync('git', ['diff', '--name-status', '-z', '--find-renames=40%', baseSha, '--'], options);
   } catch {
-    throw new SupplyChainVerificationError(['Unable to inspect PR base/path history; fetch the base commit before dependency review']);
+    throw new SupplyChainVerificationError(['Unable to inspect dependency base/path history; fetch the base commit before dependency review']);
   }
   const directory = resolveBasePackageRoot(packageRoot, baseFiles, changes);
   const manifest = gitJson(baseSha, `${directory}/package.json`, rootDirectory);
@@ -510,6 +517,37 @@ export function readBasePackage(baseSha, currentManifest, rootDirectory = repoRo
   return {directory, manifest, lockfile};
 }
 
+function publishedDependencyBase() {
+  const record = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/release-current.json'), 'utf8'));
+  const { tag, targetCommit } = record;
+  const options = { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
+  try {
+    if (typeof tag === 'string' && /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(tag) &&
+        typeof targetCommit === 'string' && commitShaPattern.test(targetCommit) &&
+        execFileSync('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], options).trim() === targetCommit) {
+      execFileSync('git', ['merge-base', '--is-ancestor', targetCommit, 'HEAD'], options);
+      return targetCommit;
+    }
+  } catch {
+    // Both the tag and its ancestry must be available in the checkout.
+  }
+  throw new SupplyChainVerificationError(['Published dependency base must match the release tag and be an ancestor of HEAD']);
+}
+
+export function resolveDependencyReviewBase(eventName, baseSha = '', getPublishedBase = publishedDependencyBase) {
+  const explicitBase = baseSha.trim();
+  if (eventName === 'workflow_dispatch' || (eventName === 'push' && explicitBase === zeroSha)) {
+    return getPublishedBase();
+  }
+  if (!eventName && !explicitBase) {
+    return '';
+  }
+  if (!commitShaPattern.test(explicitBase) || explicitBase === zeroSha) {
+    throw new SupplyChainVerificationError([`${eventName || 'Local'} dependency review requires a valid non-zero SUPPLY_CHAIN_BASE_SHA`]);
+  }
+  return explicitBase;
+}
+
 async function main() {
   if (process.argv.length > 2) {
     throw new SupplyChainVerificationError(['verify-supply-chain.mjs accepts no command-line bypasses']);
@@ -524,33 +562,22 @@ async function main() {
     : new Set();
   console.log(`Recorded exact-version dependency reviews: ${reviewedVersions.size}.`);
 
-  const baseSha = (process.env.SUPPLY_CHAIN_BASE_SHA ?? '').trim();
-  if (process.env.GITHUB_EVENT_NAME === 'pull_request' && !baseSha) {
-    throw new SupplyChainVerificationError(['pull_request verification requires SUPPLY_CHAIN_BASE_SHA']);
-  }
+  const baseSha = resolveDependencyReviewBase(process.env.GITHUB_EVENT_NAME, process.env.SUPPLY_CHAIN_BASE_SHA);
   if (baseSha) {
-    if (!/^[0-9a-f]{40}$/u.test(baseSha)) {
-      throw new SupplyChainVerificationError(['SUPPLY_CHAIN_BASE_SHA must be a lowercase 40-character Git SHA']);
-    }
     const authoritative = summary.documents.get(AUTHORITATIVE_PACKAGE);
     const base = readBasePackage(baseSha, authoritative.manifest);
     if (base.directory !== AUTHORITATIVE_PACKAGE) {
       console.log(`Reviewed package path comparison: ${base.directory} -> ${AUTHORITATIVE_PACKAGE}.`);
     }
-    const changedSelections = changedDirectSelections(
-      authoritative.manifest,
-      authoritative.lockfile,
-      base.manifest,
-      base.lockfile,
-    );
+    const changedSelections = changedLockedSelections(authoritative.lockfile, base.lockfile);
     if (changedSelections.length === 0) {
-      console.log('Dependency age verification passed: no newly selected direct versions; registry was not queried.');
+      console.log('Dependency age verification passed: no newly selected locked releases; registry was not queried.');
     } else {
       const ages = await verifyPublicationAges(changedSelections, {reviewedVersions});
-      console.log(`Dependency age verification passed for ${ages.length} newly selected direct version(s): ${ages.map((item) => `${item.name}@${item.version} (${item.ageHours}h)`).join(', ')}.`);
+      console.log(`Dependency age verification passed for ${ages.length} newly selected locked release(s): ${ages.map((item) => `${item.name}@${item.version} (${item.ageHours}h)`).join(', ')}.`);
     }
   } else {
-    console.log('Dependency age verification not requested: no PR base SHA was supplied.');
+    console.log('Dependency age verification not requested: no local base SHA was supplied.');
   }
   console.log('These checks are defense-in-depth gates, not proof that a dependency is safe.');
 }

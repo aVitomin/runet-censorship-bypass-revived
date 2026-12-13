@@ -327,6 +327,17 @@
           let phase = await pointerPhase(journal);
           if ([2, 4].includes(journal.schemaVersion)) {
             const state = stored[OffState.STORAGE_KEY];
+            if (OffState.isCanonicalOffState(state)) {
+              // A control loss can persist OFF before an active install commits.
+              // Only discard the journal if the old selection is still proven.
+              if (phase !== 'OLD' ||
+                  stored[ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY] !== undefined ||
+                  !sameConfig(stored[ProductConfig.CONFIG_STORAGE_KEY], journal.oldConfig)) {
+                throw promotionError(ERRORS.RECOVERY_REQUIRED);
+              }
+              await removeJournal();
+              return Object.freeze({ok: true, status: 'ROLLED_BACK'});
+            }
             if (!OffState.isCanonicalOnState(state) || state.providerKey !== providerKey ||
                 !OffState.ROUTING_DESCRIPTOR_KEYS.every((key) =>
                   state.routingDescriptor[key] === journal.effectiveRoutingDescriptor[key])) {

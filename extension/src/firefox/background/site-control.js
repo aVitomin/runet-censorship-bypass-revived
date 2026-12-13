@@ -5,14 +5,16 @@
 
   const tldtsApi = typeof module === 'object' && module.exports ?
     require('tldts') : root.tldts;
-  const api = factory(tldtsApi);
+  const routing = typeof module === 'object' && module.exports ?
+    require('../../shared/routing-contract') : root.mv3RoutingContract;
+  const api = factory(tldtsApi, routing);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
   }
   root.rucbFirefoxSiteControl = api;
 
-})(typeof globalThis === 'object' ? globalThis : this, function(Tldts) {
+})(typeof globalThis === 'object' ? globalThis : this, function(Tldts, Routing) {
 
   const SCHEMA_VERSION = 1;
   const MODES = Object.freeze(['AUTO', 'PROXY', 'DIRECT']);
@@ -26,6 +28,7 @@
     SITE_PAGE_NOT_CONTROLLABLE: 'SITE_PAGE_NOT_CONTROLLABLE',
     SITE_PROXY_CANDIDATE_UNAVAILABLE: 'SITE_PROXY_CANDIDATE_UNAVAILABLE',
     SITE_REQUEST_MALFORMED: 'SITE_REQUEST_MALFORMED',
+    SITE_RULE_OVERLAP: 'SITE_RULE_OVERLAP',
   });
 
   function siteError(code) {
@@ -109,29 +112,11 @@
 
   }
 
-  function includesPattern(entries, pattern) {
-
-    return Array.isArray(entries) && entries.some((entry) =>
-      normalizePattern(entry) === pattern);
-
-  }
-
   function routeForSettings(settings, patterns) {
 
-    const rules = settings && settings.rules || {};
-    if (includesPattern(rules.direct, patterns.exact)) {
-      return {mode: 'DIRECT', scope: 'HOST', pattern: patterns.exact};
-    }
-    if (patterns.wildcardAvailable &&
-        includesPattern(rules.direct, patterns.wildcard)) {
-      return {mode: 'DIRECT', scope: 'DOMAIN', pattern: patterns.wildcard};
-    }
-    if (includesPattern(rules.proxy, patterns.exact)) {
-      return {mode: 'PROXY', scope: 'HOST', pattern: patterns.exact};
-    }
-    if (patterns.wildcardAvailable &&
-        includesPattern(rules.proxy, patterns.wildcard)) {
-      return {mode: 'PROXY', scope: 'DOMAIN', pattern: patterns.wildcard};
+    const match = Routing.matchingSiteRule(patterns.exact, settings && settings.rules || {});
+    if (match) {
+      return Object.assign(match, {scope: match.pattern.startsWith('*') ? 'DOMAIN' : 'HOST'});
     }
     return {
       mode: 'AUTO',
@@ -175,18 +160,16 @@
 
   }
 
-  function withoutManagedPatterns(entries, patterns) {
-
-    const managed = new Set([patterns.exact, patterns.wildcard]);
-    return entries.filter((entry) => !managed.has(normalizePattern(entry)));
-
-  }
-
   function applyRoute(settings, patterns, mode, scope) {
 
+    const current = routeForSettings(settings, patterns);
+    if (current.overlap) throw siteError(ERRORS.SITE_RULE_OVERLAP);
     const next = clone(settings);
-    next.rules.direct = withoutManagedPatterns(next.rules.direct, patterns);
-    next.rules.proxy = withoutManagedPatterns(next.rules.proxy, patterns);
+    if (current.mode !== 'AUTO') {
+      const bucket = current.mode === 'PROXY' ? 'proxy' : 'direct';
+      next.rules[bucket] = next.rules[bucket].filter((entry) =>
+        normalizePattern(entry) !== current.pattern);
+    }
     if (mode !== 'AUTO') {
       const pattern = scope === 'DOMAIN' && patterns.wildcardAvailable ?
         patterns.wildcard : patterns.exact;

@@ -11,7 +11,7 @@ APIs; see [compatibility and actual QA](BROWSER_COMPATIBILITY.md).
 
 Runet Censorship Bypass — Revived controls Firefox routing with Auto, Proxy and Direct
 site rules. It is not a VPN or a proxy service. A clean installation starts off.
-Save records settings; Apply activates them. Turn off releases the
+**Save settings** records your choices. **Apply** activates them. **Turn off routing** releases the
 extension-owned proxy setting without discarding saved settings.
 
 ## Permissions and data handling
@@ -24,7 +24,9 @@ the [permission audit](../release/PERMISSIONS_AND_PRIVACY.md).
   proxy-authentication challenges and clear request-bound retry state.
   The website-auth retry guard requests response headers but checks only
   status 401 and the presence of the WWW-Authenticate header name; it does not
-  read or retain header values.
+  read or retain header values. A separate **Website resources** listener runs
+  only on request for the selected non-private tab. It keeps temporary host,
+  request type and count data in the extension page.
 - `<all_urls>`: cover eligible web destinations for routing/authentication,
   including private windows once access is granted; not page-content scraping.
 - `storage`: local settings, credentials, routing data/references, recovery and
@@ -138,8 +140,9 @@ not a public connectivity-test service. Source reproduction and package layout:
 6. With Options already open, Apply from the popup/another extension surface.
    Confirm status updates without reload. Repeat with an unsaved Options draft:
    preserve its values, keep Save available and Apply disabled until resolved.
-   Popup Apply warns before including other saved changes; Review in Options
-   applies nothing. Closing a popup before Apply discards its local choice.
+   When changes are pending, **Review in Options** opens settings without
+   applying them. **Apply all saved changes** includes the other saved changes.
+   Closing a popup before applying discards its local choice.
 7. Export settings and preview reimport. Confirm rules/proxy endpoints are
    present but usernames/passwords/custom-source URLs are absent. Confirm import
    replaces Saved only, makes no provider request and leaves active routing alone.
@@ -156,12 +159,18 @@ not a public connectivity-test service. Source reproduction and package layout:
 10. Turn off the extension's proxy control. Confirm the underlying browser proxy
     configuration is restored when the extension still owns the setting.
     Turning off does not erase saved settings.
+11. In a regular test tab, open **Website resources**. Verify that opening the
+    page leaves capture off. Choose **Start capture**, **Reload source tab**
+    and **Stop and review** on a test page with a known failing subresource.
+    Check the host and failure count. A failed request alone cannot establish
+    the route or cause. Confirm that no rule was added automatically.
+    **Clear results** should discard the capture. Repeat with a private tab
+    and confirm capture is unavailable.
 
-These are reviewer instructions, not evidence that every scenario was repeated
-on the current package. Record exact-package QA separately. The
-[published 1.0 gallery](../assets/releases/1.0/README.md) includes a genuine
-toolbar popup from that release; capture new listing images from the updated
-package rather than relabelling earlier screenshots.
+Record exact-package test results separately. The
+[1.3.0 gallery](../assets/releases/1.3.0/README.md#english) shows the
+candidate UI with synthetic sites. Check the listing against the actual XPI
+submitted for review.
 
 ## Maintainer submission attachments
 

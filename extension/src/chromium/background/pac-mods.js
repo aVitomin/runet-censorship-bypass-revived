@@ -1,5 +1,7 @@
 'use strict';
 
+/* global mv3WarpProxy */
+
 (function(exports) {
 
   const REDACTED_PASSWORD = '***';
@@ -220,10 +222,16 @@
   function normalizeWarpConfig(value, ifLegacyUseWarp) {
 
     const source = isObject(value) ? value : {};
+    const proxyString = source.proxyString === undefined ?
+      DEFAULT_WARP.proxyString : String(source.proxyString || '').trim();
     return {
       enabled: normalizeBoolean(source.enabled, ifLegacyUseWarp === true),
       useForProxyRules: normalizeBoolean(source.useForProxyRules, DEFAULT_WARP.useForProxyRules),
-      proxyString: String(source.proxyString || DEFAULT_WARP.proxyString).trim(),
+      // WARP has no auth editor. Preserve ordinary invalid text for correction,
+      // but never send legacy userinfo back through settings RPC or diagnostics.
+      proxyString: proxyString.includes('@') ? proxyString.split(';').map((entry) =>
+        entry.includes('@') ? splitProxyString(entry).join('') : entry,
+      ).join(';').trim() : proxyString,
       useAsDirectReplacement: normalizeBoolean(
           source.useAsDirectReplacement,
           DEFAULT_WARP.useAsDirectReplacement,
@@ -386,14 +394,7 @@
 
   function splitProxyString(value) {
 
-    return String(value || '')
-        .split(/\s*;\s*/g)
-        .map((item) => item.trim())
-        .filter(Boolean)
-        .map((item) => {
-          const parsed = parseProxyString(item);
-          return parsed ? proxyEntryToPacString(parsed) : item;
-        });
+    return mv3WarpProxy.parseList(value).map(mv3WarpProxy.toPacString);
 
   }
 
