@@ -10,6 +10,23 @@ separate maintainer authorization for those actions.
 
 ## Current channel status
 
+Checked on 2026-12-13 UTC. The [1.3.0 release record](../development/releases/1.3.0.md)
+includes exact package names, SHA-256 values and browser verification.
+
+- [GitHub v1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0)
+  is stable. Both public downloads matched the verified ZIP and Mozilla-signed XPI.
+- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/)
+  offers **1.3.0**, file **5398144**. Permanent signed upgrades from 1.2.1 passed
+  in four profiles through restart. The icon, both descriptions, summaries,
+  policies, release notes, links and all 24 captions were checked. The public
+  gallery has six Russian and six English screenshots, in that order.
+- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph)
+  accepted **1.3.0** for review with automatic publication after approval.
+  The public listing and update service still offered **1.2.1**. After approval,
+  verify the distributed CRX, both localized listings and shared artwork.
+
+## Previous channel status — 1.2.1
+
 Checked on 2026-12-02.
 
 - [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers Firefox **1.2.1**, Mozilla file **5338229**.
@@ -60,7 +77,7 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
   listings or claiming a verified homepage domain the publisher does not own.
 - [ ] Verify [screenshots and provenance](../assets/store/README.md) against the
   final package: truthful state, readable text, correct dimensions, no private
-  data. The [1.3.0 preview](../assets/releases/1.3.0/README.md#english) includes
+  data. The [1.3.0 gallery](../assets/releases/1.3.0/README.md#english) includes
   both themes, setup, resources, pending changes and Firefox permissions. Match
   the two-line panel header to the UI locale. **RCB** leads, *Revived* is the
   edition, and the localized project name appears underneath. Keep both full

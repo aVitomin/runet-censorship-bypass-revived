@@ -1,6 +1,15 @@
 # Chrome Web Store listing copy
 
-Use the [current channel record](../release-current.json) for published versions and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md) for verification. The text below is prepared for the next listing edit.
+Use the [current channel record](../release-current.json) for published versions and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md) for verification.
+
+## Version and listing check — 2026-12-13 UTC
+
+[Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph)
+and the public update service served 1.2.1. Version 1.3.0 was submitted for
+automatic publication after review. The submitted listing includes both
+descriptions, five localized screenshots per language, a common icon and
+two shared promotional images. Verify public delivery and the live listing
+after approval.
 
 ## Published name
 

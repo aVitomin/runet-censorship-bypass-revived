@@ -64,6 +64,7 @@ require Firefox 154 or Chromium 156 specifically:
 | Signed Firefox 1.2.0 → signed 1.2.1 | Windows (browser version absent from signed test receipt) | Permanent update and restart in two profiles retained OFF, applied and pending settings. |
 | Unpacked Chromium 1.2.1 → 1.3.0 candidate | Windows Chrome 159.0.8154.59 | Replacement in the same folder with Chrome closed or open, followed by restart. Verified the new worker and preserved OFF, applied rules and pending changes. |
 | Signed Firefox 1.2.1 → temporary unsigned 1.3.0 candidate | Windows Firefox 159.0.1 | Retained OFF, applied rules and pending changes. Restart restored 1.2.1. Reinstalling the temporary candidate retained the same state. |
+| Signed Firefox 1.2.1 → signed 1.3.0 | Windows Firefox 159.0.1 | Signature-enforced permanent upgrade and restart passed in four profiles. OFF, applied rules and pending changes persisted. A separate local traffic check confirmed the applied route persisted through restart until the pending Direct edit was applied. See the [1.3.0 record](releases/1.3.0.md). |
 
 These records do not prove store automatic delivery or comprehensive routing/UI
 coverage. Chromium 108 and Firefox 140 were not individually launched; Linux
