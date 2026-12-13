@@ -7,7 +7,7 @@
 | Что нужно сделать | Где посмотреть |
 | --- | --- |
 | Установить или обновить расширение | [Версии и установка](user/INSTALLATION.md) · [Что изменилось в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) |
-| Выбрать источник и настроить подключение | [Первый запуск](user/GUIDE.md#первый-запуск) · [Снимки интерфейса](assets/releases/1.3.0/README.md) |
+| Выбрать источник и настроить подключение | [Первый запуск](user/GUIDE.md#первый-запуск) · [Снимки интерфейса](user/SCREENSHOTS.md) |
 | Выбрать прокси для одного сайта | [Режим и область правила](user/GUIDE.md#выбрать-маршрут-сайта) |
 | Разобраться, почему страница открылась частично | [Ресурсы сайта](user/GUIDE.md#если-сайт-загружается-не-полностью) · [Помощь](../SUPPORT.md) |
 | Проверить, какие данные используются | [Политика приватности](release/PRIVACY.md) · [Безопасность](../SECURITY.md) |
@@ -31,6 +31,6 @@
 
 ## English
 
-[Install or update](user/INSTALLATION.md#english-summary) · [User guide](user/GUIDE.md#english-summary) · [Screenshots](assets/releases/1.3.0/README.md#english) · [Help](../SUPPORT.md#english) · [Privacy](release/PRIVACY.md#english)
+[Install or update](user/INSTALLATION.md#english-summary) · [User guide](user/GUIDE.md#english-summary) · [Screenshots](user/SCREENSHOTS.md#english) · [Help](../SUPPORT.md#english) · [Privacy](release/PRIVACY.md#english)
 
 See the [current release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0), [development guides](#for-developers) and [archive](#архив).

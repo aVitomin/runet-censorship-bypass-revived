@@ -104,7 +104,7 @@ programs; those distinctions do not establish approval of this exact package.
 
 ## Images and submission
 
-Use the [1.3.0 interface](../assets/releases/1.3.0/README.md#english) to check the language and controls in each candidate screenshot. Place the localized expansion below **RCB** and the smaller *Revived* label. Match screenshots to the listing language.
+Use the [current interface](../user/SCREENSHOTS.md#english) to check the language and controls in each candidate screenshot. Place the localized expansion below **RCB** and the smaller *Revived* label. Match screenshots to the listing language.
 
 Chrome shares the 440×280 and 1400×560 promotional images across languages. Use the shield-only pair for a shared audience. Keep the localized variants for language-specific materials. Confirm the [image guidance](https://developer.chrome.com/docs/webstore/images) before upload. See the
 [Chrome Web Store listing guidance](https://developer.chrome.com/docs/webstore/cws-dashboard-listing/)
