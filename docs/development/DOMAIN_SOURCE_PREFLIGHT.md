@@ -104,9 +104,7 @@ domains, then merges sorted runs into the compact encoder. It does not retain
 the full source text or a set of all domains. The source cap remains 64 MiB;
 coalesced fetch chunks are decoded through views of at most 1 MiB. A browser may
 still deliver a large incoming byte buffer; the source cap bounds that buffer.
-The browser scratch adapter stores 128 records per IndexedDB page. The local
-command uses temporary files in the supplied directory and removes only its
-own newly created sorting directory on success or failure.
+The offline command stores sorting runs in temporary files and removes only the directory it created. The browser uses the [shared candidate store](../../extension/src/shared/domain-candidate-store.js).
 
 The default `STRICT` mode still blocks any rejected row. The separate
 `QUARANTINE_INVALID_V1` research mode must be selected explicitly and requires:
@@ -128,11 +126,7 @@ candidate and `1` for failure. The packaged loader adds source identity, receipt
 candidate staging. Effective promotion and UI consent remain separate integration
 work. The legacy Firefox schema and selected browser routing remain unchanged.
 
-The research IndexedDB adapter uses a fresh named scratch database, refuses an existing
-database and deletes only the database it created. Sort counts are checked during
-merge; a missing run/page cannot silently shorten the candidate. Component tests
-on a normal browser page exercise platform APIs, not extension worker/event-page
-lifecycle or proxy behavior.
+Missing run data blocks the merge. Verify background lifecycle and proxy behavior separately in each browser.
 
 ## Checks
 

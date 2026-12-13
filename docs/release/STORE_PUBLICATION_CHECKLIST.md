@@ -10,51 +10,18 @@ separate maintainer authorization for those actions.
 
 ## Current channel status
 
-Checked on 2026-12-13 UTC. The [1.3.0 release record](../development/releases/1.3.0.md)
-includes exact package names, SHA-256 values and browser verification.
+Checked on 2026-12-14 (Moscow). [Release record](../development/releases/1.3.0.md) · [Earlier verification](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/STORE_PUBLICATION_CHECKLIST.md)
 
-- [GitHub v1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0)
-  is stable. Both public downloads matched the verified ZIP and Mozilla-signed XPI.
-- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/)
-  offers **1.3.0**, file **5398144**. Permanent signed upgrades from 1.2.1 passed
-  in four profiles through restart. The icon, both descriptions, summaries,
-  policies, release notes, links and all 24 captions were checked. The public
-  gallery has six Russian and six English screenshots, in that order.
-- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph)
-  accepted **1.3.0** for review with automatic publication after approval.
-  The public listing and update service still offered **1.2.1**. After approval,
-  verify the distributed CRX, both localized listings and shared artwork.
+- [GitHub 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) is stable. Both public downloads matched the verified files.
+- [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) offers **1.3.0**, file **5398144**. Four permanent signed updates from 1.2.1 passed across restart. A separate Firefox update check downloaded and installed the same XPI in place. Both locales share six Russian screenshots with twelve localized captions and link to their corresponding GitHub gallery.
+- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) accepted **1.3.0** for automatic publication after review. The public listing and update service still offered [1.2.1](../development/releases/1.2.1.md) at the check. Verify the distributed CRX, both locales and artwork after approval.
 
-## Previous channel status — 1.2.1
-
-Checked on 2026-12-02.
-
-- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers Firefox **1.2.1**, Mozilla file **5338229**.
-- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) serves Chromium **1.2.1** through the public update service.
-- [GitHub release 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1) offers the Chromium ZIP and the Mozilla-signed Firefox XPI. Both runtime payloads match the [trusted main run](https://github.com/aVitomin/runet-censorship-bypass-revived/actions/runs/46758922782).
-
-## Previous channel status — 1.1.1
-
-Both stores and the two GitHub downloads served 1.1.1 when checked on 2026-11-30 before the 1.2.0 GitHub release. The Firefox Add-ons file was 5308240. [GitHub release 1.1.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.1.1) · [Trusted main run](https://github.com/aVitomin/runet-censorship-bypass-revived/actions/runs/45719637814)
-
-## Previous channel status — 1.0.3
-
-Last confirmed on 2026-11-08 at 12:30 UTC; this is not a live store-status feed.
-
-- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph): public **1.0.3**, Revived name, updated November 8, 2026; Chromium **108+**. Publication is not a general PAC-policy exception for future changes.
-- [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/): public **1.0.3**, desktop Firefox **140+**, Revived name in English and Russian. Mozilla file **5221829** is public.
-- [GitHub Release v1.0.3](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.0.3): Chromium ZIP and signed Firefox XPI are public and were downloaded again with identical bytes. SHA-256 values are in the release notes; separate checksum downloads were removed on November 8.
-- [GitHub Release v1.0.2](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.0.2): Chromium ZIP and Mozilla-signed Firefox XPI, each with a checksum. The release tag and package bytes remain unchanged.
-- The signed Firefox **1.0.3** runtime matches the canonical candidate; only manifest formatting and Mozilla signature files differ. Signature-enforced permanent update from 1.0.2 and restart without reinstall passed on Windows Firefox 159.0.1 with OFF, applied and pending settings preserved. This does not assert automatic store delivery or Linux QA.
-- See the [1.0.3 record](../development/releases/1.0.3.md) and [1.0.2 record](../development/releases/1.0.2.md) for hashes and full validation boundaries; the [historical link audit](LINK_AUDIT_1_0.md) records earlier listing corrections.
-
-The remaining checklists are procedures for a submission or future update;
-unchecked boxes are not a claim that the confirmed submissions did not occur.
+The remaining items are a procedure for each submission.
 
 ## Before any upload
 
 - [ ] Agree on the supported browsers/platforms, release version, channels and
-  publisher identities. Review any localized listing copy against English.
+  publisher identities. Review Russian first, then verify the English copy against the same behavior.
 - [ ] Approve and make any required version/localized manifest-description
   changes in a separate release task. Verify version authority, both built
   manifests, immutable Firefox Gecko ID, minimum versions and all locale text.
@@ -75,7 +42,7 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
 - [ ] Verify icons at packaged sizes and store-specific upload sizes. Confirm
   branding/publisher identity without implying affiliation with old upstream
   listings or claiming a verified homepage domain the publisher does not own.
-- [ ] Verify [screenshots and provenance](../assets/store/README.md) against the
+- [ ] Verify screenshots and their provenance against the
   final package: truthful state, readable text, correct dimensions, no private
   data. The [1.3.0 gallery](../assets/releases/1.3.0/README.md#english) includes
   both themes, setup, resources, pending changes and Firefox permissions. Match
@@ -134,7 +101,7 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
 ## Chrome Web Store — parallel channel
 
 - [ ] Review the current package’s PAC and proxy transport disclosures. The
-  [historical 1.0 reviewer notes](CHROME_REVIEWER_NOTES_1_0.md#pac-disclosure-and-publication-hold)
+  [historical 1.0 reviewer notes](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/CHROME_REVIEWER_NOTES_1_0.md#pac-disclosure-and-publication-hold)
   explain where Chromium evaluates downloaded PAC. Record any reviewer decision
   against the exact submitted package.
 - [ ] Use the authorized publisher account and correct extension identity.
@@ -180,14 +147,14 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
   with the verification date. A publisher-reported pending review is not public availability.
 - [ ] Open both public listing locales. Read the actual screenshot pixels and
   captions separately. Chrome has localized image sets. Firefox Add-ons uses
-  one gallery with translated captions. Verify the alternate-language gallery
-  link in each Firefox description and test guide, support and privacy links.
+  one Russian gallery with translated captions. Link to English UI screenshots
+  on GitHub in the English description. Check guide, support and privacy links.
 - [ ] For a signed Firefox update, compare the payload with the trusted artifact and
   verify permanent update/restart with OFF, applied and pending settings preserved.
   Test profiles must not overwrite browser proxy preferences during restart.
 - [ ] Update README, documentation index, installation, compatibility, release metadata
-  and existing release notes together. Refresh the dated status in this checklist,
-  the link audit and both listing templates too. Preserve published tags and earlier assets.
+  and existing release notes together. Refresh the dated checks in this document and in both store templates.
+  Preserve published tags and earlier assets.
 - [ ] When release communications are authorized, add one concise news comment with
   verified channel status and reply to related implemented feature requests with
   the version, instructions and remaining channel limitations. Check for duplicates

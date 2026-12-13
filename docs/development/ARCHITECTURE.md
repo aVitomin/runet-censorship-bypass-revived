@@ -303,4 +303,4 @@ background RPC. Unavailable storage leaves a temporary theme and a save warning.
 Downloaded PAC stays data until handed to Chromium. Credentials remain local to
 auth and outside PAC/UI/logs. Diagnostics redact bodies, private URLs and reusable
 secrets. See [historical audits](../legacy/audits/) and the dated
-[performance audit](audits/PERFORMANCE_AUDIT.md); neither replaces current QA.
+[performance audit](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/audits/PERFORMANCE_AUDIT.md). Use the current test matrix for release validation.

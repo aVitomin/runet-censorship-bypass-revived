@@ -60,18 +60,20 @@ require Firefox 154 or Chromium 156 specifically:
 | Unpacked Chromium 1.1.0 → 1.1.1 | Windows Chrome 158.0.8127.37 | OFF, applied and pending settings persisted across restart. |
 | Signed Firefox 1.1.0 → temporary unsigned 1.1.1 | Windows Firefox 159.0.1 | OFF, applied and pending settings persisted after restart and temporary reinstallation. |
 | Signed Firefox 1.1.0 → signed 1.1.1 | Windows Firefox 159.0.1 | Signature-enforced permanent upgrade and restart. OFF, applied and pending settings persisted. |
-| Signed Firefox 1.1.1 → signed 1.2.0 | Windows (browser version absent from signed test receipt) | Signature-enforced permanent upgrade and restart. OFF, applied and pending settings persisted. See the [1.2.0 record](releases/1.2.0.md). |
+| Signed Firefox 1.1.1 → signed 1.2.0 | Windows (browser version absent from signed test receipt) | Signature-enforced permanent upgrade and restart. OFF, applied and pending settings persisted. See the [1.2.0 record](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/releases/1.2.0.md). |
 | Signed Firefox 1.2.0 → signed 1.2.1 | Windows (browser version absent from signed test receipt) | Permanent update and restart in two profiles retained OFF, applied and pending settings. |
 | Unpacked Chromium 1.2.1 → 1.3.0 candidate | Windows Chrome 159.0.8154.59 | Replacement in the same folder with Chrome closed or open, followed by restart. Verified the new worker and preserved OFF, applied rules and pending changes. |
 | Signed Firefox 1.2.1 → temporary unsigned 1.3.0 candidate | Windows Firefox 159.0.1 | Retained OFF, applied rules and pending changes. Restart restored 1.2.1. Reinstalling the temporary candidate retained the same state. |
 | Signed Firefox 1.2.1 → signed 1.3.0 | Windows Firefox 159.0.1 | Signature-enforced permanent upgrade and restart passed in four profiles. OFF, applied rules and pending changes persisted. A separate local traffic check confirmed the applied route persisted through restart until the pending Direct edit was applied. See the [1.3.0 record](releases/1.3.0.md). |
 
-These records do not prove store automatic delivery or comprehensive routing/UI
-coverage. Chromium 108 and Firefox 140 were not individually launched; Linux
-remains untested. The [ESR/Linux procedure](qa/FIREFOX_ESR_153.md) is a reproducible
-scenario, not evidence that it ran. Versioned details remain in
-[1.0.0](releases/1.0.0.md), [1.0.1](releases/1.0.1.md), [1.0.2](releases/1.0.2.md)
-and [1.0.3](releases/1.0.3.md).
+A manual check for updates in Firefox installed signed 1.3.0 over signed 1.2.1
+through Mozilla’s update service. The original installation time, extension
+origin and settings survived restart.
+
+These checks covered selected routes and UI states. They did not cover
+unattended updates or the minimum browser versions (Chromium 108 and Firefox 140).
+Linux remains untested. The [ESR/Linux procedure](qa/FIREFOX_ESR_153.md) is a reproducible
+scenario. Earlier test results are in the [release archive](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/releases).
 
 ## Published packages
 

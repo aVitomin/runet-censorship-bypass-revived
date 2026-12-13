@@ -70,7 +70,7 @@ See [Firefox architecture](FIREFOX_ARCHITECTURE.md) and [Installation](../user/I
 - Fixed HTTPS checks establish provenance/format, not author signature. A separate
   unconfigured signed-manifest endpoint/key does not disable the HTTPS channel.
 
-The [0.0.4.0 visual gate](qa/CROSS_BROWSER_0.0.4_UX.md) covers its historical package,
+The [0.0.4.0 visual gate](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/qa/CROSS_BROWSER_0.0.4_UX.md) covers its historical package,
 popup states and seven Options sections in EN/RU at 100/125/150%. It does not prove
 later source controls, Tor scopes, origin auth or update/recovery behavior.
 Release QA always belongs to the exact selected package.

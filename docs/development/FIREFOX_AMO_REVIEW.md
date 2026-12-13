@@ -3,8 +3,7 @@
 ## Scope and purpose
 
 Review the submitted desktop package using the exact XPI, matching source archive,
-version and checksums supplied with the submission. The [1.0.1 release record](releases/1.0.1.md)
-retains the earlier signed-package verification.
+version and checksums supplied with the submission. The [release record](releases/1.3.0.md) covers the signed 1.3.0 package.
 
 The manifest minimum is Firefox `140.0`, calculated from required
 APIs; see [compatibility and actual QA](BROWSER_COMPATIBILITY.md).

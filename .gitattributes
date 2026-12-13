@@ -10,3 +10,5 @@
 *.woff -text
 *.woff2 -text
 *.zip -text
+
+/extension/src/chromium/**/*.js text eol=lf

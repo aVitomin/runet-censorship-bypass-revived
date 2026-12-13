@@ -13,8 +13,8 @@ after approval.
 
 ## Published name
 
-- **English:** Runet Censorship Bypass — Revived.
 - **Russian:** Обход блокировок Рунета — Revived.
+- **English:** Runet Censorship Bypass — Revived.
 - Chrome reads the full localized name from the manifest. Use **RCB** for the
   short name in the panel and *Revived* as the edition label.
 - Keep the existing extension ID and store URL. Verify the links to the
@@ -22,28 +22,13 @@ after approval.
 
 ## Short description
 
-Choose which sites use a proxy. Review matching rules and see request failures by domain.
+Выберите, какие сайты открывать через прокси. Сравнивайте правила и проверяйте ошибки запросов по доменам.
 
-Russian: Выберите, какие сайты открывать через прокси. Сравнивайте правила и проверяйте ошибки запросов по доменам.
+Choose which sites use a proxy. Review matching rules and see request failures by domain.
 
 Both short descriptions come from the packaged `extDesc` locales. Chrome reads
 them from the manifest. Check both locales in the candidate when changing the
 [manifest description](https://developer.chrome.com/docs/extensions/reference/manifest/description).
-
-## Long description — English
-
-Choose Auto, Proxy or Direct for a site in Chrome. Set a rule for a single host or a domain and its subdomains. Proxy mode requires a connection you configure. If several rules match, check which one applies.
-
-If an image or video is missing, open Website resources from the panel in a regular tab. Select Start capture, repeat the action in the original tab, then select Stop and review. The table shows requests and failures by domain. A failed request alone doesn’t prove the site is blocked. Save only the rules you need. Review all saved changes before selecting Apply.
-
-For first-time setup, open Settings → Overview and pick a source. Online Antizapret can use the provider’s proxies. If the rules won’t download, choose Antizapret (local file), import a PAC file you trust and set up your own proxy. Antifilter also needs your own proxy. If you want to set every rule yourself, choose Only my rules and connections.
-
-Your proxy can see where you connect and the traffic its protocol exposes. Chrome may send saved sign-in details to a matching proxy when it asks for them. Some Chrome or PAC errors can result in a direct connection.
-
-Guide — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary
-Help — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english
-Privacy — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english
-
 
 ## Полное описание — русский
 
@@ -59,6 +44,19 @@ Privacy — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/mai
 Помощь — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md
 Приватность — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md
 
+## Long description — English
+
+Choose Auto, Proxy or Direct for a site in Chrome. Set a rule for a single host or a domain and its subdomains. Proxy mode requires a connection you configure. If several rules match, check which one applies.
+
+If an image or video is missing, open Website resources from the panel in a regular tab. Select Start capture, repeat the action in the original tab, then select Stop and review. The table shows requests and failures by domain. A failed request alone doesn’t prove the site is blocked. Save only the rules you need. Review all saved changes before selecting Apply.
+
+For first-time setup, open Settings → Overview and pick a source. Online Antizapret can use the provider’s proxies. If the rules won’t download, choose Antizapret (local file), import a PAC file you trust and set up your own proxy. Antifilter also needs your own proxy. If you want to set every rule yourself, choose Only my rules and connections.
+
+Your proxy can see where you connect and the traffic its protocol exposes. Chrome may send saved sign-in details to a matching proxy when it asks for them. Some Chrome or PAC errors can result in a direct connection.
+
+Guide — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#english-summary
+Help — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md#english
+Privacy — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english
 
 ## Permission justifications for the dashboard
 
@@ -110,5 +108,4 @@ Use the [1.3.0 interface](../assets/releases/1.3.0/README.md#english) to check t
 
 Chrome shares the 440×280 and 1400×560 promotional images across languages. Use the shield-only pair for a shared audience. Keep the localized variants for language-specific materials. Confirm the [image guidance](https://developer.chrome.com/docs/webstore/images) before upload. See the
 [Chrome Web Store listing guidance](https://developer.chrome.com/docs/webstore/cws-dashboard-listing/)
-and [submission checklist](STORE_PUBLICATION_CHECKLIST.md). Historical images
-and their provenance are in the [1.2.0 gallery](../assets/releases/1.2.0/README.md#english).
+and [submission checklist](STORE_PUBLICATION_CHECKLIST.md).

@@ -1,13 +1,8 @@
-<p align="center">
-  <img src="extension/src/assets/brand/icon-512.png" alt="Runet Censorship Bypass — Revived" width="88">
-</p>
+<h1 align="center"><img src="docs/assets/rcb-header.png" alt="RCB Revived — Обход блокировок Рунета" width="100%"></h1>
 
-<h1 align="center">RCB <sup>Revived</sup></h1>
-<p align="center">Обход блокировок Рунета · Runet Censorship Bypass</p>
+**RCB** позволяет настроить прокси для отдельных сайтов в Chrome, Brave, Edge и Firefox. Можно применить правило к одному сайту или ко всему домену с поддоменами.
 
-**RCB** позволяет настроить прокси для отдельных сайтов в Chrome, Brave, Edge и Firefox. В панели сайта выберите маршрут и укажите, где действует правило — только на этом хосте или на всём домене с поддоменами.
-
-[Руководство](docs/user/GUIDE.md) · [Помощь](SUPPORT.md) · [Новости](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105) · [English](#english)
+[Скачать](#скачать) · [Руководство](docs/user/GUIDE.md) · [Помощь](SUPPORT.md) · [Новости](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105) · [English](#english)
 
 ## Скачать
 
@@ -24,7 +19,8 @@
 
 1. Установите расширение и закрепите его значок. В Firefox [разрешите работу в приватных окнах](SUPPORT.md#firefox-private-windows), чтобы расширение могло управлять прокси в браузере.
 2. Откройте **Настройки → Обзор** через значок расширения и выберите источник правил. Онлайн-источник Antizapret в Chromium может использовать прокси провайдера. Для Antizapret в Firefox и Antifilter в обоих браузерах настройте своё прокси-подключение. [Как выбрать источник](docs/user/GUIDE.md#первый-запуск).
-3. Сохраните настройки. Проверьте все сохранённые изменения и нажмите **Применить**. Откройте нужный сайт и нажмите значок расширения. Проверьте режим сайта и область правила. Для одного сайта выберите **Только этот хост** в Chromium или **Точный хост** в Firefox. После применения обновите вкладку.
+3. Сохраните настройки. Проверьте все сохранённые изменения и нажмите **Применить**.
+4. Откройте сайт и нажмите значок расширения. Проверьте режим и область правила. Для одного хоста выберите **Только этот хост** в Chromium или **Точный хост** в Firefox. После применения обновите вкладку.
 
 ## Как пользоваться
 
@@ -42,7 +38,7 @@
 
 ![Панель Chromium 1.3.0. Выбран режим «Авто», маршрутизация выключена.](docs/assets/releases/1.3.0/chromium/ru/01-panel.png)
 
-[Панель и настройки 1.3.0 в Chromium и Firefox](docs/assets/releases/1.3.0/README.md) · [Галерея 1.2.0](docs/assets/releases/1.2.0/README.md)
+[Снимки интерфейса Chromium и Firefox](docs/assets/releases/1.3.0/README.md)
 
 ## Помощь и приватность
 
@@ -61,13 +57,13 @@
 <details>
 <summary>Документация для разработки и старых версий</summary>
 
-[Документация](docs/README.md) · [Разработка](docs/development/DEVELOPMENT.md) · [Архитектура](docs/development/ARCHITECTURE.md) · [Тестирование](docs/development/TESTING.md) · [Выпуск](docs/development/RELEASE_PROCESS.md) · [Участие в проекте](CONTRIBUTING.md)
+[Документация](docs/README.md) · [Архив](docs/README.md#архив) · [Разработка](docs/development/DEVELOPMENT.md) · [Архитектура](docs/development/ARCHITECTURE.md) · [Тестирование](docs/development/TESTING.md) · [Выпуск](docs/development/RELEASE_PROCESS.md) · [Участие в проекте](CONTRIBUTING.md)
 
 Firefox 0.0.4.0 — [руководство](docs/user/USER_GUIDE.md), [решение проблем](docs/user/TROUBLESHOOTING.md), [приватность](docs/user/PRIVACY_AND_SECURITY.md). [Архив исходного проекта](docs/legacy/UPSTREAM_README.md).
 
 </details>
 
-**RCB** — сокращение от Runet Censorship Bypass. *Revived* — пометка возрождённой версии проекта. Расширение развивается как независимый форк [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [Лицензия GNU GPL v3](LICENSE).
+**RCB** — сокращение от Runet Censorship Bypass. *Revived* означает, что проект возрождён. Это независимый форк [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [Лицензия GNU GPL v3](LICENSE).
 
 ## English
 
@@ -88,6 +84,6 @@ On December 13, 2026 (UTC), Chrome Web Store listed 1.2.1 while 1.3.0 was under 
 
 [Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Report a bug](SUPPORT.md#report-a-bug) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability)
 
-[Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) · [1.3.0 screenshots](docs/assets/releases/1.3.0/README.md#english) · [1.2.0 screenshots](docs/assets/releases/1.2.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
+[Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) · [1.3.0 screenshots](docs/assets/releases/1.3.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
 
 **RCB** stands for Runet Censorship Bypass. *Revived* identifies this independent continuation of [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [GNU GPL v3](LICENSE).
