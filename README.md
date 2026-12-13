@@ -5,7 +5,7 @@
 <h1 align="center">RCB <sup>Revived</sup></h1>
 <p align="center">Обход блокировок Рунета · Runet Censorship Bypass</p>
 
-**RCB** позволяет выбрать, какие сайты открывать через прокси, а какие напрямую. Правило можно задать для одного сайта или для домена со всеми поддоменами.
+**RCB** позволяет настроить прокси для отдельных сайтов в Chrome, Brave, Edge и Firefox. В панели сайта выберите маршрут и укажите, где действует правило — только на этом хосте или на всём домене с поддоменами.
 
 [Руководство](docs/user/GUIDE.md) · [Помощь](SUPPORT.md) · [Новости](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105) · [English](#english)
 
@@ -27,6 +27,8 @@
 3. Сохраните настройки. Проверьте все сохранённые изменения и нажмите **Применить**. Откройте нужный сайт и нажмите значок расширения. Проверьте режим сайта и область правила. Для одного сайта выберите **Только этот хост** в Chromium или **Точный хост** в Firefox. После применения обновите вкладку.
 
 ## Как пользоваться
+
+[Настроить прокси для одного сайта](docs/user/GUIDE.md#выбрать-маршрут-сайта) · [Проверить запросы, если страница загрузилась частично](docs/user/GUIDE.md#если-сайт-загружается-не-полностью)
 
 - **Авто** следует выбранному источнику и вашим правилам.
 - **Через прокси** использует подходящее настроенное подключение.
@@ -69,7 +71,9 @@ Firefox 0.0.4.0 — [руководство](docs/user/USER_GUIDE.md), [реше
 
 ## English
 
-**RCB** lets you choose which sites use a proxy and which connect directly. Set a rule for one site or a domain and its subdomains. Use **Auto** to follow your other rules and the selected source. Save your changes, then select **Apply** to use them.
+**RCB** lets you use a proxy for one site in Chrome, Brave, Edge or Firefox. Open the site panel to choose **Auto**, **Proxy** or **Direct**. A rule can cover just the current host or the entire domain and its subdomains.
+
+[Set a rule for one site](docs/user/GUIDE.md#site-rules-and-routing-data) · [Check a partially loaded page](docs/user/GUIDE.md#when-a-page-loads-only-partially) · [Help](SUPPORT.md#english) · [Project news](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105)
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
@@ -82,6 +86,8 @@ On December 13, 2026 (UTC), Chrome Web Store listed 1.2.1 while 1.3.0 was under 
 2. Open **Settings → Overview** from the icon and choose a routing source. Online Antizapret in Chromium can use the provider's proxies. Antizapret in Firefox and Antifilter in both browsers require your own proxy connection. [Choose a source](docs/user/GUIDE.md#english-summary).
 3. Save your settings, review all saved changes and select **Apply**. Open the site and select the extension icon. Check the site mode and rule scope. To change just one host, choose **This host only** in Chromium or **Exact host** in Firefox. After applying the change, reload the tab.
 
-[Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Page loading and bug reports](SUPPORT.md#troubleshooting) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability) · [Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) · [1.3.0 screenshots](docs/assets/releases/1.3.0/README.md#english) · [1.2.0 screenshots](docs/assets/releases/1.2.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
+[Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Report a bug](SUPPORT.md#report-a-bug) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability)
+
+[Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) · [1.3.0 screenshots](docs/assets/releases/1.3.0/README.md#english) · [1.2.0 screenshots](docs/assets/releases/1.2.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
 
 **RCB** stands for Runet Censorship Bypass. *Revived* identifies this independent continuation of [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [GNU GPL v3](LICENSE).

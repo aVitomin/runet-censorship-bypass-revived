@@ -1,5 +1,5 @@
-name: Предложить улучшение
-description: Идея для расширения или документации
+name: Предложить улучшение / Suggest an improvement
+description: Идея для расширения или документации / Idea for the extension or docs
 title: "[Feature]: "
 labels:
   - enhancement
@@ -8,31 +8,33 @@ body:
     attributes:
       value: |
         Опишите задачу своими словами. Не добавляйте учётные данные, частные адреса или историю посещений.
+
+        Describe what you want to do. Keep credentials, private addresses and browsing history out of the report.
   - type: textarea
     id: problem
     attributes:
-      label: Какую задачу хотите решить
-      description: Что сейчас неудобно или невозможно?
+      label: Что хотите сделать / What do you want to do?
+      description: Что вам сейчас мешает? / What gets in the way?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Как должно работать
-      description: Предложите поведение или приведите пример.
+      label: Как должно работать / How should it work?
+      description: Опишите желаемый результат или приведите пример. / Describe the result you want or give an example.
     validations:
       required: true
   - type: dropdown
     id: browser_scope
     attributes:
-      label: Для какого браузера
+      label: Для какого браузера / Which browser?
       options:
-        - Chromium и Firefox
-        - Только Chromium
-        - Только Firefox
-        - Документация или другое
+        - Chromium и Firefox / Chromium and Firefox
+        - Только Chromium / Chromium only
+        - Только Firefox / Firefox only
+        - Документация или другое / Docs or other
   - type: textarea
     id: alternatives
     attributes:
-      label: Дополнения
-      description: "Необязательно: альтернативы, ограничения, примеры или снимок без личных данных."
+      label: Дополнения / Additional details
+      description: Можно добавить варианты, ограничения или снимок без личных данных. / You can add alternatives, limitations or a screenshot without personal data.

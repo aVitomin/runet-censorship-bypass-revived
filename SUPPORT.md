@@ -2,7 +2,8 @@
 
 [Установка](docs/user/INSTALLATION.md) ·
 [Руководство](docs/user/GUIDE.md) ·
-[Создать обращение](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new/choose)
+[Создать обращение](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new/choose) ·
+[English](#english)
 
 ## Первый запуск
 
@@ -12,9 +13,12 @@
   **Antizapret**, если сервис доступен на вашем подключении. При включённых
   прокси источника подходящие сайты могут открываться через прокси Antizapret.
 - **Firefox.** [Разрешите работу расширения в приватных окнах](#firefox-private-windows).
-  Для **Antizapret** загрузите правила или импортируйте сохранённый PAC и настройте
-  свой прокси. Для прокси-маршрутов **Anticensority** запустите совместимую
-  службу, например Tor Browser или Tor. [Подробные шаги](docs/user/GUIDE.md#firefox).
+  Для **Antizapret** загрузите правила или импортируйте сохранённый PAC, включите
+  своё прокси-подключение и параметр **Использовать прокси провайдера**
+  в разделе **Источник правил**. В режиме **Авто** через ваш прокси пойдут и публичные
+  домены вне списка. Для исключений выберите **Напрямую**.
+  Для прокси-маршрутов **Anticensority** запустите
+  совместимую службу, например Tor Browser или Tor. [Подробные шаги](docs/user/GUIDE.md#firefox).
 - **В обоих браузерах.** Для **Antifilter** или собственного правила **Через прокси**
   включите своё подключение. Для Antifilter разрешите использовать это
   подключение для сайтов из списка. В Firefox также загрузите список.
@@ -108,8 +112,8 @@
 
 ## Предложить улучшение или сообщить об уязвимости
 
-[Для предложения](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new?template=feature_request.yml)
-опишите задачу, которую хотите решить, и ожидаемое поведение.
+[Предложите улучшение][feature-request]. Опишите, что хотите сделать, что вам
+мешает и какого результата ждёте.
 Уязвимости отправляйте приватно по [политике безопасности](SECURITY.md).
 
 ## English
@@ -122,10 +126,12 @@ Open the extension panel and select **Settings → Overview**.
   its service is available on your connection. With source proxies enabled,
   matching sites can use Antizapret proxies.
 - **Firefox.** [Allow the extension to run in private windows](#firefox-private-windows-en).
-  For **Antizapret**,
-  download rules or import a saved PAC and configure your own proxy. For
-  **Anticensority** proxy routes, run a compatible local service such as Tor
-  Browser or Tor. [Step-by-step setup](docs/user/GUIDE.md#english-summary).
+  For **Antizapret**, download the rules or import a saved PAC, enable your
+  own proxy connection, and turn on **Use provider proxies** under
+  **Routing source**. In **Auto**, this also sends public domains outside the
+  list through your proxy. Choose **Direct** for exceptions.
+  For **Anticensority** proxy routes, run a compatible local
+  service such as Tor Browser or Tor. [Step-by-step setup](docs/user/GUIDE.md#firefox-1).
 - **Both browsers.** Enable your own connection for **Antifilter** or for an
   explicit **Proxy** rule. For Antifilter, also allow use of that connection for
   listed sites. In Firefox, download the list as well. Save changes and select
@@ -199,8 +205,15 @@ and routing flags; applied settings are unavailable when control is off or
 unverified. Flags do not prove proxy reachability or every resource's route.
 Keep settings exports, profiles, raw network logs and credentials out of the report.
 
+### Suggest an improvement
+
+Use the [feature request form][feature-request] to describe what you want to do,
+what gets in the way, and how you’d like it to work.
+
 ### Report a vulnerability
 
 Use the [private GitHub form](https://github.com/aVitomin/runet-censorship-bypass-revived/security/advisories/new).
 If the form is unavailable, see [how to request a secure contact](SECURITY.md#report-a-vulnerability)
 without sharing details publicly.
+
+[feature-request]: https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new?template=feature_request.yml

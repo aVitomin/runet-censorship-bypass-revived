@@ -6,6 +6,6 @@ contact_links:
   - name: Решение проблем / Troubleshooting
     url: https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md
     about: Помощь на русском и английском. / Get help in Russian or English.
-  - name: Сообщить об уязвимости приватно / Report a vulnerability privately
-    url: https://github.com/aVitomin/runet-censorship-bypass-revived/security/advisories/new
-    about: Отправьте детали через приватную форму GitHub. / Share details through GitHub’s private form.
+  - name: Сообщить об уязвимости / Report a vulnerability
+    url: https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SECURITY.md
+    about: Приватная форма и запасной способ связи. / Private form and fallback contact.

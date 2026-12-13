@@ -2,6 +2,8 @@
 
 [Установка и загрузки](INSTALLATION.md) · [Помощь](../../SUPPORT.md) · [English](#english-summary)
 
+[Первый запуск](#первый-запуск) · [Прокси для одного сайта](#выбрать-маршрут-сайта) · [Страница загружается частично](#если-сайт-загружается-не-полностью)
+
 В панели версии 1.3.0 вы увидите **RCB** — сокращение от Runet Censorship Bypass.
 *Revived* обозначает возрождённую версию проекта. В версии 1.2.1 названия некоторых
 кнопок отличаются. Если для сайта уже есть несколько правил, проверьте
@@ -188,6 +190,8 @@ Firefox не принимает такой шаблон при импорте. �
 ## English summary
 
 [Install or update](INSTALLATION.md#english-summary) · [Help](../../SUPPORT.md#english)
+
+[Chromium setup](#chromium-1) · [Firefox setup](#firefox-1) · [Set a proxy for one site](#site-rules-and-routing-data) · [When a page loads only partially](#when-a-page-loads-only-partially)
 
 In the 1.3.0 panel, **RCB** stands for Runet Censorship Bypass.
 *Revived* identifies this edition. Some labels differ in 1.2.1.

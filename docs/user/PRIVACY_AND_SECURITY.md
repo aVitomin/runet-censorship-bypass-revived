@@ -1,5 +1,7 @@
 # Приватность и безопасность версии 0.0.4.0
 
+[Актуальная политика приватности](../release/PRIVACY.md) · [Current privacy notice](../release/PRIVACY.md#english)
+
 Коротко:
 
 - расширение видит имя сайта, чтобы выбрать маршрут;
@@ -142,7 +144,7 @@ Firefox использует `proxy`, `webRequest`, `webRequestBlocking`, `stora
 
 This page covers the older published `0.0.4.0`. For version 1.0, use the
 [1.0 privacy notice](../release/PRIVACY_1_0.md) and
-[1.0 guide](USER_GUIDE_1_0.md). Available versions differ by browser.
+[1.0 guide](USER_GUIDE_1_0.md). See [installation and availability](INSTALLATION.md#english-summary) for newer releases.
 
 The extension needs host and proxy permissions to select routes and handle
 configured proxy authentication. It contains no developer telemetry or
