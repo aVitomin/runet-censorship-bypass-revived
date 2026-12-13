@@ -107,7 +107,7 @@ the final submission still needs maintainer review against the exact package.
   analytics service. Chrome requires disclosure even for locally processed data:
   [User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/).
 
-The [feature inventory](FEATURE_INVENTORY_1_0.md#implementation-evidence) lists
+The [historical feature inventory](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/FEATURE_INVENTORY_1_0.md#implementation-evidence) lists
 the implementation paths supporting these disclosures. Verify the final package
 and user-facing consent text together before submission.
 

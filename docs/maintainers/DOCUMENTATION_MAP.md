@@ -55,15 +55,9 @@ without changing their URLs. See [release naming](../development/RELEASE_PROCESS
 
 - docs/release-current.json records actual installable packages and store versions
   per target. README and installation guidance must agree with it.
-- docs/development/releases records source/artifact hashes, checks and limits.
-  Engineering guides link to these records instead of duplicating changing status.
-- docs/release contains store/reviewer drafts and publication procedures;
-  prepared text does not prove that a store field was saved.
-- docs/user/USER_GUIDE.md, TROUBLESHOOTING.md and PRIVACY_AND_SECURITY.md describe
-  Firefox 0.0.4.0. Their historical behavior must not be presented as current guidance.
-- docs/legacy, release drafts and Git history preserve upstream/MV2 materials,
-  completed audits, screenshots, original release scope and attribution. The
-  [upstream archive](../legacy/UPSTREAM_README.md) is historical documentation.
+- docs/development/releases records checks for the current package and any browser still on the prior release. Use the [archive](../README.md#архив) for older evidence.
+- docs/release contains store and reviewer guidance. Check the actual store before updating public status.
+- Published guide URLs remain entry points to the corresponding archived text. Retain active privacy URLs and the original source and license material under [docs/legacy](../legacy/UPSTREAM_README.md).
 - Release-page cleanup may improve navigation and labels, but must preserve
   original package URLs/bytes, source tags, QA limitations and release-time facts.
   Runtime provider URLs are active data sources, not obsolete repository links.

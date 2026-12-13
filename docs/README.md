@@ -1,43 +1,36 @@
-# Документация
+# Документация RCB Revived
+
+[Скачать расширение](../README.md#скачать) · [Новости](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105) · [English](#english)
 
 ## Пользователям
 
-- [Скачать и установить](user/INSTALLATION.md)
-- [Изменения в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0)
-- [Руководство пользователя](user/GUIDE.md) · [Прокси для одного сайта](user/GUIDE.md#выбрать-маршрут-сайта) · [Неполная загрузка страницы](user/GUIDE.md#если-сайт-загружается-не-полностью)
-- [Помощь и сообщения об ошибках](../SUPPORT.md)
-- [Поддержать проект](../DONATE.md)
-- [Политика приватности](release/PRIVACY.md)
-- [Снимки интерфейса 1.3.0](assets/releases/1.3.0/README.md) · [Снимки 1.2.0](assets/releases/1.2.0/README.md)
+| Что нужно сделать | Где посмотреть |
+| --- | --- |
+| Установить или обновить расширение | [Версии и установка](user/INSTALLATION.md) · [Что изменилось в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) |
+| Выбрать источник и настроить подключение | [Первый запуск](user/GUIDE.md#первый-запуск) · [Снимки интерфейса](assets/releases/1.3.0/README.md) |
+| Выбрать прокси для одного сайта | [Режим и область правила](user/GUIDE.md#выбрать-маршрут-сайта) |
+| Разобраться, почему страница открылась частично | [Ресурсы сайта](user/GUIDE.md#если-сайт-загружается-не-полностью) · [Помощь](../SUPPORT.md) |
+| Проверить, какие данные используются | [Политика приватности](release/PRIVACY.md) · [Безопасность](../SECURITY.md) |
 
-Для старого Firefox **0.0.4.0** сохранены отдельные [руководство](user/USER_GUIDE.md),
-[решение проблем](user/TROUBLESHOOTING.md) и [приватность](user/PRIVACY_AND_SECURITY.md).
+[Руководство целиком](user/GUIDE.md) · [Предложить улучшение](../SUPPORT.md#предложить-улучшение-или-сообщить-об-уязвимости) · [Поддержать проект](../DONATE.md)
 
 ## For developers
 
-One product has two equal Manifest V3 targets: Chromium and Firefox.
-They share a release version; store availability is tracked separately.
+- [Contributing](../CONTRIBUTING.md) · [Development](development/DEVELOPMENT.md) · [Repository map](maintainers/DOCUMENTATION_MAP.md)
+- [Chromium and shared code](development/ARCHITECTURE.md) · [Firefox](development/FIREFOX_ARCHITECTURE.md) · [Provider preflight](development/DOMAIN_SOURCE_PREFLIGHT.md)
+- [Testing](development/TESTING.md) · [Browser compatibility and QA](development/BROWSER_COMPATIBILITY.md) · [Security](../SECURITY.md)
+- [Release process](development/RELEASE_PROCESS.md) · [Store materials](release/README.md) · [Current release record](development/releases/1.3.0.md) · [Channel metadata](release-current.json)
 
-- [Contributing](../CONTRIBUTING.md) and [development setup](development/DEVELOPMENT.md)
-- [Chromium/shared architecture](development/ARCHITECTURE.md), [Firefox architecture](development/FIREFOX_ARCHITECTURE.md)
-- [Testing](development/TESTING.md) and [local dataset preflight](development/DOMAIN_SOURCE_PREFLIGHT.md)
-- [Release 1.3.0 artifacts, validation and channel status](development/releases/1.3.0.md)
-- [Release 1.2.1: artifacts, validation and channel status](development/releases/1.2.1.md)
-- [Release 1.2.0: artifacts, validation and channel status](development/releases/1.2.0.md)
-- [Release 1.0.3: artifacts, validation and channel status](development/releases/1.0.3.md)
-- Earlier release records: [1.0.2](development/releases/1.0.2.md), [1.0.1](development/releases/1.0.1.md), [1.0.0](development/releases/1.0.0.md)
-- [Browser compatibility: expected minimums and actual checks](development/BROWSER_COMPATIBILITY.md)
-- [Release process and target naming](development/RELEASE_PROCESS.md)
-- [Store and reviewer materials](release/README.md)
-- [Repository/documentation map](maintainers/DOCUMENTATION_MAP.md)
-- [Security policy](../SECURITY.md)
+## Архив
 
-The [upstream archive](legacy/UPSTREAM_README.md) and Git history retain historical
-material. They do not replace the current installation and development guides.
+Старые описания относятся к своим версиям. Узнать, что доступно сейчас, можно в [инструкции по установке](user/INSTALLATION.md).
+
+- [Выпуски и файлы](https://github.com/aVitomin/runet-censorship-bypass-revived/releases) · [Проверки прошлых версий](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/releases) · [Снимки прошлых версий](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/assets/releases)
+- [Руководства прошлых версий](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/user) · [Старые материалы для магазинов](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release) · [История публикаций](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/STORE_PUBLICATION_CHECKLIST.md)
+- [Исходный проект](legacy/UPSTREAM_README.md) · [Исторические аудиты](legacy/audits/) · [Источники данных](legal/DATA_SOURCES.md)
 
 ## English
 
-Start with [installation](user/INSTALLATION.md#english-summary),
-[the user guide](user/GUIDE.md#english-summary), or [help and bug reports](../SUPPORT.md#english).
-[1.3.0 screenshots](assets/releases/1.3.0/README.md#english) · [1.2.0 screenshots](assets/releases/1.2.0/README.md#english) · [Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0). For development, use the separate
-guides above. Older Firefox **0.0.4.0** has its own documentation.
+[Install or update](user/INSTALLATION.md#english-summary) · [User guide](user/GUIDE.md#english-summary) · [Screenshots](assets/releases/1.3.0/README.md#english) · [Help](../SUPPORT.md#english) · [Privacy](release/PRIVACY.md#english)
+
+See the [current release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0), [development guides](#for-developers) and [archive](#архив).
