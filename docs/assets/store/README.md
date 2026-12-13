@@ -1,6 +1,7 @@
 # 1.0 visual preparation
 
-For current store images, see the [1.2.0 gallery](../releases/1.2.0/README.md#english).
+For current repository images, see the [1.3.0 gallery](../releases/1.3.0/README.md#english).
+See the [store checklist](../../release/STORE_PUBLICATION_CHECKLIST.md) for dated listing verification.
 The captures on this page and in the [1.0 gallery](../releases/1.0/README.md)
 document historical visual preparation.
 

@@ -5,6 +5,24 @@ security and official store-guidance links used by this publication set.
 This dated record does not establish current URL availability.
 Historical/upstream attribution in `docs/legacy/` is not rewritten.
 
+## Store check — 2026-12-13 UTC
+
+- Both [public release files](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0)
+  matched the [1.3.0 checksums](../development/releases/1.3.0.md).
+- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/)
+  returned 1.3.0, file **5398144**. Both locales showed the expected summaries,
+  descriptions, release notes, homepage and support links. The [Russian policy](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/privacy/)
+  and [English policy](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/privacy/)
+  matched their submitted text. All 12 screenshots and 24 captions matched.
+- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph)
+  and its update service returned 1.2.1. The submitted 1.3.0 listing was under
+  review. The [raw policy](https://raw.githubusercontent.com/aVitomin/runet-censorship-bypass-revived/main/docs/release/PRIVACY.md)
+  matched the repository text.
+- The [repository](https://github.com/aVitomin/runet-censorship-bypass-revived),
+  [guide](../user/GUIDE.md), [support](../../SUPPORT.md), [privacy notice](PRIVACY.md),
+  [installation instructions](../user/INSTALLATION.md) and [1.3.0 gallery](../assets/releases/1.3.0/README.md)
+  returned HTTP 200 on the public main branch.
+
 ## Store check — 2026-11-21
 
 [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) and [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) offer **1.1.0**. The public Chrome update service returned 1.1.0 for the existing extension ID, and the Mozilla API reported its 1.1.0 file as public.

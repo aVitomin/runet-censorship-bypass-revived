@@ -2,6 +2,8 @@
 
 [English](#english) · [Руководство](../../../user/GUIDE.md) · [Установка и доступные версии](../../../user/INSTALLATION.md)
 
+[Что изменилось в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0)
+
 **RCB** — сокращение от Runet Censorship Bypass. *Revived* обозначает возрождённую версию проекта.
 
 Снимки сделаны в тестовых профилях до публикации 1.3.0. Сайты вымышленные. На первых двух снимках маршрутизация выключена. В примере «Ресурсы сайта» один запрос завершился с ошибкой. По этой ошибке нельзя установить причину сбоя.
@@ -19,6 +21,8 @@
 ## English
 
 [User guide](../../../user/GUIDE.md#english-summary) · [Installation and available versions](../../../user/INSTALLATION.md#english-summary)
+
+[What changed in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0#what-changed-in-130)
 
 **RCB** stands for Runet Censorship Bypass. *Revived* identifies this edition.
 

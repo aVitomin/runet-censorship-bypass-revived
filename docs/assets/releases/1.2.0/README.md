@@ -1,6 +1,6 @@
 # Снимки интерфейса Revived 1.2.0
 
-[English](#english) · [Руководство](../../../user/GUIDE.md)
+[English](#english) · [Руководство](../../../user/GUIDE.md) · [Снимки интерфейса 1.3.0](../1.3.0/README.md)
 
 На первом снимке в каждом наборе видна панель, открытая кнопкой расширения.
 Остальные кадры показывают настройки. Все адреса на снимках приведены для примера.
@@ -14,6 +14,8 @@
 | Обзор | [Chromium](chromium/ru/05-overview.png) | [Firefox](firefox/ru/05-overview.png) |
 
 ## English
+
+[Interface screenshots for 1.3.0](../1.3.0/README.md#english)
 
 The first image in each set shows the extension's toolbar popup. The other
 images show the settings pages. The screenshots use example site addresses.
