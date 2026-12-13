@@ -263,8 +263,9 @@
         let recoveryStatus = RECOVERY_STATUS.INITIALIZING;
         let failureCode = null;
         let operationQueue = Promise.resolve();
-        let controlLossPersistencePending = false;
+        let pendingControlLossState = null;
         let resurfacedReconciliationPending = false;
+        let pendingFloor = null;
 
         function enqueue(operation) {
 
@@ -272,6 +273,71 @@
           operationQueue = result.catch(() => {});
           return result;
 
+        }
+
+        function enqueuePublication(operation) {
+          return enqueue(async () => {
+            try {
+              return await operation();
+            } finally {
+              pendingFloor = null;
+            }
+          });
+        }
+
+        function watchFloor(floorIdentity, alternateFloor = null) {
+          pendingFloor = {
+            floorIdentity,
+            alternateFloor,
+            lost: Boolean(pendingFloor && pendingFloor.lost),
+          };
+        }
+
+        function matchesOwnedFloor(change, floorIdentity) {
+          try {
+            return Boolean(floorIdentity && ProxyControl.isExactOwnedFloor(change, floorIdentity));
+          } catch (_error) {
+            return false;
+          }
+        }
+
+        async function readPrivateAccess() {
+          try {
+            return await floorControl.checkPrivateAccess();
+          } catch (_error) {
+            return null;
+          }
+        }
+
+        async function readOwnedFloor(floorIdentity) {
+          try {
+            return await floorControl.inspectOwnedFloor(floorIdentity);
+          } catch (_error) {
+            return null;
+          }
+        }
+
+        async function readFloorAccess(floorIdentity) {
+          const owned = await readOwnedFloor(floorIdentity);
+          // Private-access revocation has no proxy-settings change event.
+          return {owned, privateAccess: await readPrivateAccess()};
+        }
+
+        function privateAccessError(access) {
+          if (access && access.ok === true) return null;
+          const error = access && access.error;
+          return error && error.code === ProxyControl.ERRORS.PRIVATE_ACCESS_REQUIRED ?
+            ProxyControl.ERRORS.PRIVATE_ACCESS_REQUIRED :
+            ProxyControl.ERRORS.PRIVATE_ACCESS_CHECK_FAILED;
+        }
+
+        function floorAccessError({privateAccess, owned}) {
+          if (pendingFloor && pendingFloor.lost) return ERRORS.CONTROL_LOSS;
+          if (!owned || owned.ok !== true) {
+            return (owned && owned.error && owned.error.code) ||
+              ProxyControl.ERRORS.PROXY_READ_FAILED;
+          }
+          return privateAccessError(privateAccess);
         }
 
         function clearEphemeralState() {
@@ -312,6 +378,7 @@
 
         function publishSession(runtime, resolveCredentials, status) {
 
+          pendingFloor = null;
           activeSession = Object.freeze({
             datasetRuntime: runtime,
             resolveCredentials,
@@ -461,7 +528,7 @@
 
         }
 
-        async function persistOn(prepared, floorIdentity, floorTransition = false) {
+        async function persistOn(prepared, floorIdentity) {
 
           try {
             return await OffState.writeOnState(storageArea, {
@@ -469,7 +536,6 @@
               providerKey: prepared.providerKey,
               datasetIdentity: prepared.datasetIdentity,
               routingDescriptor: prepared.routingDescriptor,
-              floorTransition,
             });
           } catch (_error) {
             return null;
@@ -537,12 +603,16 @@
           durableState = acquired.durableState;
           runtimeState = DatasetRuntime.STATES.INITIALIZING;
           recoveryStatus = RECOVERY_STATUS.INITIALIZING;
+          watchFloor(acquiredFloor);
 
           try {
             if (afterFloorAcquired) {
               await afterFloorAcquired();
             }
             if (prepared.checkSavedRevision) await prepared.checkSavedRevision();
+            if (pendingFloor.lost) {
+              return rejectFloorAccess(durableState, ERRORS.CONTROL_LOSS);
+            }
             const persistedOn = await persistOn(prepared, acquiredFloor);
             if (!persistedOn) {
               return rollback(ERRORS.DURABLE_ON_PERSIST_FAILED);
@@ -551,12 +621,15 @@
             if (afterDurableOnPersisted) {
               await afterDurableOnPersisted();
             }
+            if (!clearEphemeralState()) {
+              return rollback(ERRORS.EPHEMERAL_CLEAR_FAILED);
+            }
+            const access = await readFloorAccess(acquiredFloor);
+            const accessError = floorAccessError(access);
+            if (accessError) return rejectFloorAccess(durableState, accessError);
             if (exactRuntime.runtime.getState() !==
                 DatasetRuntime.STATES.READY) {
               return rollback(ERRORS.DATASET_NOT_READY);
-            }
-            if (!clearEphemeralState()) {
-              return rollback(ERRORS.EPHEMERAL_CLEAR_FAILED);
             }
             publishSession(
                 exactRuntime.runtime,
@@ -595,29 +668,24 @@
 
           async function checkPromotionAccess() {
 
-            let privateAccess;
-            let owned;
-            try {
-              privateAccess = await floorControl.checkPrivateAccess();
-              owned = await floorControl.inspectOwnedFloor(previousState.floorIdentity);
-            } catch (_error) {
-              clearEphemeralState();
-              setUnavailable(ERRORS.ACTIVATION_FAILED);
-              return errorResult(ERRORS.ACTIVATION_FAILED);
-            }
+            const owned = await readOwnedFloor(previousState.floorIdentity);
             if (activeSession !== previousSession || durableState !== previousState) {
               return errorResult(ERRORS.CONTROL_LOSS);
             }
-            if (!owned || !owned.ok) {
-              clearEphemeralState();
-              setUnavailable(ERRORS.CONTROL_LOSS, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
+            if (!owned || owned.ok !== true) {
+              const code = (owned && owned.error && owned.error.code) ||
+                ProxyControl.ERRORS.PROXY_READ_FAILED;
+              if (code === ProxyControl.ERRORS.OWNERSHIP_MISMATCH) {
+                observeControlLoss(previousState);
+                return errorResult(ERRORS.CONTROL_LOSS);
+              }
+              return rejectFloorAccess(previousState, code);
+            }
+            const code = privateAccessError(await readPrivateAccess());
+            if (activeSession !== previousSession || durableState !== previousState) {
               return errorResult(ERRORS.CONTROL_LOSS);
             }
-            if (!privateAccess || !privateAccess.ok) {
-              const code = privateAccess && privateAccess.error &&
-                privateAccess.error.code === ProxyControl.ERRORS.PRIVATE_ACCESS_REQUIRED ?
-                ProxyControl.ERRORS.PRIVATE_ACCESS_REQUIRED :
-                ProxyControl.ERRORS.PRIVATE_ACCESS_CHECK_FAILED;
+            if (code) {
               clearEphemeralState();
               setUnavailable(code, RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS);
               return errorResult(code);
@@ -643,11 +711,13 @@
             writing = true;
             const nextState = await persistOn(prepared, previousState.floorIdentity);
             if (!nextState) throw new Error(ERRORS.DURABLE_ON_PERSIST_FAILED);
+            if (prepared.checkSavedRevision) await prepared.checkSavedRevision();
             const finalAccess = await checkPromotionAccess();
             if (!finalAccess.ok) return finalAccess;
-            if (prepared.checkSavedRevision) await prepared.checkSavedRevision();
-            if (activeSession !== previousSession ||
-                exactRuntime.runtime.getState() !== DatasetRuntime.STATES.READY) {
+            if (activeSession !== previousSession || durableState !== previousState) {
+              return errorResult(ERRORS.CONTROL_LOSS);
+            }
+            if (exactRuntime.runtime.getState() !== DatasetRuntime.STATES.READY) {
               throw new Error(ERRORS.CONTROL_LOSS);
             }
             durableState = nextState;
@@ -671,70 +741,102 @@
           const floor = Object.assign({}, previousState.floorIdentity, {
             proxyDNS: prepared.providerKey !== 'antizapret-local',
           });
+          const rollbackState = Object.assign({}, previousState, {floorTransition: true});
+          let targetWriteAttempted = false;
           activeSession = null;
           runtimeState = DatasetRuntime.STATES.INITIALIZING;
           recoveryStatus = RECOVERY_STATUS.INITIALIZING;
+          watchFloor(floor, previousState.floorIdentity);
           try {
             if (!clearEphemeralState()) throw new Error(ERRORS.EPHEMERAL_CLEAR_FAILED);
-            durableState = await OffState.writeOnState(storageArea,
-                Object.assign({}, previousState, {floorTransition: true}));
+            durableState = await OffState.writeOnState(storageArea, rollbackState);
+            if (pendingFloor.lost) throw new Error(ERRORS.CONTROL_LOSS);
             if (!(await floorControl.updateOwnedFloorDns(floor)).ok) {
               throw new Error(ERRORS.CONTROL_LOSS);
             }
-            if (!(await floorControl.checkPrivateAccess()).ok) throw new Error(ERRORS.CONTROL_LOSS);
+            watchFloor(floor);
+            if (pendingFloor.lost) throw new Error(ERRORS.CONTROL_LOSS);
             if (prepared.checkSavedRevision) await prepared.checkSavedRevision();
+            const accessError = floorAccessError(await readFloorAccess(floor));
+            if (accessError) throw new Error(accessError);
             if (exactRuntime.runtime.getState() !== DatasetRuntime.STATES.READY) {
               throw new Error(ERRORS.DATASET_NOT_READY);
             }
-            const nextState = await persistOn(prepared, floor, true);
+            targetWriteAttempted = true;
+            const nextState = await persistOn(prepared, floor);
             if (!nextState) throw new Error(ERRORS.DURABLE_ON_PERSIST_FAILED);
-            if (!(await floorControl.inspectOwnedFloor(floor)).ok ||
-                !(await floorControl.checkPrivateAccess()).ok) {
-              // Keep protected intent even if the target source normally goes OFF on control loss.
-              durableState = nextState;
-              throw new Error(ERRORS.CONTROL_LOSS);
-            }
-            const committed = Object.assign({}, nextState);
-            delete committed.floorTransition;
-            durableState = await OffState.writeOnState(storageArea, committed);
-            if (!(await floorControl.inspectOwnedFloor(floor)).ok) {
-              durableState = await OffState.writeOnState(storageArea, nextState);
-              throw new Error(ERRORS.CONTROL_LOSS);
+            durableState = nextState;
+            const finalError = floorAccessError(await readFloorAccess(floor));
+            if (finalError) throw new Error(finalError);
+            if (exactRuntime.runtime.getState() !== DatasetRuntime.STATES.READY) {
+              throw new Error(ERRORS.DATASET_NOT_READY);
             }
             publishSession(
                 exactRuntime.runtime, prepared.resolveCredentials, RECOVERY_STATUS.ACTIVE,
             );
             return {ok: true, status: RESULTS.ACTIVE, dataset: exactRuntime.selected};
           } catch (error) {
-            const code = error && error.code || error && error.message || ERRORS.ACTIVATION_FAILED;
-            try {
-              await recoverOnState(durableState);
-            } catch (_error) {
-              setUnavailable(ERRORS.ACTIVATION_FAILED);
+            if (targetWriteAttempted) {
+              // The write may have reached storage even if its reply failed.
+              // Leave only the previous generation eligible for boot recovery.
+              try {
+                durableState = await OffState.writeOnState(storageArea, rollbackState);
+              } catch (_error) {
+                setUnavailable(ERRORS.DURABLE_ON_PERSIST_FAILED);
+                return errorResult(ERRORS.DURABLE_ON_PERSIST_FAILED, {floorRetained: true});
+              }
             }
-            return errorResult(code);
+            const code = pendingFloor.lost ? ERRORS.CONTROL_LOSS :
+              error && (error.code || error.message) || ERRORS.ACTIVATION_FAILED;
+            return rejectFloorAccess(rollbackState, code);
           }
+        }
+
+        async function commitFloorTransition(state) {
+          const access = await readFloorAccess(state.floorIdentity);
+          if (floorAccessError(access)) return access;
+          const committed = Object.assign({}, state);
+          delete committed.floorTransition;
+          durableState = await OffState.writeOnState(storageArea, committed);
+          return readFloorAccess(state.floorIdentity);
+        }
+
+        async function rejectCommittedFloorTransition(state, code, recovery = false) {
+          if (durableState !== state) {
+            try {
+              durableState = await OffState.writeOnState(storageArea, state);
+            } catch (_error) {
+              setUnavailable(ERRORS.DURABLE_ON_PERSIST_FAILED);
+              return errorResult(ERRORS.DURABLE_ON_PERSIST_FAILED, {floorRetained: true});
+            }
+          }
+          return rejectFloorAccess(state, code, recovery);
         }
 
         async function transitionLostFloorToOff(floorIdentity) {
 
+          let next;
           try {
-            const next = await OffState.writeOffState(
+            next = await OffState.writeOffState(
                 storageArea,
                 floorIdentity,
             );
-            clearEphemeralState();
-            setOff(next);
-            return true;
           } catch (_error) {
-            setUnavailable(ERRORS.DURABLE_OFF_PERSIST_FAILED);
+            setUnavailable(ERRORS.DURABLE_OFF_PERSIST_FAILED, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
             return false;
           }
+          clearEphemeralState();
+          setOff(next);
+          pendingFloor = null;
+          // A matching ownership event may already have arrived while the
+          // publication watch was active. Later events take the usual OFF path.
+          const owned = await readOwnedFloor(floorIdentity);
+          if (owned && owned.ok === true) await reconcileResurfacedFloorNow(floorIdentity);
+          return true;
 
         }
 
         async function holdAntizapretControlLoss(state) {
-          setUnavailable(ERRORS.CONTROL_LOSS, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
           try {
             durableState = await OffState.writeOnState(storageArea,
                 Object.assign({}, state, {controlLossBlocked: true}));
@@ -745,6 +847,38 @@
           return errorResult(ERRORS.CONTROL_LOSS, {floorRetained: true});
         }
 
+        function withdrawForControlLoss() {
+          setUnavailable(ERRORS.CONTROL_LOSS, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
+          clearEphemeralState();
+        }
+
+        async function persistControlLoss(state, recovery = false) {
+          if (state.floorTransition) {
+            return errorResult(ERRORS.CONTROL_LOSS, {floorRetained: true});
+          }
+          if (state.providerKey === 'antizapret-local') return holdAntizapretControlLoss(state);
+          const transitioned = await transitionLostFloorToOff(state.floorIdentity);
+          return errorResult(transitioned ?
+            (recovery ? ERRORS.RECOVERY_FLOOR_MISMATCH : ERRORS.CONTROL_LOSS) :
+            ERRORS.DURABLE_OFF_PERSIST_FAILED, {
+            transitionedToOff: transitioned,
+            floorRetained: Boolean(durableState.floorIdentity),
+          });
+        }
+
+        async function rejectFloorAccess(state, code, recovery = false) {
+          if (code === ERRORS.CONTROL_LOSS || code === ProxyControl.ERRORS.OWNERSHIP_MISMATCH) {
+            withdrawForControlLoss();
+            return persistControlLoss(state, recovery);
+          }
+          clearEphemeralState();
+          const denied = code === ProxyControl.ERRORS.PRIVATE_ACCESS_REQUIRED;
+          const reportedCode = denied && recovery ? RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS : code;
+          setUnavailable(reportedCode, denied ?
+            RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS : RECOVERY_STATUS.FAILED);
+          return errorResult(reportedCode, {floorRetained: true});
+        }
+
         async function recoverOnState(state) {
 
           if (state.controlLossBlocked) {
@@ -752,62 +886,29 @@
             return errorResult(ERRORS.CONTROL_LOSS, {floorRetained: true});
           }
 
+          watchFloor(state.floorIdentity, state.floorTransition ?
+            Object.assign({}, state.floorIdentity, {proxyDNS: !state.floorIdentity.proxyDNS}) :
+            null);
           if (state.floorTransition) {
             let restored;
             try {
-              const access = await floorControl.checkPrivateAccess();
-              if (!access.ok) {
-                setUnavailable(access.error.code, RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS);
-                return access;
-              }
+              const accessError = privateAccessError(await readPrivateAccess());
+              if (pendingFloor.lost) return rejectFloorAccess(state, ERRORS.CONTROL_LOSS, true);
+              if (accessError) return rejectFloorAccess(state, accessError, true);
               restored = await floorControl.updateOwnedFloorDns(state.floorIdentity);
             } catch (_error) {
               setUnavailable(ERRORS.ACTIVATION_FAILED);
               return errorResult(ERRORS.ACTIVATION_FAILED, {floorRetained: true});
             }
-            if (!restored.ok) {
-              setUnavailable(ERRORS.CONTROL_LOSS, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
-              return errorResult(ERRORS.CONTROL_LOSS, {floorRetained: true});
+            if (!restored || restored.ok !== true) {
+              return rejectFloorAccess(state, ERRORS.CONTROL_LOSS, true);
             }
+            watchFloor(state.floorIdentity);
           }
 
-          const privateAccess = await floorControl.checkPrivateAccess();
-          const owned = await floorControl.inspectOwnedFloor(
-              state.floorIdentity,
-          );
-          if (!owned || owned.ok !== true) {
-            if (owned && owned.error &&
-                owned.error.code === ProxyControl.ERRORS.OWNERSHIP_MISMATCH) {
-              if (state.floorTransition) {
-                setUnavailable(ERRORS.CONTROL_LOSS, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
-                return errorResult(ERRORS.CONTROL_LOSS, {floorRetained: true});
-              }
-              if (state.providerKey === 'antizapret-local') return holdAntizapretControlLoss(state);
-              const transitioned = await transitionLostFloorToOff(
-                  state.floorIdentity,
-              );
-              return errorResult(transitioned ?
-                ERRORS.RECOVERY_FLOOR_MISMATCH :
-                ERRORS.DURABLE_OFF_PERSIST_FAILED, {
-                transitionedToOff: transitioned,
-              });
-            }
-            const code = owned && owned.error && owned.error.code ?
-              owned.error.code : ProxyControl.ERRORS.PROXY_READ_FAILED;
-            setUnavailable(code);
-            return errorResult(code, {floorRetained: true});
-          }
-          if (!privateAccess || privateAccess.ok !== true) {
-            const code = privateAccess && privateAccess.error &&
-              privateAccess.error.code ===
-                ProxyControl.ERRORS.PRIVATE_ACCESS_REQUIRED ?
-              RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS :
-              ProxyControl.ERRORS.PRIVATE_ACCESS_CHECK_FAILED;
-            setUnavailable(code, code === RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS ?
-              RECOVERY_STATUS.BLOCKED_PRIVATE_ACCESS :
-              RECOVERY_STATUS.FAILED);
-            return errorResult(code, {floorRetained: true});
-          }
+          const access = await readFloorAccess(state.floorIdentity);
+          const accessError = floorAccessError(access);
+          if (accessError) return rejectFloorAccess(state, accessError, true);
           if (state.providerKey === 'antizapret-local' && state.floorIdentity.proxyDNS) {
             // The earlier local-helper build persisted this same source with remote DNS.
             durableState = await OffState.writeOnState(storageArea, Object.assign({}, state, {
@@ -866,28 +967,23 @@
               floorRetained: true,
             });
           }
-          if (state.floorTransition || state.providerKey === 'antizapret-local') {
-            const live = await floorControl.inspectOwnedFloor(state.floorIdentity);
-            if (!live || !live.ok) {
-              if (!state.floorTransition) return holdAntizapretControlLoss(state);
-              setUnavailable(ERRORS.CONTROL_LOSS, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
-              return errorResult(ERRORS.CONTROL_LOSS, {floorRetained: true});
-            }
-            if (state.floorTransition) {
-              try {
-                const committed = Object.assign({}, state);
-                delete committed.floorTransition;
-                durableState = await OffState.writeOnState(storageArea, committed);
-                if (!(await floorControl.inspectOwnedFloor(state.floorIdentity)).ok) {
-                  durableState = await OffState.writeOnState(storageArea, state);
-                  setUnavailable(ERRORS.CONTROL_LOSS, RECOVERY_STATUS.BLOCKED_CONTROL_LOSS);
-                  return errorResult(ERRORS.CONTROL_LOSS, {floorRetained: true});
-                }
-              } catch (_error) {
-                setUnavailable(ERRORS.DURABLE_ON_PERSIST_FAILED);
-                return errorResult(ERRORS.DURABLE_ON_PERSIST_FAILED, {floorRetained: true});
-              }
-            }
+          let finalAccess;
+          try {
+            finalAccess = state.floorTransition ?
+              await commitFloorTransition(state) : await readFloorAccess(state.floorIdentity);
+          } catch (_error) {
+            setUnavailable(ERRORS.DURABLE_ON_PERSIST_FAILED);
+            return errorResult(ERRORS.DURABLE_ON_PERSIST_FAILED, {floorRetained: true});
+          }
+          const finalError = floorAccessError(finalAccess);
+          if (finalError) {
+            return state.floorTransition ?
+              rejectCommittedFloorTransition(state, finalError, true) :
+              rejectFloorAccess(state, finalError, true);
+          }
+          if (exactRuntime.runtime.getState() !== DatasetRuntime.STATES.READY) {
+            setUnavailable(ERRORS.DATASET_NOT_READY);
+            return errorResult(ERRORS.DATASET_NOT_READY, {floorRetained: true});
           }
           publishSession(
               exactRuntime.runtime,
@@ -1003,30 +1099,18 @@
 
         }
 
-        async function persistControlLossOff(floorIdentity) {
+        function observeControlLoss(state) {
+          withdrawForControlLoss();
+          pendingControlLossState = state;
+        }
 
+        async function persistObservedControlLoss(state) {
+          if (pendingControlLossState !== state) return errorResult(ERRORS.CONTROL_LOSS);
           try {
-            const next = await OffState.writeOffState(
-                storageArea,
-                floorIdentity,
-            );
-            clearEphemeralState();
-            setOff(next);
-            return errorResult(ERRORS.CONTROL_LOSS, {
-              transitionedToOff: true,
-              floorRetained: true,
-            });
-          } catch (_error) {
-            activeSession = null;
-            runtimeState = DatasetRuntime.STATES.FAILED;
-            recoveryStatus = RECOVERY_STATUS.BLOCKED_CONTROL_LOSS;
-            failureCode = ERRORS.DURABLE_OFF_PERSIST_FAILED;
-            return errorResult(ERRORS.DURABLE_OFF_PERSIST_FAILED, {
-              transitionedToOff: false,
-              floorRetained: true,
-            });
+            return durableState === state ? await persistControlLoss(state) :
+              errorResult(ERRORS.CONTROL_LOSS);
           } finally {
-            controlLossPersistencePending = false;
+            pendingControlLossState = null;
           }
 
         }
@@ -1095,51 +1179,38 @@
 
         function handleProxySettingsChange(change) {
 
+          if (pendingFloor) {
+            // A later matching observation must not revive this publication.
+            if (!matchesOwnedFloor(change, pendingFloor.floorIdentity) &&
+                !matchesOwnedFloor(change, pendingFloor.alternateFloor)) {
+              pendingFloor.lost = true;
+              return errorResult(ERRORS.CONTROL_LOSS);
+            }
+            return {ok: true, status: recoveryStatus};
+          }
           const state = durableState;
           const floorIdentity = state && state.floorIdentity;
-          let exactOwnedFloor = false;
-          try {
-            exactOwnedFloor = Boolean(floorIdentity &&
-              ProxyControl.isExactOwnedFloor(change, floorIdentity));
-          } catch (_error) {
-            exactOwnedFloor = false;
-          }
-          if (activeSession &&
-              currentRuntimeState() === DatasetRuntime.STATES.READY) {
+          const exactOwnedFloor = matchesOwnedFloor(change, floorIdentity);
+          if (state && state.intent === OffState.ON &&
+              !state.floorTransition && !state.controlLossBlocked) {
             if (exactOwnedFloor) {
-              return {ok: true, status: RESULTS.CONTROL_RETAINED};
+              return {ok: true, status: activeSession ? RESULTS.CONTROL_RETAINED : recoveryStatus};
             }
-
-            // This phase is intentionally synchronous: no storage, proxy API,
-            // Promise or network operation may precede session withdrawal.
-            activeSession = null;
-            runtimeState = DatasetRuntime.STATES.FAILED;
-            recoveryStatus = RECOVERY_STATUS.BLOCKED_CONTROL_LOSS;
-            failureCode = ERRORS.CONTROL_LOSS;
-            clearEphemeralState();
-            if (state.providerKey === 'antizapret-local') {
-              return errorResult(ERRORS.CONTROL_LOSS, {
-                reconciliation: enqueue(() => durableState === state ?
-                  holdAntizapretControlLoss(state) : null),
-              });
-            }
-            if (!floorIdentity || controlLossPersistencePending) {
+            if (pendingControlLossState === state) {
               return errorResult(ERRORS.CONTROL_LOSS, {
                 reconciliation: operationQueue,
               });
             }
-            controlLossPersistencePending = true;
+            // Withdraw synchronously before queuing storage or proxy work.
+            observeControlLoss(state);
             return errorResult(ERRORS.CONTROL_LOSS, {
-              reconciliation: enqueue(() =>
-                persistControlLossOff(floorIdentity)),
+              reconciliation: enqueue(() => persistObservedControlLoss(state)),
             });
           }
 
           const mayReconcileResurfacedFloor = Boolean(
               floorIdentity &&
-              (state.intent === OffState.OFF ||
-                (recoveryStatus === RECOVERY_STATUS.BLOCKED_CONTROL_LOSS &&
-                  controlLossPersistencePending)) &&
+              state.intent === OffState.OFF &&
               exactOwnedFloor,
           );
           if (mayReconcileResurfacedFloor) {
@@ -1170,12 +1241,21 @@
         return Object.freeze({
           activatePrepared(input) {
 
-            return enqueue(() => activatePreparedNow(input));
+            return enqueuePublication(() => activatePreparedNow(input));
 
           },
           replacePrepared(input) {
 
-            return enqueue(() => replacePreparedNow(input));
+            return enqueuePublication(async () => {
+              const state = durableState;
+              const result = await replacePreparedNow(input);
+              // An event can interrupt the replacement after its ON write.
+              // Persist the loss here before promotion recovery reads storage.
+              if (state && pendingControlLossState === state) {
+                return persistObservedControlLoss(state);
+              }
+              return result;
+            });
 
           },
           requireRecovery() {
@@ -1198,7 +1278,7 @@
           credentialResolverForRequest,
           initializeFromDurable() {
 
-            return enqueue(initializeFromDurableNow);
+            return enqueuePublication(initializeFromDurableNow);
 
           },
           handleProxySettingsChange,

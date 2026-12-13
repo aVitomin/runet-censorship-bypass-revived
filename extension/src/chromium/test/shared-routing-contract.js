@@ -319,6 +319,15 @@ const FIXTURES = Object.freeze([
     expectedPacResult: 'DIRECT',
   },
   {
+    name: 'a disabled whitelist row does not create a whitelist miss',
+    host: 'outside.test',
+    pacMods: {whitelist: [{pattern: 'inside.test', enabled: false}]},
+    providerResult: PROVIDER_PROXY,
+    providerSource: 'PROVIDER_MATCH',
+    expectedSource: 'PROVIDER_MATCH',
+    expectedPacResult: PROVIDER_PROXY,
+  },
+  {
     name: 'fresh defaults use both onion-only Tor connections before provider',
     host: 'service.onion',
     pacMods: {},
@@ -832,6 +841,96 @@ Mocha.describe('browser-neutral routing contract', function() {
       code: 'CREDENTIAL_VALUE_FORBIDDEN',
     });
     Chai.expect(decision).not.to.have.any.keys('candidates', 'username');
+
+  });
+
+  Mocha.it('projects the winning stored pattern and refuses bulk changes on overlaps', async function() {
+
+    const host = 'test.team.example.org';
+    const child = {pattern: host, action: 'PROXY'};
+    const parent = {pattern: '*.team.example.org', action: 'DIRECT'};
+    const mods = {exceptions: [child], rules: [parent],
+      torBrowser: {enabled: true, useForProxyRules: true}};
+    const state = global.mv3SiteScope.getHostRuleState(mods, host);
+    Chai.expect(state).to.include({mode: 'direct', pattern: parent.pattern, overlap: true});
+    Chai.expect(evaluatePac((await cook(mods, PROVIDER_PROXY)).cookedPacData, host)).to.equal('DIRECT');
+    Chai.expect(Routing.decideRoute({hostname: host,
+      rules: {direct: [parent], proxy: [child]}}).source)
+        .to.equal('EXPLICIT_DIRECT');
+    Chai.expect(() => global.mv3SiteScope.setHostMode(mods, host, 'auto', 'host'))
+        .to.throw('SITE_RULE_OVERLAP');
+    Chai.expect(mods.rules).to.deep.equal([parent]);
+
+  });
+
+  Mocha.it('edits the original bucket and preserves disabled rules and annotations', async function() {
+
+    const host = 'test.team.example.org';
+    const pattern = '*.team.example.org';
+    const mods = {exceptions: [{pattern, action: 'DIRECT', enabled: false}],
+      rules: [{pattern, action: 'PROXY', note: 'keep'}], torBrowser: {enabled: true, useForProxyRules: true}};
+    const scope = global.mv3SiteScope;
+    Chai.expect(scope.getHostRuleState(mods, host)).to.include({mode: 'proxy', pattern, legacy: true});
+    const sibling = 'other.team.example.org';
+    Chai.expect(evaluatePac((await cook(mods, PROVIDER_PROXY)).cookedPacData, sibling))
+        .to.equal(TOR_BROWSER);
+    const narrowed = scope.setHostMode(mods, host, 'direct', 'host');
+    Chai.expect(narrowed.rules[0]).to.include({pattern: host, note: 'keep', action: 'DIRECT'});
+    Chai.expect(narrowed.exceptions[0].enabled).to.equal(false);
+    const cooked = await cook(narrowed, PROVIDER_PROXY);
+    Chai.expect(evaluatePac(cooked.cookedPacData, host)).to.equal('DIRECT');
+    Chai.expect(evaluatePac(cooked.cookedPacData, sibling)).to.equal(PROVIDER_PROXY);
+    const cleared = scope.setHostMode(mods, host, 'auto', 'domain');
+    Chai.expect(cleared.rules).to.have.length(0);
+    Chai.expect(cleared.exceptions[0].enabled).to.equal(false);
+    Chai.expect(scope.getHostRuleState(cleared, host).mode).to.equal('auto');
+
+  });
+
+  Mocha.it('keeps global PAC decisions out of one-site edits', async function() {
+
+    const mods = {rules: [{pattern: '*', action: 'DIRECT'}]};
+    const host = 'one.example.org';
+    const scope = global.mv3SiteScope;
+    const cooked = await cook(mods, PROVIDER_PROXY);
+    Chai.expect(evaluatePac(cooked.cookedPacData, host)).to.equal('DIRECT');
+    Chai.expect(scope.getHostRuleState(mods, host)).to.include({mode: 'direct', pattern: '*'});
+    Chai.expect(() => scope.setHostMode(mods, host, 'proxy', 'host')).to.throw('SITE_RULE_OVERLAP');
+    Chai.expect(Routing.domainHasRules('*.example.org', ['other.example.org'])).to.equal(true);
+    Chai.expect(Routing.domainHasRules('*.example.org', [
+      'unrelated.org', 'notexample.org', {enabled: false, pattern: '*.other.example.org'},
+    ])).to.equal(false);
+
+  });
+
+  Mocha.it('keeps malformed legacy wildcards inactive for routing and one-site edits', async function() {
+
+    const host = 'one.example.org';
+    const scope = global.mv3SiteScope;
+    for (const pattern of ['*.', '*..', '* .', '[*]']) {
+      const mods = {rules: [{pattern, action: 'PROXY'}]};
+      const cooked = await cook(mods, PROVIDER_PROXY);
+      Chai.expect(cooked.ok, pattern).to.equal(true);
+      Chai.expect(evaluatePac(cooked.cookedPacData, host)).to.equal(PROVIDER_PROXY);
+      Chai.expect(scope.getHostRuleState(mods, host)).to.include({mode: 'auto'});
+      Chai.expect(scope.normalizeRulePattern(pattern)).to.equal('');
+      const edited = scope.setHostMode(mods, host, 'direct', 'host');
+      Chai.expect(edited.rules[0]).to.include({pattern, action: 'PROXY'});
+      Chai.expect(scope.getHostRuleState(edited, host)).to.include({mode: 'direct', pattern: host});
+      Chai.expect(Routing.matchingSiteRule(host, {proxy: [pattern]})).to.equal(null);
+    }
+
+    const pattern = '*.example.org.';
+    const mods = {rules: [{pattern, action: 'DIRECT'}]};
+    const cooked = await cook(mods, PROVIDER_PROXY);
+    Chai.expect(evaluatePac(cooked.cookedPacData, `${host}.`)).to.equal('DIRECT');
+    Chai.expect(scope.getHostRuleState(mods, `${host}.`)).to.include({mode: 'direct',
+      pattern: '*.example.org'});
+    Chai.expect(scope.setHostMode(mods, host, 'auto', 'domain').rules).to.have.length(0);
+    Chai.expect(Routing.matchingSiteRule(host, {direct: [pattern]})).to.deep.equal({
+      mode: 'DIRECT', pattern: '*.example.org',
+    });
+    Chai.expect(Routing.matchingSiteRule(host, {direct: ['*']})).to.equal(null);
 
   });
 

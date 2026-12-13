@@ -295,6 +295,36 @@ describe('Firefox fail-closed routing adapter', function() {
 
   });
 
+  it('does not retry the configured chain when the provider supplies it again', function() {
+
+    const first = candidate('first', 'SOCKS5', 'proxy.test', 1080);
+    const second = candidate('second', 'HTTPS', 'backup.test', 443);
+    const variant = (patch) => Object.assign({}, first, patch);
+    const input = {
+      hostname: 'site.test',
+      flags: {ownProxiesOnlyForOwnSites: false},
+      candidateGroups: {configured: {own: [first, second]}},
+      provider: proxyDecision([variant({id: 'alias'}), second]),
+    };
+    const decide = () => Routing.decideRoute(input);
+    Assert.deepStrictEqual(decide().candidates.map((item) => item.id), ['first', 'second']);
+    Assert.strictEqual(Adapter.convertDecision(decide()).callbackBudget, 2);
+    input.provider.candidates = [
+      variant({proxyDNS: false}), variant({failoverTimeoutSeconds: 4}),
+    ];
+    Assert.strictEqual(Adapter.convertDecision(decide()).callbackBudget, 4);
+    input.provider.candidates = [variant({authRef: 'different'})];
+    Assert.strictEqual(decide().candidates.length, 3);
+    Assert.strictEqual(Adapter.convertDecision(decide()), null);
+    input.flags.ownProxiesOnlyForOwnSites = true;
+    Assert.strictEqual(decide().candidates.length, 1);
+    input.provider = DIRECT_DECISION;
+    Assert.strictEqual(decide().kind, 'DIRECT');
+    input.flags.ownProxiesOnlyForOwnSites = false;
+    Assert.strictEqual(decide().candidates.length, 2);
+
+  });
+
   it('budgets each ordered proxy callback and cancels terminal fallback', function() {
 
     const adapter = adapterForDecision(proxyDecision([

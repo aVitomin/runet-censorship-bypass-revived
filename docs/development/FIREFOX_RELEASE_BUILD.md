@@ -22,7 +22,7 @@ Use Node.js 22 and a clean checkout. From the repository root:
 
 ```powershell
 $Project = '.\extension'
-npm ci --prefix $Project
+npm ci --prefix $Project --ignore-scripts
 node .\scripts\verify-docs.mjs
 node .\scripts\verify-supply-chain.mjs
 npm --prefix $Project run verify:firefox

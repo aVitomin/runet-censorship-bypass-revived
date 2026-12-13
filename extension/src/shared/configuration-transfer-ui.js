@@ -14,7 +14,7 @@
 
     const state = {busy: false, preview: null, text: null, message: null, error: null};
     const notify = () => options.changed && options.changed();
-    async function run(operation) {
+    async function run(operation, failureCode) {
 
       if (state.busy) return;
       state.busy = true;
@@ -22,7 +22,10 @@
       state.message = null;
       notify();
       try { return await operation(); } catch (error) {
-        state.error = error && error.code || 'TRANSFER_INVALID';
+        const code = error && error.code;
+        state.error = failureCode === 'TRANSFER_SETTINGS_EXPORT_FAILED' &&
+          code === 'TRANSFER_LIMIT' ? 'TRANSFER_EXPORT_LIMIT' :
+          failureCode || code || 'TRANSFER_INVALID';
       } finally { state.busy = false; notify(); }
 
     }
@@ -65,7 +68,7 @@
         const value = await options.call('export', {support});
         await options.download(value, support);
         state.message = support ? 'transferSupportExported' : 'transferExported';
-      }),
+      }, support ? 'TRANSFER_SUPPORT_EXPORT_FAILED' : 'TRANSFER_SETTINGS_EXPORT_FAILED'),
       cancel() { state.preview = null; state.text = null; notify(); },
     };
 
@@ -76,62 +79,102 @@
     const document = parent.ownerDocument;
     const t = options.t;
     const model = options.model;
-    const add = (tag, text, className) => {
+    const add = (tag, text, className, container = parent) => {
       const node = document.createElement(tag);
       if (text) node.textContent = text;
       if (className) node.className = className;
-      parent.appendChild(node);
+      container.appendChild(node);
       return node;
     };
-    const button = (label, action) => {
-      const node = add('button', t(label), 'ui-button');
+    const button = (container, label, action) => {
+      const node = add('button', t(label), 'ui-button', container);
       node.type = 'button';
-      node.addEventListener('click', action);
-      node.disabled = model.state.busy;
+      node.addEventListener('click', () => {
+        if (!model.state.busy) return action();
+      });
       return node;
     };
+
+    if (options.heading !== false) {
+      add('h2', t('transferTitle'));
+      add('p', t('transferHelp'), 'muted');
+    }
+    const exports = add('div', null, 'action-row actions');
+    const settings = button(exports, 'transferExport', () => model.export(false));
+    const support = button(exports, 'transferSupport', () => model.export(true));
+    const issue = add('a', t('transferSupportIssueLink'), null, exports);
+    issue.href = 'https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new/choose';
+    issue.target = '_blank';
+    issue.rel = 'noopener noreferrer';
+    add('p', t('transferSupportHelp'), 'muted');
+
+    const label = add('label', t('transferImport'));
+    const file = document.createElement('input');
+    label.appendChild(file);
+    file.type = 'file';
+    file.accept = '.json,application/json';
+    file.setAttribute('aria-label', t('transferImport'));
+    file.addEventListener('click', (event) => {
+      if (model.state.busy) event.preventDefault();
+    });
+    file.addEventListener('change', () => {
+      const selection = file.files[0];
+      file.value = '';
+      if (selection && !model.state.busy) return model.preview(selection);
+    });
+
+    const preview = add('div');
+    add('h3', t('transferPreview'), null, preview);
+    const details = add('div', null, null, preview);
+    add('p', t('transferReplaceWarning'), 'warning', preview);
+    const confirm = button(preview, 'transferConfirm', () => model.confirm());
+    const cancel = button(preview, 'transferCancel', () => model.cancel());
+    const status = add('p', null, 'status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    const errors = {
+      TRANSFER_VERSION: 'transferVersion',
+      TRANSFER_LIMIT: 'transferLimit',
+      TRANSFER_EXPORT_LIMIT: 'transferExportLimit',
+      TRANSFER_FIREFOX_RULE_LIMIT: 'transferFirefoxRuleLimit',
+      TRANSFER_FIREFOX_PROXY_ROLE_LIMIT: 'transferFirefoxProxyRoleLimit',
+      TRANSFER_SOCKS4A_UNSUPPORTED: 'transferSocks4aUnsupported',
+      TRANSFER_GLOBAL_UNSUPPORTED: 'transferGlobalUnsupported',
+      TRANSFER_DRAFT: 'transferDraft',
+      TRANSFER_NO_CONFIGURATION: 'transferNoConfiguration',
+      SAVED_REVISION_CHANGED: 'transferConflict',
+      SETTINGS_REVISION_CONFLICT: 'transferConflict',
+      STALE_REVISION: 'transferConflict',
+      TRANSFER_SETTINGS_EXPORT_FAILED: 'transferSettingsExportFailed',
+      TRANSFER_SUPPORT_EXPORT_FAILED: 'transferSupportExportFailed',
+    };
+    let renderedPreview = null;
     function render() {
 
-      parent.replaceChildren();
-      if (options.heading !== false) {
-        add('h2', t('transferTitle'));
-        add('p', t('transferHelp'), 'muted');
-      }
-      button('transferExport', () => model.export(false));
-      button('transferSupport', () => model.export(true));
-      add('p', t('transferSupportHelp'), 'muted');
-      const label = add('label', t('transferImport'));
-      const file = document.createElement('input');
-      label.appendChild(file);
-      file.type = 'file';
-      file.accept = '.json,application/json';
-      file.setAttribute('aria-label', t('transferImport'));
-      file.disabled = model.state.busy;
-      file.addEventListener('change', () => {
-        if (file.files[0]) model.preview(file.files[0]);
-      });
       const state = model.state;
-      if (state.preview) {
+      // Busy controls keep their focus while their handlers reject another action.
+      [settings, support, file, confirm, cancel].forEach((control) =>
+        control.setAttribute('aria-disabled', String(state.busy)),
+      );
+      const restoreFileFocus = !state.preview && preview.contains(document.activeElement);
+      preview.hidden = !state.preview;
+      const previewChanged = state.preview !== renderedPreview;
+      if (previewChanged) details.replaceChildren();
+      if (previewChanged && state.preview) {
         const summary = state.preview.summary;
-        add('h3', t('transferPreview'));
         add('p', t('transferCounts', [String(summary.rules), String(summary.rulesChanged),
-          String(summary.proxies), String(summary.missing)]));
-        if (summary.proxiesChanged) add('p', t('unifiedCategory_proxyConnections'));
-        if (summary.routingChanged) add('p', t('unifiedCategory_routingSettings'));
-        for (const field of summary.unsupported) add('p', t(`transferUnsupported_${field}`), 'warning');
-        add('p', t('transferReplaceWarning'), 'warning');
-        button('transferConfirm', () => model.confirm());
-        button('transferCancel', () => model.cancel());
+          String(summary.proxies), String(summary.missing)]), null, details);
+        if (summary.proxiesChanged) add('p', t('unifiedCategory_proxyConnections'), null, details);
+        if (summary.routingChanged) add('p', t('unifiedCategory_routingSettings'), null, details);
+        for (const field of summary.unsupported) {
+          add('p', t(`transferUnsupported_${field}`), 'warning', details);
+        }
       }
-      const errors = {TRANSFER_VERSION: 'transferVersion', TRANSFER_LIMIT: 'transferLimit',
-        TRANSFER_SOCKS4A_UNSUPPORTED: 'transferSocks4aUnsupported',
-        TRANSFER_DRAFT: 'transferDraft', TRANSFER_NO_CONFIGURATION: 'transferNoConfiguration',
-        SAVED_REVISION_CHANGED: 'transferConflict', SETTINGS_REVISION_CONFLICT: 'transferConflict',
-        STALE_REVISION: 'transferConflict'};
-      const status = add('p', state.error ? t(errors[state.error] || 'transferInvalid') :
-        state.message ? t(state.message) : '', 'status');
-      status.setAttribute('role', 'status');
-      status.setAttribute('aria-live', 'polite');
+      renderedPreview = state.preview;
+      if (restoreFileFocus) file.focus();
+      const message = state.error ? t(errors[state.error] || 'transferInvalid') :
+        state.message ? t(state.message) : '';
+      if (status.textContent !== message) status.textContent = message;
 
     }
     options.bind(render);
@@ -142,14 +185,18 @@
   function download(document, value, support) {
 
     const view = document.defaultView;
-    const url = view.URL.createObjectURL(new view.Blob([JSON.stringify(value, null, 2)], {type: 'application/json'}));
     const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = support ? 'runet-support.json' : 'runet-settings.json';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    view.setTimeout(() => view.URL.revokeObjectURL(url), 0);
+    const contents = new view.Blob([JSON.stringify(value, null, 2)], {type: 'application/json'});
+    const url = view.URL.createObjectURL(contents);
+    try {
+      anchor.href = url;
+      anchor.download = support ? 'runet-support.json' : 'runet-settings.json';
+      document.body.appendChild(anchor);
+      anchor.click();
+    } finally {
+      anchor.remove();
+      view.setTimeout(() => view.URL.revokeObjectURL(url), 0);
+    }
 
   }
 

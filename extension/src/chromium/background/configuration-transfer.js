@@ -2,9 +2,11 @@
 
 (function(root, factory) {
 
-  root.mv3ConfigurationTransfer = factory(root.rucbConfigurationTransfer, root.mv3PacMods);
+  root.mv3ConfigurationTransfer = factory(
+      root.rucbConfigurationTransfer, root.mv3PacMods, root.mv3WarpProxy,
+  );
 
-})(self, function(Format, Mods) {
+})(self, function(Format, Mods, Warp) {
 
   const PROVIDERS = {'anticensority': 'Антицензорити', 'antizapret': 'Антизапрет',
     'manual': 'onlyOwnSites', 'antifilter': 'antifilter', 'antizapret-local': 'antizapret-local'};
@@ -40,7 +42,7 @@
       credentialsRequired: Boolean(value.username || value.password || value.credentialsRequired)});
     const proxies = mods.ownProxies.map((value, index) => profile(value, 'own', index));
     for (const kind of ['localTor', 'torBrowser']) proxies.push(profile(mods[kind], kind, 0));
-    const warpProxies = Mods.normalizePacMods({ownProxies: mods.warp.proxyString}).ownProxies;
+    const warpProxies = Warp.parseList(mods.warp.proxyString);
     warpProxies.forEach((value, index) => {
       proxies.push(profile(Object.assign({}, value, {enabled: mods.warp.enabled,
         useForProxyRules: mods.warp.useForProxyRules,
@@ -97,11 +99,13 @@
       const useAsDirectReplacement = warp.every((value) => value.useAsDirectReplacement);
       mods.warp = {enabled: useForProxyRules || useAsDirectReplacement,
         useForProxyRules, useAsDirectReplacement,
-        proxyString: warp.map((value) => `${chromiumType(value.type)} ${value.host.includes(':') ?
-          `[${value.host}]` : value.host}:${value.port}`).join('; ')};
+        proxyString: warp.map((value) => Warp.toPacString(endpoint(value))).join('; ')};
       if (warp.some((value) => value.enabled !== mods.warp.useForProxyRules ||
           value.useAsDirectReplacement !== mods.warp.useAsDirectReplacement)) unsupported.push('warpScope');
-    } else mods.warp.enabled = false;
+    } else {
+      mods.warp = {enabled: false, useForProxyRules: false,
+        useAsDirectReplacement: false, proxyString: ''};
+    }
     if (config.proxies.some((value) => value.proxyDNS !== null || value.timeoutSeconds !== null)) {
       unsupported.push('proxyOptions');
     }

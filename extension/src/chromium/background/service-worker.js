@@ -5,13 +5,15 @@
 /* global mv3PacMods, mv3PeriodicUpdate, mv3SiteScope, mv3DomainProviderPac */
 /* global mv3Providers, mv3ProxyAuth, mv3ProxyHealth, mv3ProxySettings */
 /* global mv3State, mv3Effective, mv3ConfigurationTransfer, rucbConfigurationTransfer */
-/* global rucbAntizapretPac */
+/* global rucbAntizapretPac, mv3RoutingContract */
 
 importScripts(
     'vendor/tldts/dist/index.umd.min.js',
     'storage.js',
     'pac-artifacts.js',
+    '../pages/shared/warp-proxy.js',
     'pac-mods.js',
+    'common/routing-contract.js',
     'site-scope.js',
     'proxy-health.js',
     'pac-providers.js',
@@ -69,6 +71,7 @@ let pacCookPromise = null;
 let popupRoutingRefresh = null;
 let activeProxyHealthCheck = null;
 let pacProxyOperationQueue = Promise.resolve();
+let pendingPacProxyOperations = 0;
 let activePacApplyOperation = null;
 let localAntizapretImportInFlight = false;
 let actionOperationSequence = 0;
@@ -130,6 +133,26 @@ function getProviderForState(state, providerKey, ifIncludeDisabled) {
       state && state.customPacProviders || [],
       {includeDisabled: ifIncludeDisabled === true},
   );
+
+}
+
+function getProviderDefinition(provider) {
+
+  return provider && JSON.stringify([provider.key, provider.type, provider.urls]);
+
+}
+
+function ifPacCacheMatchesProvider(cache, provider, providerDefinitionSha256) {
+
+  if (!cache || !provider || cache.providerKey !== provider.key ||
+      !cache.rawPacSha256 || !cache.artifactRef) return false;
+  if (provider.key === 'antizapret-local') return true;
+  if (!provider.urls.includes(cache.url)) return false;
+  // Built-in legacy entries can prove which fixed endpoint supplied the body.
+  // A legacy custom entry cannot prove the ordered list that was selected.
+  return cache.providerDefinitionSha256 ?
+    cache.providerDefinitionSha256 === providerDefinitionSha256 :
+    provider.type === 'builtIn';
 
 }
 
@@ -317,12 +340,19 @@ function getNextPacWorkflowGeneration(state) {
 
 }
 
-async function beginPacWorkflow() {
+async function beginPacWorkflow({periodicRefresh = false} = {}) {
 
-  invalidatePacApplyFreshness();
-  const state = await mv3State.updateStateAtomically((currentState) => ({
-    pacWorkflowGeneration: getNextPacWorkflowGeneration(currentState),
-  }));
+  if (!periodicRefresh) invalidatePacApplyFreshness();
+  let deferred = false;
+  const state = await mv3State.updateStateAtomically((currentState) => {
+    // A refresh must leave an explicit proxy change's workflow intact through commit.
+    if (periodicRefresh && isPacProxyOperationPending()) {
+      deferred = true;
+      return mv3State.ATOMIC_NO_CHANGE;
+    }
+    return {pacWorkflowGeneration: getNextPacWorkflowGeneration(currentState)};
+  });
+  if (deferred) return null;
   return Object.freeze({
     generation: state.pacWorkflowGeneration, savedRevision: state.savedRevision,
   });
@@ -358,27 +388,42 @@ async function getFreshPacWorkflowState(workflow) {
 
 async function savePacWorkflowStatePatch(workflow, patch) {
 
+  let refreshedRawCache = null;
+  let refreshedDefinition = null;
   if (workflow.effective) {
     const current = await getFreshPacWorkflowState(workflow);
     if (!current) return null;
     patch = Object.assign({}, patch);
+    refreshedRawCache = patch.pacCache || null;
+    if (refreshedRawCache) {
+      refreshedDefinition = getProviderDefinition(getProviderForState(
+          current, refreshedRawCache.providerKey));
+    }
     for (const key of ['pacCache', 'cookedPacCache', 'pacCook', 'pacDownload', 'lastPacUpdateStamp']) {
       if (Object.prototype.hasOwnProperty.call(patch, key)) {
         workflow.effective.values[key] = patch[key];
         delete patch[key];
       }
     }
-    if (!Object.keys(patch).length) return getFreshPacWorkflowState(workflow);
+    if (!refreshedRawCache && !Object.keys(patch).length) return getFreshPacWorkflowState(workflow);
   }
   let ifSaved = false;
   const state = await mv3State.updateStateAtomically((currentState) => {
-    if (!ifPacWorkflowIsFresh(workflow, currentState)) {
+    if (!ifPacWorkflowIsFresh(workflow, currentState) ||
+        !workflow.effective && workflow.savedRevision !== undefined &&
+        workflow.savedRevision !== currentState.savedRevision) {
       return mv3State.ATOMIC_NO_CHANGE;
     }
     ifSaved = true;
-    return patch;
+    if (refreshedRawCache && refreshedDefinition === getProviderDefinition(
+        getProviderForState(currentState, currentState.currentPacProviderKey))) {
+      // Share source data. The refresh still cooks and applies Effective settings.
+      return Object.assign({}, patch, {pacCache: refreshedRawCache});
+    }
+    return Object.keys(patch).length ? patch : mv3State.ATOMIC_NO_CHANGE;
   });
-  return ifSaved ? state : null;
+  if (!ifSaved) return null;
+  return workflow.effective ? Object.assign({}, state, workflow.effective.values) : state;
 
 }
 
@@ -402,9 +447,19 @@ function ifPacApplyOperationIsFresh(operation) {
 
 function enqueuePacProxyOperation(operation) {
 
-  const queued = pacProxyOperationQueue.then(operation);
+  ++pendingPacProxyOperations;
+  const queued = pacProxyOperationQueue.then(operation).finally(() => {
+    --pendingPacProxyOperations;
+  });
   pacProxyOperationQueue = queued.catch(() => undefined);
   return queued;
+
+}
+
+function isPacProxyOperationPending() {
+
+  return pendingPacProxyOperations > 0 ||
+    ifActionOperationIsActive('apply') || ifActionOperationIsActive('clear');
 
 }
 
@@ -422,6 +477,7 @@ function createPacApplyFingerprint(state) {
     providerUrls: provider ? JSON.stringify(provider.urls || []) : null,
     pacModsIdentity: mv3PacCook.getPacApplyModsIdentity(state.pacMods),
     rawProviderKey: rawCache.providerKey || null,
+    rawProviderDefinitionSha256: rawCache.providerDefinitionSha256 || null,
     rawPacSha256: rawCache.rawPacSha256 || null,
     rawArtifactRef: rawCache.artifactRef || null,
     cookedProviderKey: cookedCache.providerKey || null,
@@ -616,13 +672,29 @@ function createProviderError(code, message) {
 
 }
 
+function summarizePacProvider(provider) {
+
+  return {
+    key: provider.key,
+    label: provider.label,
+    description: provider.description,
+    enabled: provider.enabled,
+    order: provider.order,
+    type: provider.type || 'custom',
+    readOnly: provider.readOnly === true,
+    urlCount: provider.urls.length,
+    updatedAt: provider.updatedAt,
+  };
+
+}
+
 function createProviderMutationResult(state, provider, metadata = {}) {
 
   return Object.assign({
     ok: true,
     savedRevision: state.savedRevision,
-    provider: provider || null,
-    providers: getProvidersForState(state, true),
+    provider: provider ? summarizePacProvider(provider) : null,
+    providers: getProvidersForState(state, true).map(summarizePacProvider),
     currentPacProviderKey: state.currentPacProviderKey,
   }, metadata);
 
@@ -661,7 +733,7 @@ function createOptionsStateForRpc(state) {
         'refresh',
         'downloading',
     ),
-    pacCache: cloneRpcRecord(state.pacCache),
+    pacCache: summarizePacCache(state.pacCache),
     pacCook,
     cookedPacCache,
     proxyApply,
@@ -843,7 +915,8 @@ const RPC_METHODS = Object.freeze({
       platform: platform.os};
     return rucbConfigurationTransfer.create(params.support === true ? null :
       mv3ConfigurationTransfer.fromState(saved), metadata, status ? Object.assign({}, status,
-          {sourceAvailable: Boolean(saved.currentPacProviderKey)}) : null,
+          {sourceAvailable: Boolean((effective ? effective.config : saved)
+              .currentPacProviderKey)}) : null,
     status ? {saved: mv3ConfigurationTransfer.supportSettings(saved),
       effective: effective ?
         mv3ConfigurationTransfer.supportSettings(effective.config) : null} : null);
@@ -977,8 +1050,9 @@ const RPC_METHODS = Object.freeze({
     ]);
     return Object.assign({}, PHASE_TEN_STATUS, {
       state: createOptionsStateForRpc(state),
+      proxyCandidates: getPopupProxyCandidateSummary(state.pacMods),
       configuration: await configurationStatus(state, effective),
-      providers: getProvidersForState(state, true),
+      providers: getProvidersForState(state, true).map(summarizePacProvider),
       artifactStorage: mv3PacArtifacts.getStatus(),
       proxyAuth: getProxyAuthStatusFromState(state),
       proxyAuthBinding: await mv3Effective.getBindingStatus(),
@@ -998,7 +1072,28 @@ const RPC_METHODS = Object.freeze({
   async getPacProviders(params = {}) {
 
     const state = await mv3State.loadState();
-    return getProvidersForState(state, params.includeDisabled === true);
+    return getProvidersForState(state, params.includeDisabled === true).map(summarizePacProvider);
+
+  },
+
+  async getCustomPacProviderEditor(params = {}, sender) {
+
+    if (!sender || sender.id !== chrome.runtime.id || typeof sender.url !== 'string' ||
+        sender.url.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('pages/options/index.html')) {
+      throw createProviderError(
+          'CUSTOM_PROVIDER_EDITOR_REQUIRED',
+          'Open the custom PAC provider editor in Options.',
+      );
+    }
+    const state = await mv3State.loadState();
+    if (params.expectedRevision !== undefined && params.expectedRevision !== state.savedRevision) {
+      throw configurationConflict();
+    }
+    const provider = state.customPacProviders.find((entry) => entry.key === params.key);
+    if (!provider) {
+      throw createProviderError('CUSTOM_PROVIDER_NOT_FOUND', 'Custom PAC provider was not found.');
+    }
+    return {urls: provider.urls};
 
   },
 
@@ -1234,7 +1329,7 @@ const RPC_METHODS = Object.freeze({
 
     const result = await clearPacCacheAndArtifacts();
     await updateActionStatusFromStoredState({});
-    return result;
+    return {pacDownload: result.pacDownload, pacCache: summarizePacCache(result.pacCache)};
 
   },
 
@@ -1326,8 +1421,8 @@ const RPC_METHODS = Object.freeze({
           'Periodic PAC update is already running.',
       );
     }
-    const workflow = await beginPacWorkflow();
     return runWithActionOperation('apply', async () => {
+      const workflow = await beginPacWorkflow();
       const result = await applyCookedPacAndPersist(params, workflow);
       await handleProxyOperationResult(result, 'Proxy apply failed.');
       await reconcileProxyHealthSupervisor({startupDelay: true});
@@ -1528,9 +1623,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   const respond = (response) => {
+    // The editor is the one authorized reader of the exact validated URLs.
+    if (message.method === 'getCustomPacProviderEditor' && response.ok) {
+      sendResponse(response);
+      return;
+    }
     sendResponse(mv3State.sanitizeRpcValue(response));
   };
-  handleRpcMessage(message)
+  handleRpcMessage(message, sender)
       .then(respond)
       .catch((err) => respond(createErrorResponse(err)));
   return true;
@@ -1571,8 +1671,6 @@ function handleWebRequestAuthRequired(details, asyncCallback) {
           at: Date.now(),
           requestId: details && details.requestId || null,
           isProxy: details && details.isProxy === true,
-          host: details && details.challenger && details.challenger.host || null,
-          port: details && details.challenger && String(details.challenger.port || '') || null,
           message: 'Proxy auth handler failed safely.',
         });
       })
@@ -1697,14 +1795,13 @@ async function applyPopupChanges(params = {}) {
         params.tabUrl,
     );
   }
-  const workflow = operation === 'save' ? null : await beginPacWorkflow();
-  if (workflow) {
+  if (operation !== 'save') {
     return runWithActionOperation(
         operation === 'updatePac' ? 'refresh' : 'apply',
-        () => applyPopupChangesForWorkflow(params, operation, workflow),
+        async () => applyPopupChangesForWorkflow(params, operation, await beginPacWorkflow()),
     );
   }
-  return applyPopupChangesForWorkflow(params, operation, workflow);
+  return applyPopupChangesForWorkflow(params, operation, null);
 
 }
 
@@ -1761,9 +1858,23 @@ async function applyPopupChangesForWorkflow(params, operation, workflow) {
   }
 
   const forceDownload = operation === 'updatePac';
+  const provider = getProviderForState(state, providerKey);
+  const definitionSha256 = provider && await mv3Hash.sha256Hex(getProviderDefinition(provider));
+  if (!forceDownload && state.pacCache.artifactRef && !state.pacCache.providerDefinitionSha256 &&
+      provider && provider.type === 'builtIn' && providerKey !== 'antizapret-local') {
+    // Older versions could refresh Effective without advancing a pending Saved
+    // cache. Carry forward only a newer cache with a matching fixed endpoint.
+    const effective = await mv3Effective.current();
+    const cache = effective && effective.pacCache;
+    if (ifPacCacheMatchesProvider(cache, provider, definitionSha256) &&
+        cache.fetchedAt > state.pacCache.fetchedAt) {
+      state = await savePacWorkflowStatePatch(workflow, {pacCache: Object.assign(
+          {}, cache, {providerDefinitionSha256: definitionSha256})});
+      if (!state) return createPopupPipelineFailure(createPacApplyStaleResult(), params.tabUrl);
+    }
+  }
   const needsDownload = forceDownload ||
-    !state.pacCache.rawPacSha256 ||
-    state.pacCache.providerKey !== providerKey ||
+    !ifPacCacheMatchesProvider(state.pacCache, provider, definitionSha256) ||
     providerKey === 'antizapret-local' && (!state.localAntizapretCache ||
       state.localAntizapretCache.rawPacSha256 !== state.pacCache.rawPacSha256);
   let download = null;
@@ -1950,15 +2061,7 @@ async function validatePopupDraftProxyCandidates(tabUrl, draft) {
 
 function getPopupDraftProxyCandidateError(pacMods) {
 
-  const proxyRules = pacMods.exceptions
-      .concat(pacMods.rules)
-      .filter((rule) => rule.enabled && rule.action === 'PROXY');
-  const explicitProxyResult = mv3PacCook.buildExplicitProxyResult(
-      mv3PacMods.getProxyRuleCandidates(pacMods),
-  );
-  return proxyRules.length && !explicitProxyResult ?
-    NO_PROXY_CANDIDATE_MESSAGE :
-    '';
+  return mv3PacCook.getExplicitProxyConfigurationError(pacMods) ? NO_PROXY_CANDIDATE_MESSAGE : '';
 
 }
 
@@ -2177,6 +2280,7 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
   );
   const warnings = [];
   let mode = 'auto';
+  let savedRoute = null;
   let siteRule = {
     scope: 'host',
     pattern: '',
@@ -2190,6 +2294,15 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
   } else {
     siteRule = getPopupHostRuleState(effective ? effective.config.pacMods : pacMods, target.host);
     mode = siteRule.mode;
+    if (mode === 'auto' && sitePatterns.wildcardAvailable) {
+      const covered = (mods) => mv3RoutingContract.domainHasRules(
+          sitePatterns.wildcardPattern, mods.exceptions.concat(mods.rules));
+      sitePatterns.domainHasRules = covered(pacMods) ||
+        Boolean(effective && covered(effective.config.pacMods));
+    }
+    if (effective && configuration.pending) {
+      savedRoute = pendingSiteRoute(pacMods, target.host, siteRule);
+    }
     if (mode === 'proxy' && candidates.available === false) {
       warnings.push(NO_PROXY_CANDIDATE_MESSAGE);
     }
@@ -2225,6 +2338,7 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
     reason: target.reason || '',
     mode,
     siteRule,
+    savedRoute,
     sitePatterns,
     providers: providers.map((provider) => ({
       key: provider.key,
@@ -2334,6 +2448,14 @@ function normalizePopupTabUrl(tabUrl) {
 
 }
 
+function pendingSiteRoute(mods, host, active) {
+
+  const saved = getPopupHostRuleState(mods, host);
+  return saved.mode !== active.mode || saved.pattern !== active.pattern ||
+    saved.overlap !== active.overlap ? saved : null;
+
+}
+
 function getPopupHostRuleState(pacMods, host) {
 
   return mv3SiteScope.getHostRuleState(pacMods, host);
@@ -2362,7 +2484,8 @@ function getPopupProxyCandidateSummary(pacMods) {
   if (normalized.torBrowser.enabled && normalized.torBrowser.useForProxyRules) {
     labels.push('Tor Browser');
   }
-  if (normalized.warp.enabled && normalized.warp.useForProxyRules && normalized.warp.proxyString) {
+  if (normalized.warp.enabled && normalized.warp.useForProxyRules &&
+      mv3PacMods.splitProxyString(normalized.warp.proxyString).length) {
     labels.push('WARP/custom proxy');
   }
   const ownProxyCount = normalized.ownProxies.filter((proxy) =>
@@ -2394,7 +2517,8 @@ function getPopupQuickProxyState(pacMods) {
     ownProxiesOnlyForOwnSites: normalized.ownProxiesOnlyForOwnSites === true,
     localTorEnabled: normalized.localTor.enabled && normalized.localTor.useForProxyRules,
     torBrowserEnabled: normalized.torBrowser.enabled && normalized.torBrowser.useForProxyRules,
-    warpEnabled: normalized.warp.enabled && normalized.warp.useForProxyRules,
+    warpEnabled: normalized.warp.enabled && normalized.warp.useForProxyRules &&
+      mv3PacMods.splitProxyString(normalized.warp.proxyString).length > 0,
     ownProxiesConfigured: ownProxyCount > 0,
     ownProxiesEnabled: enabledOwnProxyCount > 0,
     ownProxyCount,
@@ -2474,10 +2598,15 @@ async function runAutomaticPacUpdateIfDue(params = {}) {
   const trigger = params.trigger || 'watchdog';
   let decision;
   let providerKey;
-  const effective = await mv3Effective.current();
+  const proxyOperationPending = isPacProxyOperationPending();
+  const effective = proxyOperationPending ? null : await mv3Effective.current();
   await mv3State.updateStateAtomically((currentState) => {
     if (!currentState.periodicUpdate.enabled) {
       decision = 'disabled';
+      return mv3State.ATOMIC_NO_CHANGE;
+    }
+    if (proxyOperationPending || isPacProxyOperationPending()) {
+      decision = 'proxy-operation-pending';
       return mv3State.ATOMIC_NO_CHANGE;
     }
     const routing = effective ? mv3Effective.overlay(currentState, effective) : currentState;
@@ -2525,6 +2654,9 @@ async function runAutomaticPacUpdateIfDue(params = {}) {
         'Automatic PAC updates are disabled.',
         {trigger},
     );
+  }
+  if (decision === 'proxy-operation-pending') {
+    return deferPeriodicUpdateForProxyChange(trigger);
   }
   if (decision === 'no-provider') {
     return createPeriodicSkip(
@@ -2609,26 +2741,43 @@ function runPeriodicUpdate(params = {}) {
 
 async function executePeriodicUpdatePipeline({trigger, applyIfSafe}) {
 
-  let workflow = await beginPacWorkflow();
-  const effective = await mv3Effective.current();
-  if (effective) {
-    workflow = Object.freeze(Object.assign({}, workflow, {
-      effective: {id: effective.id, values: mv3Effective.overlay({}, effective)},
-    }));
-  } else {
-    const latest = await mv3State.loadState();
-    if (latest.proxyApply.status === 'applied') {
-      return createPeriodicSkip('EFFECTIVE_GENERATION_UNPROVEN',
-          'Apply saved settings to confirm the active generation before automatic updates.', {trigger});
-    }
+  let workflow = await beginPacWorkflow({periodicRefresh: true});
+  if (!workflow || isPacProxyOperationPending()) {
+    return deferPeriodicUpdateForProxyChange(trigger);
   }
-  const initialState = await getFreshPacWorkflowState(workflow);
-  if (!initialState) {
+  const effective = await mv3Effective.current();
+  if (isPacProxyOperationPending()) {
+    return deferPeriodicUpdateForProxyChange(trigger);
+  }
+  const latest = await getFreshPacWorkflowState(workflow);
+  if (!latest) {
     return createPeriodicSkip(
         PAC_APPLY_STALE_ERROR.code,
         PAC_APPLY_STALE_ERROR.message,
         {trigger},
     );
+  }
+  let initialState = latest;
+  if (effective) {
+    const values = mv3Effective.overlay({}, effective);
+    const raw = latest.pacCache;
+    // A user may have downloaded newer data without applying Saved. Revalidate
+    // those bytes only against the exact source used by the active generation.
+    if (raw.fetchedAt > values.pacCache.fetchedAt &&
+        raw.providerKey === values.currentPacProviderKey && raw.providerDefinitionSha256) {
+      const provider = getProviderForState(values, raw.providerKey);
+      if (provider && ifPacCacheMatchesProvider(
+          raw, provider, await mv3Hash.sha256Hex(getProviderDefinition(provider)))) {
+        values.pacCache = raw;
+      }
+    }
+    workflow = Object.freeze(Object.assign({}, workflow, {
+      effective: {id: effective.id, values},
+    }));
+    initialState = Object.assign({}, latest, values);
+  } else if (latest.proxyApply.status === 'applied') {
+    return createPeriodicSkip('EFFECTIVE_GENERATION_UNPROVEN',
+        'Apply saved settings to confirm the active generation before automatic updates.', {trigger});
   }
   const providerKey = initialState.currentPacProviderKey;
   if (providerKey === 'antizapret-local') {
@@ -2739,6 +2888,14 @@ async function executePeriodicUpdatePipeline({trigger, applyIfSafe}) {
       cook.cookedPacCache.cookedPacSha256 || null,
     autoApply: finalAutoApply,
   };
+
+}
+
+async function deferPeriodicUpdateForProxyChange(trigger) {
+
+  if (trigger !== 'manual') await mv3PeriodicUpdate.scheduleDueCheck(15);
+  return createPeriodicSkip('PAC_OPERATION_IN_PROGRESS',
+      'Proxy settings are being changed. Wait for the operation to finish before refreshing.', {trigger});
 
 }
 
@@ -2901,7 +3058,7 @@ async function applyPeriodicUpdateIfStillSafe(
     };
   }
 
-  const apply = await applyCookedPacAndPersist({}, workflow);
+  const apply = await applyCookedPacAndPersist({}, workflow, {periodicRefresh: true});
   if (apply.ok === false) {
     if (apply.status === 'stale') {
       return {
@@ -3005,6 +3162,14 @@ async function applyUnifiedConfiguration(params, sitePatch) {
   if (sitePatch && before.pending && params.applyAll !== true) {
     throw configurationConflict('PENDING_CONFIRMATION_REQUIRED');
   }
+  if (sitePatch && before.pendingCategories.includes('siteRules')) {
+    const target = normalizePopupTabUrl(params.tabUrl);
+    const effective = await mv3Effective.current();
+    if (effective && target.controllable && pendingSiteRoute((await mv3State.loadState()).pacMods,
+        target.host, getPopupHostRuleState(effective.config.pacMods, target.host))) {
+      throw configurationConflict();
+    }
+  }
   if (sitePatch && (!['auto', 'proxy', 'direct'].includes(params.mode) ||
       !['host', 'domain'].includes(params.scope) || !normalizePopupTabUrl(params.tabUrl).controllable)) {
     throw new TypeError('Invalid site rule.');
@@ -3021,7 +3186,7 @@ async function applyUnifiedConfiguration(params, sitePatch) {
       });
     } catch (error) {
       result = {ok: false, status: 'error', error: {
-        code: error.code === 'SAVED_REVISION_CHANGED' ? error.code : 'APPLY_FAILED',
+        code: ['SAVED_REVISION_CHANGED', 'SITE_RULE_OVERLAP'].includes(error.code) ? error.code : 'APPLY_FAILED',
         message: 'The saved configuration was not applied.',
       }, popupState: await createPopupState(params.tabUrl, await mv3State.loadState())};
     }
@@ -3037,7 +3202,7 @@ async function applyUnifiedConfiguration(params, sitePatch) {
 
 }
 
-async function handleRpcMessage(message) {
+async function handleRpcMessage(message, sender) {
 
   const handler = RPC_METHODS[message.method];
   if (!handler) {
@@ -3057,7 +3222,7 @@ async function handleRpcMessage(message) {
           params.expectedRevision !== (await mv3State.loadState()).savedRevision) {
         throw configurationConflict();
       }
-      return handler(params);
+      return handler(params, sender);
     };
     let result;
     if (CONFIGURATION_MUTATIONS.has(message.method)) {
@@ -3093,17 +3258,16 @@ function createErrorResponse(err) {
 
 function createPacDownloadFailure(code, message, metadata = {}) {
 
-  return Object.assign({
+  return {
     ok: false,
     status: 'error',
     providerKey: metadata.providerKey || null,
-    url: metadata.url || null,
     error: {
       code,
       message,
-      details: metadata.details || null,
+      details: null,
     },
-  }, metadata);
+  };
 
 }
 
@@ -3112,14 +3276,11 @@ function createPacDownloadState(status, metadata = {}) {
   return {
     status,
     providerKey: metadata.providerKey || null,
-    url: metadata.url || null,
     startedAt: metadata.startedAt || null,
     finishedAt: metadata.finishedAt || null,
     httpStatus: metadata.httpStatus || null,
     contentLength: metadata.contentLength || null,
     sha256: metadata.sha256 || null,
-    lastModified: metadata.lastModified || null,
-    etag: metadata.etag || null,
     error: metadata.error || null,
   };
 
@@ -3297,11 +3458,32 @@ async function assertCookedPacArtifactMatchesCache(artifact, cache) {
 
 }
 
-async function summarizePacCache(cache) {
+async function loadVerifiedRawPacArtifact(cache) {
 
-  const summary = Object.assign({}, cache);
-  summary.artifactPresent = Boolean(cache.artifactRef);
-  return summary;
+  if (!cache || !cache.artifactRef || !cache.rawPacSha256) return null;
+  const artifact = await mv3PacArtifacts.getRawPacArtifact({
+    providerKey: cache.providerKey,
+    sha256: cache.rawPacSha256,
+  });
+  if (!artifact || artifact.artifactRef !== cache.artifactRef ||
+      artifact.providerKey !== cache.providerKey ||
+      artifact.rawPacSha256 !== cache.rawPacSha256 ||
+      typeof artifact.rawPacData !== 'string' || !artifact.rawPacData ||
+      await mv3Hash.sha256Hex(artifact.rawPacData) !== cache.rawPacSha256) return null;
+  return artifact;
+
+}
+
+function summarizePacCache(cache) {
+
+  return {
+    providerKey: cache.providerKey,
+    fetchedAt: cache.fetchedAt,
+    rawPacSha256: cache.rawPacSha256,
+    rawPacSize: cache.rawPacSize,
+    artifactRef: cache.artifactRef,
+    artifactPresent: Boolean(cache.artifactRef),
+  };
 
 }
 
@@ -3313,10 +3495,11 @@ async function summarizeCookedPacCache(cache) {
 
 }
 
-function createPacCacheFromDownload(result, rawArtifact, finishedAt) {
+function createPacCacheFromDownload(result, rawArtifact, finishedAt, definitionSha256 = null) {
 
   return {
     providerKey: result.providerKey,
+    providerDefinitionSha256: definitionSha256,
     url: result.url,
     fetchedAt: finishedAt,
     rawPacSha256: result.sha256,
@@ -4345,7 +4528,8 @@ async function applyCookedPacAndPersist(
 ) {
 
   const currentWorkflow = workflow || await beginPacWorkflow();
-  if (!await getFreshPacWorkflowState(currentWorkflow)) {
+  if (!await getFreshPacWorkflowState(currentWorkflow) ||
+      operationOptions.periodicRefresh && isPacProxyOperationPending()) {
     return createPacApplyStaleResult();
   }
   const operation = beginPacApplyOperation(currentWorkflow, operationOptions);
@@ -4416,6 +4600,14 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
 
   const refreshId = operation.workflow.effective && operation.workflow.effective.id || null;
   const restoreEffective = operation.startupRestore && Boolean(refreshId);
+  const provider = getProviderForState(state, providerKey);
+  if (!restoreEffective && (!provider || !ifPacCacheMatchesProvider(
+      state.pacCache, provider, await mv3Hash.sha256Hex(getProviderDefinition(provider))) ||
+      providerKey === 'antizapret-local' && (!state.localAntizapretCache ||
+        state.localAntizapretCache.artifactRef !== state.pacCache.artifactRef))) {
+    return persistProxyFailure('COOKED_PAC_STALE', 'PAC source changed. Download and cook PAC again.',
+        {providerKey}, operation);
+  }
   const stale = await getCookedPacStaleness(state, restoreEffective);
   if (!ifPacApplyOperationIsFresh(operation)) {
     return createPacApplyStaleResult();
@@ -4529,10 +4721,12 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
       return createPacApplyStaleResult();
     }
     const proxyApply = appliedState.proxyApply;
-    if (operation.workflow.effective) {
-      await mv3State.updateStateAtomically((latest) => mv3Effective.sameSaved(latest, candidate) ? {
-        pacCache: candidate.pacCache, cookedPacCache: candidate.cookedPacCache,
-      } : mv3State.ATOMIC_NO_CHANGE);
+    if (operation.workflow.effective && !restoreEffective) {
+      await mv3State.updateStateAtomically((latest) => {
+        if (!ifPacWorkflowIsFresh(operation.workflow, latest) ||
+            !mv3Effective.sameSaved(latest, candidate)) return mv3State.ATOMIC_NO_CHANGE;
+        return {pacCache: candidate.pacCache, cookedPacCache: candidate.cookedPacCache};
+      });
     }
     if (!ifPacApplyOperationIsFresh(operation)) {
       return createPacApplyStaleResult();
@@ -4968,9 +5162,38 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
     return createPacApplyStaleResult();
   }
 
-  const cacheForHeaders = params.force ? null : state.pacCache;
-  const result = providerKey === 'antifilter' ? await mv3DomainProviderPac.download() :
+  const providerDefinitionSha256 = await mv3Hash.sha256Hex(getProviderDefinition(provider));
+  const matchingCache = ifPacCacheMatchesProvider(
+      state.pacCache, provider, providerDefinitionSha256);
+  const cacheForHeaders = !params.force && matchingCache ? state.pacCache : null;
+  let result = providerKey === 'antifilter' ? await mv3DomainProviderPac.download() :
     await mv3PacDownload.downloadPac(provider, cacheForHeaders);
+  if (result.ok && result.status === 'not_modified') {
+    let reusable = null;
+    if (cacheForHeaders && result.providerKey === providerKey &&
+        result.url === cacheForHeaders.url &&
+        (cacheForHeaders.etag || cacheForHeaders.lastModified)) {
+      try {
+        reusable = await loadVerifiedRawPacArtifact(cacheForHeaders);
+      } catch (_error) {
+        // A conditional response is useful only if we can read its prior body.
+      }
+      if (!reusable) {
+        if (!await getFreshPacWorkflowState(currentWorkflow)) return createPacApplyStaleResult();
+        result = await mv3PacDownload.downloadPac(
+            Object.assign({}, provider, {urls: [cacheForHeaders.url]}), null);
+      }
+    }
+    if (!reusable && result.ok && result.status === 'not_modified') {
+      result = createPacDownloadFailure('PAC_CACHE_MISSING',
+          'PAC server returned 304 without a reusable raw artifact.', {providerKey});
+    }
+  }
+  if (result.ok && result.status === 'success' &&
+      (result.providerKey !== providerKey || !provider.urls.includes(result.url))) {
+    result = createPacDownloadFailure('PAC_DOWNLOAD_FAILED',
+        'Downloaded PAC does not match the selected source.', {providerKey});
+  }
   const finishedAt = Date.now();
   if (!await getFreshPacWorkflowState(currentWorkflow)) {
     return createPacApplyStaleResult();
@@ -4979,7 +5202,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
   if (result.ok && result.status === 'success') {
     let rawArtifact;
     if (
-      state.pacCache.providerKey === result.providerKey &&
+      matchingCache &&
       state.pacCache.rawPacSha256 === result.sha256 &&
       state.pacCache.artifactRef
     ) {
@@ -5022,11 +5245,11 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
           return createPacApplyStaleResult();
         }
       }
-    } catch (err) {
-      const error = normalizeProxyError(
-          err,
+    } catch (_err) {
+      const failure = createPacDownloadFailure(
           'PAC_ARTIFACT_STORE_FAILED',
           'Failed to store raw PAC artifact.',
+          {providerKey},
       );
       const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
         pacDownload: createPacDownloadState(
@@ -5034,29 +5257,23 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
             Object.assign({}, result, {
               startedAt,
               finishedAt,
-              error,
+              error: failure.error,
             }),
         ),
       });
       if (!nextState) {
         return createPacApplyStaleResult();
       }
-      return Object.assign(
-          createPacDownloadFailure(error.code, error.message, {
-            providerKey,
-            url: result.url,
-            details: error.details,
-          }),
-          {pacDownload: nextState.pacDownload},
-      );
+      return Object.assign({}, failure, {pacDownload: nextState.pacDownload});
     }
 
     const nextPacCache = createPacCacheFromDownload(
         result,
         rawArtifact,
         finishedAt,
+        providerDefinitionSha256,
     );
-    const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
+    const successPatch = {
       pacCache: nextPacCache,
       pacDownload: createPacDownloadState(
           'success',
@@ -5066,7 +5283,9 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
           }),
       ),
       lastPacUpdateStamp: finishedAt,
-    });
+    };
+    if (!matchingCache) successPatch.cookedPacCache = null;
+    const nextState = await savePacWorkflowStatePatch(currentWorkflow, successPatch);
     if (!nextState) {
       return createPacApplyStaleResult();
     }
@@ -5074,7 +5293,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
       ok: true,
       status: 'success',
       pacDownload: nextState.pacDownload,
-      pacCache: await summarizePacCache(nextState.pacCache),
+      pacCache: summarizePacCache(nextState.pacCache),
     };
   }
 
@@ -5095,7 +5314,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
       ok: true,
       status: 'not_modified',
       pacDownload: nextState.pacDownload,
-      pacCache: await summarizePacCache(nextState.pacCache),
+      pacCache: summarizePacCache(nextState.pacCache),
     };
   }
 
@@ -5110,9 +5329,14 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
   const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
     pacDownload: errorDownload,
   });
-  return nextState ? Object.assign({}, result, {
+  return nextState ? {
+    ok: false,
+    status: 'error',
+    providerKey,
+    httpStatus: nextState.pacDownload.httpStatus,
+    error: nextState.pacDownload.error,
     pacDownload: nextState.pacDownload,
-  }) : createPacApplyStaleResult();
+  } : createPacApplyStaleResult();
 
 }
 
@@ -5173,10 +5397,11 @@ async function cookPacAndPersist(params = {}, workflow = null) {
     return nextState ? failure : createPacApplyStaleResult();
   }
 
-  if (state.pacCache.providerKey !== providerKey) {
+  const providerDefinitionSha256 = await mv3Hash.sha256Hex(getProviderDefinition(provider));
+  if (!ifPacCacheMatchesProvider(state.pacCache, provider, providerDefinitionSha256)) {
     const failure = createPacCookFailure(
         'PAC_CACHE_MISSING',
-        'Cached raw PAC belongs to another provider.',
+        'Download PAC for the selected source before cooking.',
         {
           providerKey,
           sourceRawPacSha256: state.pacCache.rawPacSha256,
@@ -5194,11 +5419,63 @@ async function cookPacAndPersist(params = {}, workflow = null) {
     return nextState ? failure : createPacApplyStaleResult();
   }
 
+  let rawArtifact;
+  try {
+    rawArtifact = await loadVerifiedRawPacArtifact(state.pacCache);
+    if (!await getFreshPacWorkflowState(currentWorkflow)) {
+      return createPacApplyStaleResult();
+    }
+  } catch (err) {
+    const error = normalizeProxyError(
+        err,
+        'PAC_ARTIFACT_READ_FAILED',
+        'Failed to read raw PAC artifact.',
+    );
+    const failure = createPacCookFailure(
+        error.code,
+        error.message,
+        {
+          providerKey,
+          sourceRawPacSha256: state.pacCache.rawPacSha256,
+          details: error.details,
+        },
+    );
+    const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
+      pacCook: createPacCookState('error', {
+        providerKey,
+        sourceRawPacSha256: state.pacCache.rawPacSha256,
+        finishedAt: Date.now(),
+        error: failure.error,
+      }),
+    });
+    return nextState ? failure : createPacApplyStaleResult();
+  }
+
+  if (!rawArtifact) {
+    const failure = createPacCookFailure(
+        'PAC_ARTIFACT_READ_FAILED',
+        'Raw PAC artifact is missing or its hash does not match. Download PAC again.',
+        {
+          providerKey,
+          sourceRawPacSha256: state.pacCache.rawPacSha256,
+        },
+    );
+    const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
+      pacCook: createPacCookState('error', {
+        providerKey,
+        sourceRawPacSha256: state.pacCache.rawPacSha256,
+        finishedAt: Date.now(),
+        error: failure.error,
+      }),
+    });
+    return nextState ? failure : createPacApplyStaleResult();
+  }
+
   const pacModsSha256 = await mv3PacCook.hashPacMods(state.pacMods);
   if (!await getFreshPacWorkflowState(currentWorkflow)) {
     return createPacApplyStaleResult();
   }
-  const cachedCook = state.cookedPacCache;
+  const cachedCook = state.cookedPacCache || {};
   if (
     cachedCook.providerKey === providerKey &&
     cachedCook.sourceRawPacSha256 === state.pacCache.rawPacSha256 &&
@@ -5236,63 +5513,6 @@ async function cookPacAndPersist(params = {}, workflow = null) {
         stale: await getCookedPacStaleness(latestState),
       };
     }
-  }
-
-  let rawArtifact;
-  try {
-    rawArtifact = await mv3PacArtifacts.getRawPacArtifact({
-      providerKey,
-      sha256: state.pacCache.rawPacSha256,
-    });
-    if (!await getFreshPacWorkflowState(currentWorkflow)) {
-      return createPacApplyStaleResult();
-    }
-  } catch (err) {
-    const error = normalizeProxyError(
-        err,
-        'PAC_ARTIFACT_READ_FAILED',
-        'Failed to read raw PAC artifact.',
-    );
-    const failure = createPacCookFailure(
-        error.code,
-        error.message,
-        {
-          providerKey,
-          sourceRawPacSha256: state.pacCache.rawPacSha256,
-          details: error.details,
-        },
-    );
-    const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
-      pacCook: createPacCookState('error', {
-        providerKey,
-        sourceRawPacSha256: state.pacCache.rawPacSha256,
-        finishedAt: Date.now(),
-        error: failure.error,
-      }),
-    });
-    return nextState ? failure : createPacApplyStaleResult();
-  }
-
-  if (!rawArtifact || !rawArtifact.rawPacData ||
-      providerKey === 'antizapret-local' &&
-      await mv3Hash.sha256Hex(rawArtifact.rawPacData) !== state.pacCache.rawPacSha256) {
-    const failure = createPacCookFailure(
-        'PAC_ARTIFACT_READ_FAILED',
-        'Raw PAC artifact is missing. Download PAC again.',
-        {
-          providerKey,
-          sourceRawPacSha256: state.pacCache.rawPacSha256,
-        },
-    );
-    const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
-      pacCook: createPacCookState('error', {
-        providerKey,
-        sourceRawPacSha256: state.pacCache.rawPacSha256,
-        finishedAt: Date.now(),
-        error: failure.error,
-      }),
-    });
-    return nextState ? failure : createPacApplyStaleResult();
   }
 
   const startedAt = Date.now();

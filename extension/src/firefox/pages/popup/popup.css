@@ -1,205 +1,30 @@
-body {
-  width: 392px;
-}
-
-main {
-  display: grid;
-  gap: var(--ui-space-1-5);
-  padding: var(--ui-space-2);
-}
-
-h1,
-h2,
-p,
-dl,
-dd,
-fieldset {
-  margin: 0;
-}
-
-.popup-header {
-  display: flex;
-  gap: var(--ui-space-1);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.popup-header h1 {
-  font-size: var(--ui-font-size-title);
-  line-height: var(--ui-line-height-tight);
-}
-
-.settings-button {
-  min-height: 34px;
-  padding: 5px var(--ui-space-1);
-  color: var(--ui-color-accent);
-  background: transparent;
-}
-
-.control-card,
-.site-card,
-.facts-card {
-  display: grid;
-  gap: var(--ui-space-1);
-  padding: var(--ui-space-1-5);
-}
-
-.facts-card {
-  display: block;
-}
-
-.facts-card summary {
-  cursor: pointer;
-  font-weight: var(--ui-font-weight-medium);
-}
-
-.details-body {
-  display: grid;
-  gap: var(--ui-space-1);
-  margin-top: var(--ui-space-1-5);
-}
-
-.pill {
-  display: inline-flex;
-  width: fit-content;
-  padding: 2px 8px;
-  border: 1px solid var(--ui-color-border);
-  border-radius: 999px;
-  color: var(--ui-color-text-secondary);
-  background: var(--ui-color-surface-subtle);
-  font-size: var(--ui-font-size-caption);
-  font-weight: var(--ui-font-weight-bold);
-}
-
-.pill.success {
-  border-color: var(--ui-color-success);
-  color: var(--ui-color-success);
-  background: var(--ui-color-success-surface);
-}
-
-.pill.warning {
-  border-color: var(--ui-color-warning);
-  color: var(--ui-color-warning);
-  background: var(--ui-color-warning-surface);
-}
-
-.pill.error {
-  border-color: var(--ui-color-error);
-  color: var(--ui-color-error);
-  background: var(--ui-color-error-surface);
-}
-
-.site-host {
-  overflow-wrap: anywhere;
-  font-size: var(--ui-font-size-heading);
-  line-height: var(--ui-line-height-tight);
-}
-
-.route-fieldset,
-.scope-fieldset {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-}
-
-.route-segments {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  overflow: hidden;
-  border: 1px solid var(--ui-color-border);
-  border-radius: var(--ui-radius-medium);
-}
-
-.route-option {
-  position: relative;
-  min-width: 0;
-  border-right: 1px solid var(--ui-color-border);
-  text-align: center;
-}
-
-.route-option:last-child {
-  border-right: 0;
-}
-
-.route-option input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.route-option span {
-  display: grid;
-  height: 100%;
-  place-items: center;
-  min-height: var(--ui-control-height);
-  padding: var(--ui-space-1);
-  cursor: pointer;
-  font-weight: var(--ui-font-weight-medium);
-}
-
-.route-option input:checked + span {
-  color: var(--ui-color-on-accent);
-  background: var(--ui-color-accent);
-}
-
-.route-option input:focus-visible + span {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid var(--ui-color-focus);
-  outline-offset: -2px;
-}
-
-.route-option input:disabled + span {
-  color: var(--ui-color-disabled);
-  background: var(--ui-color-surface-subtle);
-  cursor: default;
-}
+body { width: 392px; }
+body.standalone { width: min(392px, 100%); }
 
 .scope-fieldset {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ui-space-1-5);
-  align-items: center;
+  column-gap: 16px;
+  row-gap: 6px;
 }
 
 .scope-fieldset legend {
-  width: 100%;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--ui-color-text-secondary);
-  font-size: var(--ui-font-size-caption);
-  font-weight: var(--ui-font-weight-medium);
 }
 
-.scope-option {
-  display: flex;
-  gap: var(--ui-space-0-5);
-  align-items: center;
+.route-option input:checked + span::before { content: "✓"; font-weight: 700; }
+.site-card > button[data-action="optionsNavSiteRules"] {
+  width: fit-content;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-color-accent);
+  padding: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.scope-option input {
-  margin: 0;
-  accent-color: var(--ui-color-accent);
-}
-
-.pattern-preview {
-  overflow-wrap: anywhere;
-  color: var(--ui-color-text-muted);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: var(--ui-font-size-caption);
-}
-
-.actions button {
-  flex: 1;
-}
-
-.actions .primary {
-  flex-basis: 100%;
-}
-
-.actions:empty {
-  display: none;
-}
-
-.message,
-.pending-note {
-  overflow-wrap: anywhere;
-}
+.actions button:not(.primary):not(.turn-off) { font-size: 13px; }

@@ -20,7 +20,7 @@ const PACKAGED_CHROMIUM_ROOT = Path.resolve(
     'build',
     'chromium',
 );
-const SERVICE_WORKER_PATH = '/background/service-worker.js';
+const SERVICE_WORKER_PATH = `/background/${require('../../templates-data').contexts.chromium.workerFile}`;
 const TEST_HOSTS = Object.freeze({
   auto: 'auto.qa.test',
   authA: 'auth-a.qa.test',
@@ -1897,34 +1897,38 @@ async function clearProxyAuthEvents(page) {
 
 }
 
-async function waitForProxyAuthEvent(page, type, port) {
+async function waitForProxyAuthEvent(page, type) {
 
+  // Each scenario clears auth history and verifies the endpoint at the receiver.
+  const isProxy = type !== 'non_proxy_ignored';
   const deadline = Date.now() + CHROME_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const status = await callRpc(page, 'getProxyAuthStatus');
     const event = status.lastEvents.slice().reverse().find((candidate) =>
-      candidate.type === type && (port === undefined || String(candidate.port) === String(port)),
+      candidate.type === type && candidate.isProxy === isProxy,
     );
     if (event) {
+      assertAuthEventRedacted(event);
       return {event, status};
     }
     await delay(100);
   }
-  Assert.fail(`Proxy auth event ${type} was not observed for the test endpoint.`);
+  Assert.fail(`Proxy auth event ${type} was not observed.`);
 
 }
 
-async function waitForProxyAuthRetrySequence(page, port, requestId) {
+async function waitForProxyAuthRetrySequence(page, requestId) {
 
   const deadline = Date.now() + CHROME_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const status = await callRpc(page, 'getProxyAuthStatus');
     const events = status.lastEvents.filter((event) =>
-      String(event.port) === String(port) && event.requestId === requestId,
+      event.isProxy && event.requestId === requestId,
     );
     const provided = events.filter((event) => event.type === 'provided');
     const retryLimit = events.find((event) => event.type === 'retry_limit');
     if (provided.length === 2 && retryLimit) {
+      events.forEach(assertAuthEventRedacted);
       return {events, provided, retryLimit, status};
     }
     await delay(100);
@@ -2033,7 +2037,6 @@ async function assertAuthenticatedProxyRoute(
   const observed = await waitForProxyAuthEvent(
       optionsPage,
       'provided',
-      scenario.endpoint.port,
   );
   assertNoCredentialCanary(
       observed,
@@ -2044,23 +2047,11 @@ async function assertAuthenticatedProxyRoute(
 
 }
 
-function assertExactProxyAuthEvent(observed, endpoint, scenarioName) {
+function assertAuthEventRedacted(event) {
 
-  Assert.strictEqual(
-      observed.event.isProxy,
-      true,
-      `${scenarioName}: RUCB did not classify the challenge as proxy auth.`,
-  );
-  Assert.strictEqual(
-      observed.event.host,
-      '127.0.0.1',
-      `${scenarioName}: unexpected auth challenger host.`,
-  );
-  Assert.strictEqual(
-      String(observed.event.port),
-      String(endpoint.port),
-      `${scenarioName}: unexpected auth challenger port.`,
-  );
+  ['host', 'port', 'username'].forEach((key) => {
+    Assert.ok(!Object.hasOwn(event, key), `Auth event exposed its ${key} field.`);
+  });
 
 }
 
@@ -2139,12 +2130,6 @@ async function assertAuthenticatedConnectRoute(
   const observed = await waitForProxyAuthEvent(
       optionsPage,
       'provided',
-      infrastructure.authConnectProxy.port,
-  );
-  assertExactProxyAuthEvent(
-      observed,
-      infrastructure.authConnectProxy,
-      scenarioName,
   );
   assertNoCredentialCanary(
       [result.errorMessage, observed, traffic],
@@ -2219,12 +2204,6 @@ async function assertAuthenticatedHttpsProxyRoute(
   const observed = await waitForProxyAuthEvent(
       optionsPage,
       'provided',
-      infrastructure.authHttpsProxy.port,
-  );
-  assertExactProxyAuthEvent(
-      observed,
-      infrastructure.authHttpsProxy,
-      scenarioName,
   );
   assertNoCredentialCanary(
       [result.errorMessage, observed, hits],
@@ -2282,8 +2261,6 @@ async function assertOrigin401Ignored(
       'non_proxy_ignored',
   );
   Assert.equal(observed.event.requestId, null);
-  Assert.equal(observed.event.host, null);
-  Assert.equal(observed.event.port, null);
   assertNoCredentialCanary(
       [result.errorMessage, observed],
       session.credentialCanaries,
@@ -2341,9 +2318,7 @@ async function assertNoCredentialProxyFailure(
         // Effective rejects an endpoint without credentials before the legacy
         // resolver can emit missing_credentials. The rejection cancels the request.
         'error',
-        scenario.endpoint.port,
     );
-    assertExactProxyAuthEvent(observed, scenario.endpoint, scenario.name);
     Assert.strictEqual(observed.event.message, 'Proxy auth handler failed safely.');
     Assert.strictEqual(observed.event.hasCredentials, false);
     Assert.ok(!observed.status.lastEvents.some((event) => event.type === 'provided'));
@@ -2415,7 +2390,6 @@ async function assertWrongCredentialsStop(
   const observed = await waitForProxyAuthEvent(
       optionsPage,
       'retry_limit',
-      infrastructure.authWrong.port,
   );
   Assert.strictEqual(observed.status.retryLimit, 2);
   assertNoCredentialCanary(
@@ -2500,9 +2474,7 @@ async function assertWorkerRestartRetryLimit(
     const firstProvided = await waitForProxyAuthEvent(
         optionsPage,
         'provided',
-        endpoint.port,
     );
-    assertExactProxyAuthEvent(firstProvided, endpoint, scenarioName);
     requestId = firstProvided.event.requestId;
     Assert.ok(requestId, 'Worker-restart auth event had no requestId.');
 
@@ -2534,7 +2506,6 @@ async function assertWorkerRestartRetryLimit(
   );
   const observed = await waitForProxyAuthRetrySequence(
       optionsPage,
-      endpoint.port,
       requestId,
   );
   const hits = getTrafficForToken(

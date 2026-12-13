@@ -39,13 +39,17 @@ const POPUP_STATES = Object.freeze([
   'auto',
   'proxy',
   'direct',
+  'overlap',
+  'saved-site',
   'pending',
   'active',
   'external',
   'blocked',
   'health-warning',
 ]);
-const FIREFOX_POPUP_STATES = Object.freeze([...POPUP_STATES, 'recovery']);
+const FIREFOX_POPUP_STATES = Object.freeze([
+  ...POPUP_STATES, 'recovery', 'failed-off', 'guarded', 'permission-unknown',
+]);
 const LOCALES = Object.freeze(['en', 'ru']);
 const SCALES = Object.freeze([1, 1.25, 1.5]);
 const OPTIONS = Object.freeze({
@@ -112,6 +116,11 @@ function fixtureSource(target) {
     return `'use strict';
 (function() {
   const original = window.mv3Rpc;
+  // A standalone extension page is not the selected website. Supply only a
+  // synthetic tab identity for this read-only panel fixture.
+  chrome.tabs.query = (_query, callback) => callback([{
+    id: 1, incognito: false, url: 'https://sub.example.com/'
+  }]);
   const query = new URL(location.href).searchParams;
   const name = query.get('qaState') || 'off';
   const language = query.get('qaLocale') === 'ru' ? 'ru' : 'en';
@@ -121,8 +130,11 @@ function fixtureSource(target) {
     host: 'sub.example.com',
     controllable: true,
     reason: '',
-    mode: name === 'proxy' ? 'proxy' : name === 'direct' ? 'direct' : 'auto',
-    siteRule: {scope: 'domain', pattern: '*.example.com'},
+    mode: name === 'proxy' ? 'proxy' : ['direct','overlap','saved-site'].includes(name) ? 'direct' : 'auto',
+    siteRule: {scope: 'domain', pattern: '*.example.com', ...(name === 'overlap' && {overlap: true})},
+    savedRoute: name === 'saved-site' ? {mode:'proxy', scope:'host', pattern:'sub.example.com'} : null,
+    configuration: name === 'saved-site' ? {active:true, pending:true, savedRevision:8,
+      pendingCategories:['siteRules']} : undefined,
     sitePatterns: {
       exactPattern: 'sub.example.com', wildcardPattern: '*.example.com',
       wildcardAvailable: true, registrableDomain: 'example.com',
@@ -196,28 +208,29 @@ function fixtureSource(target) {
   function stateFor(sender) {
     const query = new URL(sender && sender.url || 'moz-extension://qa/').searchParams;
     const name = query.get('qaState') || 'off';
-    const ready = ['auto', 'proxy', 'direct', 'active', 'health-warning', 'pending'].includes(name);
+    const ready = ['auto', 'proxy', 'direct', 'overlap', 'saved-site', 'active', 'health-warning', 'pending'].includes(name);
     const external = name === 'external';
-    const blocked = name === 'blocked';
+    const blocked = name === 'blocked' || name === 'permission-unknown';
     const recovery = name === 'recovery';
+    const failed = recovery || name === 'failed-off' || name === 'guarded';
     const mode = name === 'proxy' || name === 'health-warning' ? 'PROXY' :
-      name === 'direct' ? 'DIRECT' : 'AUTO';
+      ['direct','overlap','saved-site'].includes(name) ? 'DIRECT' : 'AUTO';
     const capabilities = {
       apiVersion: 2,
       browser: 'FIREFOX',
       manifestVersion: 3,
       runtimeModel: 'BACKGROUND_EVENT_PAGE',
-      runtimeState: ready ? 'READY' : external || blocked || recovery ? 'FAILED' : 'OFF',
-      durableIntent: ready || blocked || recovery ? 'ON' : 'OFF',
-      recoveryStatus: recovery ? 'FAILED' : external ? 'BLOCKED_CONTROL_LOSS' :
+      runtimeState: ready ? 'READY' : external || blocked || failed ? 'FAILED' : 'OFF',
+      durableIntent: ready || blocked || recovery || name === 'guarded' ? 'ON' : 'OFF',
+      recoveryStatus: failed ? 'FAILED' : external ? 'BLOCKED_CONTROL_LOSS' :
         blocked ? 'BLOCKED_PRIVATE_ACCESS' : ready ? 'ACTIVE' : 'OFF',
-      recoveryFailureCode: recovery ? 'NO_USABLE_PROVIDER_DATASET' : external ? 'CONTROL_LOSS' :
+      recoveryFailureCode: failed ? 'NO_USABLE_PROVIDER_DATASET' : external ? 'CONTROL_LOSS' :
         blocked ? 'BLOCKED_PRIVATE_ACCESS' : null,
-      privateWindowAccess: blocked ? 'DENIED' : 'GRANTED',
+      privateWindowAccess: name === 'permission-unknown' ? 'UNKNOWN' : blocked ? 'DENIED' : 'GRANTED',
       routingImplemented: true,
       activationSupported: true,
       providerDatasetImplemented: true,
-      providerDatasetAvailable: !recovery,
+      providerDatasetAvailable: !failed,
       providerUpdateImplemented: true,
       providerUpdateConfigured: false
     };
@@ -225,7 +238,7 @@ function fixtureSource(target) {
       schemaVersion: 1,
       revision: 7,
       target: {controllable: true, host: 'sub.example.com', reasonCode: null},
-      route: {mode, scope: 'DOMAIN', pattern: '*.example.com'},
+      route: {mode, scope: 'DOMAIN', pattern: '*.example.com', ...(name === 'overlap' && {overlap: true})},
       patterns: {
         exact: 'sub.example.com', wildcard: '*.example.com',
         wildcardAvailable: true
@@ -251,8 +264,8 @@ function fixtureSource(target) {
         recoveryStatus: capabilities.recoveryStatus,
         recoveryFailureCode: capabilities.recoveryFailureCode,
         controlLevel: external ? 'controlled_by_other_extensions' :
-          'controlled_by_this_extension',
-        datasetAvailable: true,
+          name === 'failed-off' ? 'controllable_by_this_extension' : 'controlled_by_this_extension',
+        datasetAvailable: !failed,
         datasetVersion: 'production-v1',
         configuredProxyCount: 4,
         enabledProxyCount: 2,
@@ -279,18 +292,19 @@ function fixtureSource(target) {
     };
     const configuration = {
       savedRevision: 7, effectiveId: ready ? 'visual-qa-generation' : null,
-      active: ready, pending: name === 'pending', applying: false,
-      blocked: external || blocked, reason: capabilities.recoveryFailureCode,
-      pendingCategories: name === 'pending' ? ['siteRules'] : []
+      active: ready, pending: ['pending', 'saved-site'].includes(name), applying: false,
+      blocked: external || blocked || failed, reason: capabilities.recoveryFailureCode,
+      pendingCategories: ['pending', 'saved-site'].includes(name) ? ['siteRules'] : []
     };
     const routingData = {
       source: 'anticensority', sourceUpdatedAt: 1700000000000,
       lastCheckedAt: null, canCheck: true, updating: false, active: ready
     };
-    return {capabilities, operational, providerUpdate, site, configuration, routingData, recovery};
+    const savedRoute = name === 'saved-site' ? {mode:'PROXY', scope:'HOST', pattern:'sub.example.com'} : null;
+    return {capabilities, operational, providerUpdate, site, configuration, routingData, recovery, savedRoute};
   }
   browser.runtime.onMessage.addListener((message, sender) => {
-    const {capabilities, operational, providerUpdate, site, configuration, routingData, recovery} =
+    const {capabilities, operational, providerUpdate, site, configuration, routingData, recovery, savedRoute} =
       stateFor(sender);
     let result;
     if (message.type === 'firefox.popup.get') {
@@ -298,6 +312,7 @@ function fixtureSource(target) {
         return Promise.resolve({ok: false, error: {code: 'SETTINGS_STATE_UNAVAILABLE'}});
       }
       result = {capabilities, site, operational, configuration, routingData};
+      if (savedRoute) result.savedRoute = savedRoute;
     } else if (message.type === 'firefox.capabilities.get') {
       result = capabilities;
     } else if (message.type === 'firefox.options.get') {
@@ -705,8 +720,24 @@ async function captureFirefoxSession(
             buttons[0].textContent === arguments[1] &&
             buttons[1].textContent === arguments[2];
         }
-        return document.querySelector('.site-card') !== null;
-      `, [state, messages.actionRetry.message, messages.popupTurnOff.message]);
+        const card = document.querySelector('.site-card');
+        if (!card) return false;
+        const buttons = [...card.querySelectorAll('button:not(:disabled)')];
+        const canDisable = buttons.some((button) => button.textContent === arguments[2]);
+        const text = card.textContent;
+        if (arguments[0] === 'failed-off') {
+          return !canDisable && text.includes(arguments[3]) && !text.includes(arguments[4]);
+        }
+        if (arguments[0] === 'guarded') return canDisable && text.includes(arguments[4]);
+        if (['blocked', 'permission-unknown'].includes(arguments[0])) {
+          return canDisable && !text.includes(arguments[4]) &&
+            text.includes(arguments[5]) === (arguments[0] === 'permission-unknown') &&
+            buttons.some((button) => button.textContent === arguments[6]);
+        }
+        return true;
+      `, [state, messages.actionRetry.message, messages.popupTurnOff.message,
+        messages.popupHelpRecoveryFailed.message, messages.popupHelpBlocked.message,
+        messages.permissionPrivateAccessUnknown.message, messages.permissionCheckAgain.message]);
       if (!ifRendered) {
         const body = await firefoxExecute(client, 'return document.body.innerText;');
         throw new Error(`Firefox fixture did not render: ${JSON.stringify({body})}`);

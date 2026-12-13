@@ -87,7 +87,7 @@ describe('Firefox current-site settings control', function() {
         settings.rules.direct = ['*.example.com'];
         settings.rules.proxy = ['sub.example.com'];
         Assert.deepStrictEqual(SiteControl.routeForSettings(settings, patterns), {
-          mode: 'DIRECT', scope: 'DOMAIN', pattern: '*.example.com',
+          mode: 'DIRECT', scope: 'DOMAIN', pattern: '*.example.com', overlap: true,
         });
         settings.rules.proxy = [];
         Assert.deepStrictEqual(
@@ -110,26 +110,44 @@ describe('Firefox current-site settings control', function() {
 
   });
 
-  it('replaces only managed Direct/Proxy patterns and preserves whitelist',
-      function() {
+  it('leaves overlapping patterns for individual review in Site rules', async function() {
 
-        const settings = Settings.createDefaultSettings();
-        settings.rules.direct = ['sub.example.com', '*.example.com', 'other'];
-        settings.rules.proxy = ['sub.example.com', '*.example.com', 'proxy'];
-        settings.rules.whitelist = ['*.example.com'];
-        const patterns = SiteControl.patternsForHost('sub.example.com');
-        const next = SiteControl.applyRoute(
-            settings, patterns, 'PROXY', 'DOMAIN',
-        );
+    const settings = Settings.createDefaultSettings();
+    settings.rules.direct = ['*.team.example.org'];
+    settings.rules.proxy = ['test.team.example.org'];
+    settings.rules.whitelist = ['*.example.org'];
+    const settingsController = createSettingsController({settings});
+    const controller = SiteControl.createController({settingsController});
+    const tabUrl = 'https://test.team.example.org/';
+    const before = await controller.get(tabUrl);
+    Assert.deepStrictEqual(before.route, {
+      mode: 'DIRECT', scope: 'DOMAIN', pattern: '*.team.example.org', overlap: true,
+    });
+    await Assert.rejects(controller.replace({expectedRevision: 0, mode: 'AUTO', scope: 'HOST', tabUrl}),
+        {code: 'SITE_RULE_OVERLAP'});
+    Assert.strictEqual(settingsController.calls.some((call) => call.kind === 'replace'), false);
 
-        Assert.deepStrictEqual(next.rules.direct, ['other']);
-        Assert.deepStrictEqual(next.rules.proxy, ['proxy', '*.example.com']);
-        Assert.deepStrictEqual(next.rules.whitelist, ['*.example.com']);
-        Assert.deepStrictEqual(settings.rules.direct, [
-          'sub.example.com', '*.example.com', 'other',
-        ]);
+  });
 
-      });
+  it('targets the original saved wildcard after the registrable domain changes', function() {
+
+    const settings = Settings.createDefaultSettings();
+    settings.rules.proxy = ['*.tenant.aivencloud.com', 'other.example'];
+    settings.rules.whitelist = ['*.example.org'];
+    const host = 'deep.tenant.aivencloud.com';
+    const patterns = {exact: host, wildcard: '*.' + host, wildcardAvailable: true};
+    Assert.deepStrictEqual(SiteControl.routeForSettings(settings, patterns), {
+      mode: 'PROXY', scope: 'DOMAIN', pattern: '*.tenant.aivencloud.com',
+    });
+    const removed = SiteControl.applyRoute(settings, patterns, 'AUTO', 'DOMAIN');
+    Assert.deepStrictEqual(removed.rules.proxy, ['other.example']);
+    Assert.deepStrictEqual(removed.rules.whitelist, settings.rules.whitelist);
+    const changed = SiteControl.applyRoute(settings, patterns, 'DIRECT', 'HOST');
+    Assert.deepStrictEqual(changed.rules.proxy, ['other.example']);
+    Assert.deepStrictEqual(changed.rules.direct, [host]);
+    Assert.strictEqual(settings.rules.proxy.length, 2);
+
+  });
 
   it('Auto removes the managed override without inventing provider state',
       function() {

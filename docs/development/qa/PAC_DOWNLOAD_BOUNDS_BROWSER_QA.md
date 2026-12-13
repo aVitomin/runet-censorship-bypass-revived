@@ -21,10 +21,11 @@ files in any response.
    valid PAC. Confirm it downloads, persists, cooks, and applies normally. Then
    serve malformed continuation bytes and an incomplete sequence at EOF;
    confirm both return a sanitized UTF-8 error and preserve existing artifacts.
-6. Return `304 Not Modified` for a request with a provider-, URL-, hash-, and
-   artifact-matched cache, then without that cache identity. Confirm only the
-   matched request is accepted as not modified and missing artifacts cannot be
-   cooked or applied.
+6. Return `304 Not Modified` for a request with matching provider definition,
+   URL, validators and verified raw bytes. Repeat after deleting or corrupting
+   the raw artifact. Confirm one unconditional retry at the same endpoint.
+   Return valid bytes, then repeat with another 304. Only verified bytes can
+   reach the cooker. Failure retains the prior mode, including OFF.
 7. Put a stalled, malformed-UTF-8, or oversized URL before a valid URL in one
    provider. Confirm
    ordered fallback reaches the valid URL and the error/popup surfaces expose

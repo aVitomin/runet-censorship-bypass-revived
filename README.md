@@ -2,9 +2,10 @@
   <img src="extension/src/assets/brand/icon-512.png" alt="Runet Censorship Bypass — Revived" width="88">
 </p>
 
-# Runet Censorship Bypass — Revived
+<h1 align="center">RCB <sup>Revived</sup></h1>
+<p align="center">Обход блокировок Рунета · Runet Censorship Bypass</p>
 
-Revived позволяет выбрать, какие сайты открывать через прокси, а какие напрямую. Можно задать правило для одного сайта или сразу для домена со всеми поддоменами.
+**RCB** позволяет выбрать, какие сайты открывать через прокси, а какие напрямую. Правило можно задать для одного сайта или для домена со всеми поддоменами.
 
 [Руководство](docs/user/GUIDE.md) · [Помощь](SUPPORT.md) · [Новости](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105) · [English](#english)
 
@@ -21,9 +22,9 @@ Revived позволяет выбрать, какие сайты открыва�
 
 ## Быстрый старт
 
-1. Установите расширение и закрепите его значок. В Firefox разрешите работу в приватных окнах, чтобы расширение могло управлять прокси в браузере.
-2. Нажмите значок расширения и откройте **Настройки → Обзор**. Выберите источник правил. В Chromium онлайн-источник Antizapret может использовать прокси провайдера. В Firefox для Antizapret понадобится своё подключение. Для Antifilter нужен свой прокси в обоих браузерах. [Как выбрать источник](docs/user/GUIDE.md#первый-запуск).
-3. Сохраните настройки и нажмите **Применить**. Откройте сайт, который подходит под правило, и проверьте его режим в панели расширения.
+1. Установите расширение и закрепите его значок. В Firefox [разрешите работу в приватных окнах](SUPPORT.md#firefox-private-windows), чтобы расширение могло управлять прокси в браузере.
+2. Откройте **Настройки → Обзор** через значок расширения и выберите источник правил. Онлайн-источник Antizapret в Chromium может использовать прокси провайдера. Для Antizapret в Firefox и Antifilter в обоих браузерах настройте своё прокси-подключение. [Как выбрать источник](docs/user/GUIDE.md#первый-запуск).
+3. Сохраните настройки. Проверьте все сохранённые изменения и нажмите **Применить**. Откройте нужный сайт и нажмите значок расширения. Проверьте режим сайта и область правила. Для одного сайта выберите **Только этот хост** в Chromium или **Точный хост** в Firefox. После применения обновите вкладку.
 
 ## Как пользоваться
 
@@ -31,21 +32,21 @@ Revived позволяет выбрать, какие сайты открыва�
 - **Через прокси** использует подходящее настроенное подключение.
 - **Напрямую** обходит прокси расширения для выбранного сайта.
 
-Нажмите **Сохранить**, чтобы записать правки. Браузер начнёт использовать новые правила после нажатия **Применить**.
+Сохраните изменения в настройках. Чтобы новые правила начали действовать, нажмите **Применить**.
 
 ## Интерфейс
 
-В обоих браузерах доступны светлая, тёмная и системная темы. Ниже показана панель сайта в Chromium 1.2.0.
+В обоих браузерах доступны светлая, тёмная и системная темы. На снимке ниже — предварительная версия **1.3.0**. В магазинах интерфейс пока отличается.
 
-![Панель Chromium 1.2.0. Для news.example выбран режим «Напрямую».](docs/assets/releases/1.2.0/chromium/ru/01-current-site.png)
+![Панель Chromium 1.3.0. Выбран режим «Авто», маршрутизация выключена.](docs/assets/releases/1.3.0/chromium/ru/01-panel.png)
 
-[Снимки Chromium и Firefox на русском и английском](docs/assets/releases/1.2.0/README.md)
+[Панель и настройки 1.3.0 в Chromium и Firefox](docs/assets/releases/1.3.0/README.md) · [Галерея 1.2.0](docs/assets/releases/1.2.0/README.md)
 
 ## Помощь и приватность
 
 Статус панели показывает, управляет ли расширение маршрутизацией. Доступность сайта зависит от выбранных правил, источника и подключения.
 
-[Сообщить о проблеме](SUPPORT.md) · [Какие данные получает прокси](docs/release/PRIVACY.md) · [Сообщить об уязвимости приватно](SECURITY.md) · [Поддержать проект](DONATE.md)
+[Сайт не открывается или загружается не полностью](SUPPORT.md#сначала-проверьте) · [Сообщить об ошибке](SUPPORT.md#сообщить-об-ошибке) · [Какие данные получает прокси](docs/release/PRIVACY.md) · [Сообщить об уязвимости приватно](SECURITY.md) · [Поддержать проект](DONATE.md)
 
 <details>
 <summary>Контрольные суммы скачиваемых файлов</summary>
@@ -64,19 +65,23 @@ Firefox 0.0.4.0 — [руководство](docs/user/USER_GUIDE.md), [реше
 
 </details>
 
-Revived — независимый форк [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [Лицензия GNU GPL v3](LICENSE).
+**RCB** — сокращение от Runet Censorship Bypass. *Revived* — пометка возрождённой версии проекта. Расширение развивается как независимый форк [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [Лицензия GNU GPL v3](LICENSE).
 
 ## English
 
-Choose which sites use a proxy and which connect directly. Set a rule for one site or a domain and its subdomains. Use **Auto** to follow your other rules and the selected source. Save your changes, then select **Apply** to use them.
+**RCB** lets you choose which sites use a proxy and which connect directly. Set a rule for one site or a domain and its subdomains. Use **Auto** to follow your other rules and the selected source. Save your changes, then select **Apply** to use them.
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
 | Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.2.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.2.1/runet-censorship-bypass-chromium-1.2.1-5903ea0.zip) |
 | Desktop Firefox | [Firefox Add-ons · 1.2.1](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.2.1/runet-censorship-bypass-firefox-1.2.1-signed.xpi) |
 
-Store installations update through the browser. Update an unpacked Chromium installation manually. The expected minimums are Chromium 108 and Firefox 140. Firefox needs private-window permission for browser-wide proxy control. Antizapret in Firefox and Antifilter in both browsers need your own proxy connection. Chromium can use the proxies of the online Antizapret source.
+Store installations update through the browser. Update an unpacked Chromium installation manually. The expected minimums are Chromium 108 and Firefox 140.
 
-[Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Support](SUPPORT.md#english) · [Changes in 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1) · [Screenshots](docs/assets/releases/1.2.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
+1. Install the extension and pin its icon. In Firefox, [allow it to run in private windows](SUPPORT.md#firefox-private-windows-en) so it can control the browser-wide proxy setting.
+2. Open **Settings → Overview** from the icon and choose a routing source. Online Antizapret in Chromium can use the provider's proxies. Antizapret in Firefox and Antifilter in both browsers require your own proxy connection. [Choose a source](docs/user/GUIDE.md#english-summary).
+3. Save your settings, review all saved changes and select **Apply**. Open the site and select the extension icon. Check the site mode and rule scope. To change just one host, choose **This host only** in Chromium or **Exact host** in Firefox. After applying the change, reload the tab.
 
-Revived is an independent [Anticensority](https://github.com/anticensority/runet-censorship-bypass) fork. [GNU GPL v3](LICENSE).
+[Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Page loading and bug reports](SUPPORT.md#troubleshooting) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability) · [Changes in 1.2.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.2.1) · [1.3.0 interface preview](docs/assets/releases/1.3.0/README.md#english) · [1.2.0 screenshots](docs/assets/releases/1.2.0/README.md#english) · [Developer docs](docs/README.md#for-developers)
+
+**RCB** stands for Runet Censorship Bypass. *Revived* identifies this independent continuation of [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [GNU GPL v3](LICENSE).

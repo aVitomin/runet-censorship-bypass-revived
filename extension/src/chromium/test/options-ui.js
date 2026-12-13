@@ -700,6 +700,7 @@ async function createHarness(options = {}) {
     setTimeout,
   });
   context.window = context;
+  context.mv3WarpProxy = require('../pages/shared/warp-proxy');
   context.rucbConfigurationTransferUi = require('../../shared/configuration-transfer-ui');
   context.window.location = location;
   context.window.confirm = options.confirm || (() => true);
@@ -1078,11 +1079,17 @@ describe('Chromium options UI', function() {
         const setup = harness.root.querySelector('#initial-setup-card');
         expect(setup).to.exist;
         expect(setup.textContent).to.include('Choose a routing source');
+        const description = setup.querySelector('.setup-choice-list').getAttribute('aria-describedby');
+        expect(setup.querySelector(`#${description}`).textContent).to.equal(
+            'You can review your choice before applying it.',
+        );
         expect(findButton(setup, 'Continue').disabled).to.equal(true);
         expect(harness.root.querySelector('#global-action-bar').hidden).to.equal(true);
 
         findButton(setup, 'Set up later').dispatch('click');
         expect(harness.root.querySelector('#initial-setup-card')).not.to.exist;
+        expect(harness.document.activeElement.id).to.equal('overview-heading');
+        expect(harness.document.activeElement.tabIndex).to.equal(-1);
         findButton(harness.root, 'Resume setup').dispatch('click');
         expect(harness.root.querySelector('#initial-setup-card')).to.exist;
         expect(harness.document.activeElement.id).to.equal('initial-setup-heading');
@@ -1121,6 +1128,126 @@ describe('Chromium options UI', function() {
         expect(harness.calls.map((call) => call.method)).to.deep.equal([
           'getState', 'setCurrentPacProvider', 'getState',
         ]);
+
+      });
+
+  it('keeps Antifilter Save guidance while saving and on refresh without a saved source',
+      async function() {
+
+        const snapshot = createInitialSetupSnapshot();
+        snapshot.providers.push({key: 'antifilter', label: 'Antifilter', type: 'builtIn'});
+        const saving = deferred();
+        const harness = await createHarness({snapshot, rpcHandler(method) {
+          if (method === 'getState') return snapshot;
+          if (method === 'setCurrentPacProvider') return saving.promise;
+          throw new Error(method);
+        }});
+        const setup = () => harness.root.querySelector('#initial-setup-card');
+        const status = () => setup().querySelector('#options-setup-apply-status').textContent;
+        const choice = setup().querySelectorAll('input[name="setup-source"]')
+            .find((input) => input.value === 'antifilter');
+        choice.checked = true;
+        choice.dispatch('change');
+        findButton(setup(), 'Continue').dispatch('click');
+        const saveHelp = translate(CATALOGS.en, 'optionsSetupSaveHelp');
+        expect(status()).to.equal(saveHelp);
+        harness.dispatchStorageChange();
+        await flush();
+        expect(status()).to.equal(saveHelp);
+        expect(findButton(setup(), 'Save').disabled).to.equal(false);
+
+        const save = findButton(setup(), 'Save').onclick();
+        expect(status()).to.equal(saveHelp);
+        expect(findButton(setup(), 'Save').disabled).to.equal(true);
+        saving.resolve({ok: false});
+        await save;
+
+      });
+
+  it('shows Antifilter proxy and consent guidance after Save and before Apply',
+      async function() {
+
+        const snapshot = createInitialSetupSnapshot();
+        snapshot.providers.push({key: 'antifilter', label: 'Antifilter', type: 'builtIn'});
+        const mods = snapshot.state.pacMods;
+        mods.useProxyRulesForAntifilter = false;
+        const harness = await createHarness({snapshot, rpcHandler(method, params) {
+          if (method === 'getState') return snapshot;
+          if (method === 'setCurrentPacProvider') {
+            snapshot.state.currentPacProviderKey = params.providerKey;
+            return {ok: true};
+          }
+          throw new Error(method);
+        }});
+        const setup = () => harness.root.querySelector('#initial-setup-card');
+        const status = () => setup().querySelector('#options-setup-apply-status').textContent;
+        const refresh = async () => {
+          harness.dispatchStorageChange();
+          await flush();
+        };
+        const choice = setup().querySelectorAll('input[name="setup-source"]')
+            .find((input) => input.value === 'antifilter');
+        choice.checked = true;
+        choice.dispatch('change');
+        findButton(setup(), 'Continue').dispatch('click');
+        await findButton(setup(), 'Save').onclick();
+        const configureHelp = translate(CATALOGS.en, 'optionsSetupConfigureProxiesHelp');
+        expect(status()).to.equal(configureHelp);
+        expect(harness.root.textContent).to.include(translate(CATALOGS.en, 'optionsSetupSourceSaved'));
+        expect(harness.root.textContent).not.to.include('Select Apply to activate it.');
+        expect(findButton(setup(), 'Apply')).not.to.exist;
+        await refresh();
+        expect(status()).to.equal(configureHelp);
+        expect(findButton(setup(), 'Configure proxy connections').getAttribute('aria-describedby'))
+            .to.equal('options-setup-apply-status');
+
+        const note = getInput(harness.root, 'siteRule.note');
+        note.value = 'Preserve this draft';
+        note.dispatch('input');
+        mods.localTor.enabled = true;
+        await refresh();
+        const draftNote = getInput(harness.root, 'siteRule.note');
+        expect(draftNote.value).to.equal('Preserve this draft');
+        draftNote.value = '';
+        draftNote.dispatch('input');
+        expect(status()).to.equal(translate(CATALOGS.en, 'optionsSetupEnableProxyOption', [
+          translate(CATALOGS.en, 'antifilterProxyConsent'),
+        ]));
+        findButton(setup(), 'Configure proxy connections').dispatch('click');
+        expect(harness.location.hash).to.equal('proxy-source-consent');
+        expect(harness.document.activeElement.name).to.equal('useProxyRulesForAntifilter');
+        expect(harness.document.activeElement.getAttribute('tabindex')).not.to.equal('-1');
+
+        mods.useProxyRulesForAntifilter = true;
+        mods.usePacScriptProxies = false;
+        await refresh();
+        expect(status()).to.equal(translate(CATALOGS.en, 'optionsSetupEnableProxyOption', [
+          translate(CATALOGS.en, 'optionsUseSourceProvidedProxies'),
+        ]));
+
+        mods.usePacScriptProxies = true;
+        await refresh();
+        expect(status()).to.equal(translate(CATALOGS.en, 'optionsSetupApplyHelp'));
+        expect(findButton(setup(), 'Apply').disabled).to.equal(false);
+        expect(harness.calls.filter(({method}) => method !== 'getState').map(({method}) => method))
+            .to.deep.equal(['setCurrentPacProvider']);
+
+      });
+
+  it('keeps focus on the same setup source when a background refresh rebuilds Options',
+      async function() {
+
+        const harness = await createHarness({snapshot: createInitialSetupSnapshot()});
+        const choice = harness.root.querySelector('#initial-setup-card')
+            .querySelectorAll('input[name="setup-source"]')
+            .find((input) => input.value === 'onlyOwnSites');
+        choice.focus();
+        harness.dispatchStorageChange();
+        await flush();
+
+        expect(harness.document.activeElement).not.to.equal(choice);
+        expect(harness.document.activeElement.name).to.equal('setup-source');
+        expect(harness.document.activeElement.value).to.equal('onlyOwnSites');
 
       });
 
@@ -1277,6 +1404,8 @@ describe('Chromium options UI', function() {
             .to.have.length(1);
         findButton(checked, 'Return to Overview').dispatch('click');
         expect(harness.root.querySelector('#initial-setup-card')).not.to.exist;
+        expect(harness.document.activeElement.id).to.equal('overview-heading');
+        expect(harness.document.activeElement.tabIndex).to.equal(-1);
         expect(harness.root.textContent).to.include('Routing is active');
 
       });
@@ -1746,6 +1875,28 @@ describe('Chromium options UI', function() {
 
   });
 
+  it('counts valid WARP candidates in Saved and in the local Draft', async function() {
+
+    const snapshot = createSnapshot();
+    snapshot.state.pacMods.localTor.enabled = false;
+    snapshot.state.pacMods.torBrowser.enabled = false;
+    Object.assign(snapshot.state.pacMods.warp,
+        {enabled: true, useForProxyRules: true, proxyString: 'INVALID invalid.example:443'});
+    const harness = await createHarness({snapshot});
+    const proxies = getSection(harness.root, 'proxy-methods');
+    const count = proxies.querySelector('[data-proxy-availability]');
+    expect(count.textContent).to.include('0 Proxy connections available');
+    const input = getInput(proxies, 'warp.proxyString');
+    input.value = 'INVALID invalid.example:443; SOCKS localhost:40000; HTTPS [::1]:40000';
+    input.dispatch('input');
+    expect(count.textContent).to.include('2 Proxy connections available');
+    input.value = '';
+    input.dispatch('input');
+    expect(count.textContent).to.include('0 Proxy connections available');
+    expect(harness.calls.map((call) => call.method)).to.deep.equal(['getState']);
+
+  });
+
   it('renders compact custom summaries and opens new or invalid editors',
       async function() {
 
@@ -1981,7 +2132,7 @@ describe('Chromium options UI', function() {
         name.dispatch('input');
         urls.value = 'http://remote.example/private.pac?token=secret';
         urls.dispatch('input');
-        await findButton(harness.root, 'Save and use').onclick();
+        await findButton(harness.root, 'Save and select').onclick();
         expect(name.value).to.equal('Draft source');
         expect(urls.value).to.include('token=secret');
         expect(urls.getAttribute('aria-invalid')).to.equal('true');
@@ -2012,7 +2163,7 @@ describe('Chromium options UI', function() {
         name.dispatch('input');
         urls.value = 'https://pac.example/proxy.pac';
         urls.dispatch('input');
-        await findButton(harness.root, 'Save and use').onclick();
+        await findButton(harness.root, 'Save and select').onclick();
         expect(name.value).to.equal('Preserved source');
         expect(harness.root.textContent).to.include('older settings');
 
@@ -2022,17 +2173,19 @@ describe('Chromium options UI', function() {
       async function() {
 
         const snapshot = createSnapshot();
+        const sourceUrl = 'https://pac.example/one.pac?token=synthetic-editor';
         const custom = {
           key: 'custom:one',
           label: 'Custom one',
           description: 'Private source',
-          urls: ['https://pac.example/one.pac'],
+          urlCount: 1,
           enabled: true,
           type: 'custom',
         };
         snapshot.providers.push(custom);
         const harness = await createHarness({
           snapshot,
+          hash: '#routing-sources',
           rpcHandler(method) {
 
             if (method === 'getState') {
@@ -2040,6 +2193,9 @@ describe('Chromium options UI', function() {
             }
             if (method === 'addCustomPacProvider') {
               return {ok: true, savedRevision: 7, provider: {key: 'custom:new'}};
+            }
+            if (method === 'getCustomPacProviderEditor') {
+              return {urls: [sourceUrl]};
             }
             if (method === 'updateCustomPacProvider') {
               return {ok: true, status: 'updated'};
@@ -2057,23 +2213,39 @@ describe('Chromium options UI', function() {
         newName.dispatch('input');
         newUrls.value = 'https://pac.example/new.pac';
         newUrls.dispatch('input');
-        await findButton(harness.root, 'Save and use').onclick();
+        await findButton(harness.root, 'Save and select').onclick();
         expect(harness.calls.map((call) => call.method)).to.include.members([
           'addCustomPacProvider',
           'setCurrentPacProvider',
         ]);
         expect(harness.calls.find((call) => call.method === 'setCurrentPacProvider')
             .params.expectedRevision).to.equal(7);
+        expect(harness.calls.some((call) => call.method === 'getCustomPacProviderEditor'))
+            .to.equal(false);
+        const editor = harness.root.querySelector('[data-disclosure-key="provider-custom:one"]');
+        editor.open = true;
+        editor.dispatch('toggle');
+        await flush();
+        const customUrls = getInput(harness.root, 'provider.custom:one.urls');
+        expect(customUrls.value).to.equal(sourceUrl);
+        expect(harness.calls.filter((call) => call.method === 'getCustomPacProviderEditor')
+            .map((call) => call.params.key)).to.deep.equal(['custom:one']);
         const customName = getInput(
             harness.root,
             'provider.custom:one.label',
         );
         customName.value = 'Edited source';
         customName.dispatch('input');
+        customUrls.value = 'https://pac.example/draft.pac?token=synthetic-editor';
+        customUrls.dispatch('input');
+        harness.dispatchStorageChange();
+        await flush();
+        expect(getInput(harness.root, 'provider.custom:one.urls').value).to.equal(customUrls.value);
         await findButton(harness.root, 'Save source').onclick();
         expect(harness.calls.some((call) =>
           call.method === 'updateCustomPacProvider' &&
-          call.params.label === 'Edited source',
+          call.params.label === 'Edited source' &&
+          call.params.urls[0] === customUrls.value,
         )).to.equal(true);
         await findButton(harness.root, 'Delete source').onclick();
         expect(harness.calls.some((call) =>
@@ -2163,22 +2335,31 @@ describe('Chromium options UI', function() {
           key: 'custom-1',
           label: 'Original source',
           description: '',
-          urls: ['https://source.example/proxy.pac'],
+          urlCount: 1,
+          updatedAt: 1,
           enabled: true,
           type: 'custom',
         });
         const second = createSnapshot();
         second.providers.push(Object.assign({}, first.providers[1], {
-          label: 'Remote source',
+          updatedAt: 2,
         }));
         let current = first;
         const harness = await createHarness({
+          hash: '#routing-sources',
           rpcHandler(method) {
 
+            if (method === 'getCustomPacProviderEditor') {
+              return {urls: ['https://source.example/proxy.pac']};
+            }
             return method === 'getState' ? current : {ok: true};
 
           },
         });
+        const editor = harness.root.querySelector('[data-disclosure-key="provider-custom-1"]');
+        editor.open = true;
+        editor.dispatch('toggle');
+        await flush();
         const label = getInput(harness.root, 'provider.custom-1.label');
         label.value = 'Local source';
         label.dispatch('input');
@@ -2262,6 +2443,30 @@ describe('Chromium options UI', function() {
 
       });
 
+  it('rejects empty site masks and accepts global, wildcard and exact site rules',
+      async function() {
+
+        for (const [value, valid] of [
+          ['*..', false], ['*.', false], ['*...', false], ['*', true],
+          ['*.example.org.', true], ['example.org', true],
+        ]) {
+          const harness = await createHarness({snapshot: createSnapshot()});
+          const pattern = getInput(harness.root, 'siteRule.pattern');
+          pattern.value = value;
+          pattern.dispatch('input');
+          await findButton(harness.root, 'Add rule').onclick();
+          const save = harness.calls.find(({method}) => method === 'setPacMods');
+          if (valid) {
+            expect(save.params.pacMods.exceptions.some((rule) => rule.pattern === value))
+                .to.equal(true, value);
+          } else {
+            expect(save, value).not.to.exist;
+            expect(pattern.getAttribute('aria-invalid'), value).to.equal('true');
+          }
+        }
+
+      });
+
   it('normalizes an internationalized site scope without losing the draft',
       async function() {
 
@@ -2325,6 +2530,39 @@ describe('Chromium options UI', function() {
           enabled: true,
           note: '',
         }]);
+
+      });
+
+  it('lists imported rules and edits only the chosen row without duplicating a bucket',
+      async function() {
+
+        const snapshot = createSnapshot();
+        const mods = snapshot.state.pacMods;
+        mods.exceptions = [];
+        mods.rules = [
+          {pattern: '*', action: 'DIRECT', enabled: true, note: 'global'},
+          {pattern: 'sub.example.com', action: 'PROXY', enabled: true, note: 'one'},
+        ];
+        const writes = [];
+        const harness = await createHarness({
+          snapshot,
+          rpcHandler(method, params) {
+            if (method === 'getState') return snapshot;
+            if (method === 'setPacMods') writes.push(params.pacMods);
+            return {ok: true};
+          },
+        });
+        expect(getInput(harness.root, 'site-rule:1:sub.example.com.action').value)
+            .to.equal('PROXY');
+        const action = getInput(harness.root, 'site-rule:0:*.action');
+        action.value = 'AUTO';
+        action.dispatch('change');
+        await findButton(harness.root, 'Save rule').onclick();
+        expect(writes[0].rules).to.deep.equal([mods.rules[1]]);
+        expect(writes[0].exceptions).to.deep.equal([]);
+        await findButton(harness.root, 'Remove rule').onclick();
+        expect(writes[1].rules).to.deep.equal([mods.rules[1]]);
+        expect(writes[1].exceptions).to.deep.equal([]);
 
       });
 
@@ -2910,11 +3148,11 @@ describe('Chromium options UI', function() {
           language: 'ru',
           snapshot: initialSnapshot,
         });
-        expect(initial.root.textContent).to.include(
-            'Настройте маршрутизацию',
-        );
+        expect(initial.root.querySelector('h1').textContent).to.equal('Настройки маршрутизации');
         const wizard = initial.root.querySelector('#initial-setup-card');
+        expect(wizard.querySelector('h3').textContent).to.equal('Выберите источник правил');
         expect(findButton(wizard, 'Продолжить')).to.exist;
+        expect(wizard.textContent).to.include('Перед применением вы сможете проверить выбранные настройки.');
         expect(initial.root.textContent).to.include('Только мои правила и подключения');
         expect(initial.root.textContent).not.to.include('Set up routing');
 

@@ -10,7 +10,9 @@ const BACKGROUND_DIRECTORY = Path.resolve(__dirname, '..', 'background');
 const MODULE_FILES = Object.freeze([
   'storage.js',
   'pac-artifacts.js',
+  '../pages/shared/warp-proxy.js',
   'pac-mods.js',
+  '../../shared/routing-contract.js',
   'site-scope.js',
   'proxy-health.js',
   'pac-providers.js',
@@ -611,10 +613,12 @@ async function createRuntimeHarness(options = {}) {
   );
   const seedAt = Date.now() - 5 * 60 * 1000;
   const rawPacSha256 = sha256(RAW_PAC);
+  const seedProvider = context.mv3Providers.getProviderByKey('Антизапрет', []);
+  const seedUrl = seedProvider.urls[0];
   const seededCook = await context.mv3PacCook.cookPac({
     rawPacData: RAW_PAC,
     pacMods,
-    provider: context.mv3Providers.getProviderByKey('Антизапрет', []),
+    provider: seedProvider,
     sourceRawPacSha256: rawPacSha256,
   });
   const rawArtifactRef = `raw:${encodeURIComponent('Антизапрет')}:${rawPacSha256}`;
@@ -623,7 +627,7 @@ async function createRuntimeHarness(options = {}) {
   rawArtifacts.set(rawArtifactRef, {
     artifactRef: rawArtifactRef,
     providerKey: 'Антизапрет',
-    url: 'https://example.invalid/provider.pac',
+    url: seedUrl,
     rawPacData: RAW_PAC,
     rawPacSha256,
     rawPacSize: RAW_PAC.length,
@@ -666,7 +670,7 @@ async function createRuntimeHarness(options = {}) {
     },
     pacCache: {
       providerKey: 'Антизапрет',
-      url: 'https://example.invalid/provider.pac',
+      url: seedUrl,
       fetchedAt: seedAt,
       rawPacSha256,
       rawPacSize: RAW_PAC.length,
@@ -827,14 +831,15 @@ async function createRuntimeHarness(options = {}) {
     },
   });
   context.mv3PacDownload = Object.freeze(Object.assign({}, context.mv3PacDownload, {
-    async downloadPac() {
+    async downloadPac(provider, cache) {
 
       ++counts.pacDownloads;
       if (pacDownloadGate) {
         markPacDownloadStarted();
         await pacDownloadGate;
       }
-      const result = downloadResult || createDownloadResult(RAW_PAC);
+      const result = typeof downloadResult === 'function' ?
+        downloadResult(provider, cache) : downloadResult || createDownloadResult(RAW_PAC);
       if (result.ok && result.status === 'success') {
         ++counts.hashOperations;
       }
@@ -880,7 +885,7 @@ async function createRuntimeHarness(options = {}) {
       ok: true,
       status: 'success',
       providerKey: 'Антизапрет',
-      url: 'https://example.invalid/provider.pac',
+      url: seedUrl,
       rawPacData,
       sha256: sha256(rawPacData),
       contentLength: rawPacData.length,
@@ -1139,7 +1144,7 @@ async function createRuntimeHarness(options = {}) {
       rawArtifacts.set(nextRawArtifactRef, {
         artifactRef: nextRawArtifactRef,
         providerKey,
-        url: 'https://example.invalid/provider.pac',
+        url: provider.urls[0] || null,
         rawPacData,
         rawPacSha256: nextRawPacSha256,
         rawPacSize: rawPacData.length,
@@ -1161,7 +1166,7 @@ async function createRuntimeHarness(options = {}) {
         pacMods: nextPacMods,
         pacCache: {
           providerKey,
-          url: 'https://example.invalid/provider.pac',
+          url: provider.urls[0] || null,
           fetchedAt: installedAt,
           rawPacSha256: nextRawPacSha256,
           rawPacSize: rawPacData.length,
@@ -1195,7 +1200,7 @@ async function createRuntimeHarness(options = {}) {
     },
     setDownloadResult(result) {
 
-      downloadResult = clone(result);
+      downloadResult = typeof result === 'function' ? result : clone(result);
 
     },
     changeProxyDetails(details) {

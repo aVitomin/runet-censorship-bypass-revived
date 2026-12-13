@@ -12,6 +12,7 @@
     let busy = false;
     let listening = false;
     let lastPhase = '';
+    let noticeKey = '';
     const selection = new Set();
     const append = (parent, tag, text = '', className = '') => {
       const node = doc.createElement(tag);
@@ -21,42 +22,78 @@
       return node;
     };
     container.replaceChildren();
-    const title = append(container, 'h1', t('resourcesTitle'));
-    doc.title = title.textContent;
-    const target = append(container, 'p', '', 'resource-target');
-    const intro = append(container, 'p', t('resourcesIntro'));
-    const privacySummary = append(container, 'p', t('resourcesPrivacySummary'), 'resource-muted');
+    const header = append(container, 'header', '', 'resource-header');
+    const brand = append(header, 'p', 'RCB', 'resource-brand');
+    append(brand, 'span', ' Revived', 'brand-edition');
+    const subtitle = append(brand, 'span', t('brandFullName'), 'brand-subtitle');
+    const title = append(header, 'h1', t('resourcesTitle'));
+    title.tabIndex = -1;
+    doc.title = title.textContent + ' · RCB';
+    const target = append(header, 'p', '', 'resource-target');
+    const intro = append(header, 'p', t('resourcesIntro'), 'resource-intro');
+    const privacySummary = append(header, 'p', t('resourcesPrivacySummary'), 'resource-note');
+    const prerequisite = append(container, 'p', '', 'resource-feedback resource-feedback--warning');
+    prerequisite.id = 'proxy-prerequisite';
+    const controls = append(container, 'div', '', 'resource-actions');
+    const status = append(container, 'p', '', 'resource-status');
+    status.setAttribute('role', 'status');
+    const results = append(container, 'section', '', 'resource-results');
+    const notice = append(container, 'p', '', 'resource-feedback');
+    notice.setAttribute('role', 'status');
+    const resultActions = append(container, 'div', '', 'resource-actions resource-result-actions');
     const privacyDetails = append(container, 'details', '', 'resource-privacy');
     const privacyHeading = append(privacyDetails, 'summary', t('resourcesDetails'));
-    const privacy = append(privacyDetails, 'p', t('resourcesPrivacy'), 'resource-muted');
-    const controls = append(container, 'div', '', 'resource-actions');
-    const button = (text, action) => {
-      const node = append(controls, 'button', text);
+    const privacy = append(privacyDetails, 'p', t('resourcesPrivacy'), 'resource-note');
+    const button = (parent, text, action) => {
+      const node = append(parent, 'button', text);
       node.type = 'button';
       node.addEventListener('click', action);
       return node;
     };
-    const start = button(t('resourcesStart'), startCapture);
-    const stop = button(t('resourcesStop'), () => finish());
-    const reload = button(t('resourcesReload'), async () => {
+    const start = button(controls, t('resourcesStart'), startCapture);
+    const stop = button(controls, t('resourcesStop'), () => finish());
+    const reload = button(controls, t('resourcesReload'), async () => {
+      message('');
+      if (!await keepTarget()) return;
       try {
-        await checkTarget();
         await browserApi.tabs.reload(tabId);
       } catch (_error) {
-        discard('NAVIGATED');
+        if (host) message('resourcesReloadFailed');
       }
     });
-    const clear = button(t('resourcesClear'), () => discard('CLEARED'));
-    const settings = button(t('resourcesSettings'), () => browserApi.runtime.openOptionsPage());
-    const status = append(container, 'p', '', 'resource-status');
-    status.setAttribute('role', 'status');
-    const results = append(container, 'section');
-    const notice = append(container, 'p', '', 'resource-warning');
-    notice.setAttribute('role', 'status');
+    const settings = button(controls, t('resourcesSettings'), () => browserApi.runtime.openOptionsPage());
+    settings.setAttribute('aria-describedby', prerequisite.id);
+    const clear = button(resultActions, t('resourcesClear'), () => discard('CLEARED'));
     let saveButton = null;
 
-    function message(key) {
+    function message(key, tone = 'error') {
+      noticeKey = key;
+      notice.className = key ? `resource-feedback resource-feedback--${tone}` : 'resource-feedback';
       notice.textContent = key ? t(key) : '';
+    }
+
+    function showStatus(key, values, tone = '') {
+      const text = t(key, values);
+      if (status.textContent !== text) status.textContent = text;
+      status.className = tone ? `resource-status resource-status--${tone}` : 'resource-status';
+    }
+
+    function ownsFocus(node) {
+      return [start, stop, reload, clear, settings].includes(node) || results.contains(node);
+    }
+
+    function restoreFocus(previous, next) {
+      if (doc.activeElement === previous || doc.activeElement === doc.body) {
+        (next.disabled || next.hidden ? title : next).focus();
+      }
+    }
+
+    function resetResults() {
+      snapshot = null;
+      prerequisite.textContent = '';
+      selection.clear();
+      results.replaceChildren();
+      saveButton = null;
     }
 
     function unlisten() {
@@ -68,53 +105,87 @@
     const receive = (kind) => (details) => {
       if (!capture) return;
       capture.observe(kind, details);
-      if (capture.snapshot().phase !== 'CAPTURING') unlisten();
+      const {phase, reason} = capture.snapshot();
+      if (phase === 'CLEARED') discard(reason);
+      else if (phase === 'STOPPED') unlisten();
     };
     const listeners = [
       [browserApi.webRequest.onBeforeRequest, receive('START')],
+      [browserApi.webRequest.onBeforeRedirect, receive('REDIRECT')],
       [browserApi.webRequest.onCompleted, receive('DONE')],
       [browserApi.webRequest.onErrorOccurred, receive('ERROR')],
     ];
 
-    async function checkTarget() {
-      const tab = await browserApi.tabs.get(tabId);
-      if (browserApi.extension && browserApi.extension.inIncognitoContext ||
-          !tab || tab.incognito !== false || Core.hostFromUrl(tab.url) !== host || !host) {
-        throw new Error('RESOURCE_TARGET_INVALID');
+    async function readTargetHost() {
+      try {
+        const tab = await browserApi.tabs.get(tabId);
+        if (browserApi.extension && browserApi.extension.inIncognitoContext ||
+            !tab || tab.incognito !== false) return '';
+        return Core.hostFromUrl(tab.url);
+      } catch (_error) {
+        return '';
       }
-      return tab;
+    }
+
+    async function keepTarget() {
+      const currentHost = await readTargetHost();
+      if (host && currentHost === host) return true;
+      if (host) discard(currentHost ? 'SITE_CHANGED' : 'NAVIGATED');
+      return false;
     }
 
     function updateControls() {
-      const active = capture && capture.snapshot().phase === 'CAPTURING';
+      const view = capture && capture.snapshot();
+      const phase = view && view.phase;
+      const active = phase === 'CAPTURING';
+      const retry = phase === 'STOPPED' && ['resourcesReadFailed', 'resourcesSaveFailed'].includes(noticeKey);
+      intro.hidden = !host || active || phase === 'STOPPED';
+      privacySummary.hidden = intro.hidden;
+      start.hidden = !host || active;
+      stop.hidden = !active && !(phase === 'STOPPED' && view.rows.length);
+      stop.textContent = t(!active && !retry && phase === 'STOPPED' ? 'resourcesReviewAgain' : 'resourcesStop');
+      reload.hidden = !active;
+      clear.hidden = !capture || phase === 'CLEARED';
+      resultActions.hidden = clear.hidden;
       start.disabled = busy || active || !host;
-      stop.disabled = busy || !capture || capture.snapshot().phase === 'CLEARED';
+      stop.disabled = busy || stop.hidden;
       reload.disabled = busy || !active;
-      clear.disabled = busy || !capture;
+      clear.disabled = busy || clear.hidden;
       settings.disabled = busy;
       if (saveButton) saveButton.disabled = busy || !snapshot || !snapshot.canProxy || !selection.size;
+      const needsConnection = snapshot && !snapshot.canProxy;
+      if (controls.children[0] !== (needsConnection ? settings : start)) {
+        // Keep keyboard order aligned with the next step without replacing the results.
+        if (needsConnection) controls.replaceChildren(settings, stop, start, reload);
+        else controls.replaceChildren(start, stop, reload, settings);
+      }
+      const needsSettings = needsConnection || noticeKey === 'resourcesSaved';
+      const primary = active || retry ? stop : needsSettings ? settings : saveButton || start;
+      for (const control of [start, stop, reload, settings, clear, saveButton]) {
+        if (!control) continue;
+        if (control === primary) control.className = 'resource-primary';
+        else control.className = control === settings || control === clear || control === stop ? 'resource-quiet' : '';
+      }
     }
 
     async function startCapture() {
       if (busy) return;
+      const previous = doc.activeElement;
       busy = true;
       message('');
       updateControls();
       try {
-        await checkTarget();
+        if (!await keepTarget()) return;
         unlisten();
         if (capture) capture.clear();
         capture = Core.createCapture({tabId, host});
-        snapshot = null;
-        selection.clear();
-        results.replaceChildren();
-        saveButton = null;
+        resetResults();
         listening = true;
         for (const [event, callback] of listeners) {
           event.addListener(callback, {urls: ['http://*/*', 'https://*/*'], tabId});
         }
         lastPhase = 'CAPTURING';
-        status.textContent = t('resourcesCapturing', ['0']);
+        showStatus('resourcesCapturing', ['0'], 'active');
       } catch (_error) {
         unlisten();
         if (capture) capture.clear();
@@ -122,106 +193,154 @@
       } finally {
         busy = false;
         updateControls();
+        if (previous === start) restoreFocus(previous, reload.disabled ? start : reload);
       }
     }
 
     function discard(reason) {
+      const previous = doc.activeElement;
+      const restore = ownsFocus(previous);
       if (capture) capture.clear(reason);
       unlisten();
-      snapshot = null;
-      selection.clear();
-      results.replaceChildren();
-      saveButton = null;
+      resetResults();
       lastPhase = 'CLEARED';
-      status.textContent = t(reason === 'NAVIGATED' ? 'resourcesNavigated' :
-        reason === 'EXPIRED' ? 'resourcesExpired' : 'resourcesCleared');
+      const messages = {SITE_CHANGED: 'resourcesDifferentSite', NAVIGATED: 'resourcesNavigated',
+        EXPIRED: 'resourcesExpired', CLEARED: 'resourcesCleared'};
+      showStatus(messages[reason]);
       message('');
-      if (reason === 'NAVIGATED') host = '';
+      if (reason === 'SITE_CHANGED' || reason === 'NAVIGATED') {
+        host = '';
+        target.textContent = '';
+      }
       updateControls();
+      if (restore) restoreFocus(previous, previous === settings ? settings : start);
     }
 
     async function finish() {
       if (!capture || busy) return;
-      capture.stop();
+      const current = capture;
+      const previous = doc.activeElement;
+      const restore = ownsFocus(previous);
+      let next = stop;
+      current.stop();
       unlisten();
       lastPhase = 'STOPPED';
       busy = true;
+      resetResults();
+      message('');
       updateControls();
       try {
-        await checkTarget();
-        const current = capture;
-        const saved = await adapter.read();
-        if (capture !== current || capture.snapshot().phase !== 'STOPPED' || !host) return;
+        if (!await keepTarget() || capture !== current) return;
+        const view = current.snapshot();
+        if (view.phase !== 'STOPPED') return;
+        const statusKey = view.reason === 'LIMIT' ? 'resourcesLimited' :
+          view.reason === 'TIME' ? 'resourcesTimedOut' : 'resourcesStopped';
+        showStatus(statusKey, [String(view.rows.length)], view.reason === 'LIMIT' ? 'warning' : '');
+        const saved = view.rows.length ? await adapter.read() : null;
+        if (current.snapshot().phase !== 'STOPPED' || !host) return;
         snapshot = saved;
-        renderResults();
+        next = renderResults(view);
       } catch (_error) {
-        message('resourcesReadFailed');
+        if (current.snapshot().phase === 'STOPPED') {
+          status.textContent = '';
+          message('resourcesReadFailed');
+        }
       } finally {
         busy = false;
         updateControls();
+        if (restore) restoreFocus(previous, previous === settings || previous === clear ? previous : next);
       }
     }
 
-    function renderResults() {
-      selection.clear();
-      results.replaceChildren();
-      const view = capture.snapshot();
-      status.textContent = t(view.reason === 'LIMIT' ? 'resourcesLimited' : 'resourcesStopped',
-          [String(view.rows.length)]);
-      append(results, 'h2', t('resourcesResults'));
-      append(results, 'p', t('resourcesCaution'), 'resource-warning');
-      if (!view.rows.length) append(results, 'p', t('resourcesEmpty'));
+    function renderResults(view) {
+      const heading = append(results, 'h2', t('resourcesResults'));
+      heading.tabIndex = -1;
+      if (view.pageIncomplete) append(results, 'p', t('resourcesPageIncomplete'),
+          'resource-feedback resource-feedback--warning');
+      if (!view.rows.length) {
+        if (!view.pageIncomplete) append(results, 'p', t('resourcesEmpty'), 'resource-note');
+        return heading;
+      }
+      if (!snapshot.canProxy) {
+        prerequisite.textContent = t('resourcesProxyRequired');
+        heading.setAttribute('aria-describedby', prerequisite.id);
+      }
+      const table = append(results, 'table', '', 'resource-table');
+      const columns = append(append(table, 'thead'), 'tr');
+      append(columns, 'th', t('resourcesDomainColumn')).setAttribute('scope', 'col');
+      for (const key of ['resourcesRequestsColumn', 'resourcesFailuresColumn']) {
+        append(columns, 'th', t(key), 'resource-number').setAttribute('scope', 'col');
+      }
+      const body = append(table, 'tbody');
+      let selectable = false;
       for (const row of view.rows) {
         const state = Core.ruleState(row.host, snapshot.rules);
-        const label = append(results, 'label', '', 'resource-row');
-        const checkbox = append(label, 'input');
-        checkbox.type = 'checkbox';
-        checkbox.disabled = state !== 'NONE' || !snapshot.canProxy;
-        checkbox.addEventListener('change', () => {
-          if (checkbox.checked) selection.add(row.host);
-          else selection.delete(row.host);
-          updateControls();
-        });
-        const detail = append(label, 'span');
+        const canSelect = state === 'NONE' && snapshot.canProxy;
+        const tr = append(body, 'tr', '', 'resource-row');
+        const cell = append(tr, 'td');
+        const domain = append(cell, canSelect ? 'label' : 'div', '', 'resource-domain');
+        if (canSelect) {
+          selectable = true;
+          const checkbox = append(domain, 'input');
+          checkbox.type = 'checkbox';
+          checkbox.addEventListener('change', () => {
+            if (checkbox.checked) selection.add(row.host);
+            else selection.delete(row.host);
+            updateControls();
+          });
+        }
+        const detail = append(domain, 'span');
         append(detail, 'strong', row.host);
-        append(detail, 'small', t('resourcesCounts', [String(row.requests), String(row.failures)]) +
-          ' · ' + row.types.map((type) => t(`resourcesType_${type}`)).join(', '));
-        if (state !== 'NONE') append(detail, 'small', t(`resourcesRule${state}`));
+        const description = row.types.map((type) => t(`resourcesType_${type}`));
+        if (state !== 'NONE') description.push(t(`resourcesRule${state}`));
+        append(detail, 'small', description.join(' · '));
+        append(tr, 'td', String(row.requests), 'resource-number');
+        append(tr, 'td', String(row.failures), row.failures ? 'resource-number resource-failures' : 'resource-number');
       }
-      if (!snapshot.canProxy) append(results, 'p', t('resourcesProxyRequired'), 'resource-warning');
-      append(results, 'p', t('resourcesGlobalScope'), 'resource-warning');
-      saveButton = append(results, 'button', t('resourcesSave'));
-      saveButton.type = 'button';
-      saveButton.addEventListener('click', save);
-      updateControls();
+      append(results, 'p', t('resourcesCaution'), 'resource-note');
+      if (selectable) {
+        append(results, 'p', t('resourcesGlobalScope'), 'resource-note resource-scope');
+        saveButton = button(results, t('resourcesSave'), save);
+      }
+      return heading;
     }
 
     async function save() {
       if (busy || !snapshot || !capture || capture.snapshot().phase !== 'STOPPED') return;
       const current = capture;
+      const selected = Array.from(selection);
+      const previous = doc.activeElement;
+      const restore = previous === saveButton;
+      let next = stop;
       busy = true;
       updateControls();
       message('');
       try {
-        await checkTarget();
-        if (capture !== current || capture.snapshot().phase !== 'STOPPED' || !host) return;
-        await adapter.save(snapshot, Array.from(selection), capture.snapshot().rows);
-        snapshot = null;
-        selection.clear();
-        results.replaceChildren();
-        saveButton = null;
-        message('resourcesSaved');
+        const saved = await adapter.save(snapshot, selected, current.snapshot().rows, async () =>
+          await keepTarget() && capture === current && current.snapshot().phase === 'STOPPED');
+        if (saved && current.snapshot().phase === 'STOPPED') {
+          status.textContent = '';
+          message('resourcesSaved', 'success');
+          next = settings;
+        }
       } catch (_error) {
         // A stale revision is not merged or retried automatically.
-        message('resourcesSaveFailed');
+        if (current.snapshot().phase === 'STOPPED') {
+          status.textContent = '';
+          message('resourcesSaveFailed');
+        }
       } finally {
+        resetResults();
         busy = false;
         updateControls();
+        if (restore) restoreFocus(previous, next);
       }
     }
 
     const onUpdated = (id, change) => {
-      if (id === tabId && change.url && Core.hostFromUrl(change.url) !== host) discard('NAVIGATED');
+      if (id !== tabId || !change.url || !host) return;
+      const currentHost = Core.hostFromUrl(change.url);
+      if (currentHost !== host) discard(currentHost ? 'SITE_CHANGED' : 'NAVIGATED');
     };
     const onRemoved = (id) => {
       if (id === tabId) discard('NAVIGATED');
@@ -231,20 +350,21 @@
     const timer = win.setInterval(() => {
       if (!capture) return;
       const view = capture.snapshot();
-      if (view.phase === 'CAPTURING') status.textContent = t('resourcesCapturing', [String(view.rows.length)]);
-      else if (view.phase !== lastPhase) {
+      if (view.phase === 'CAPTURING') {
+        showStatus('resourcesCapturing', [String(view.rows.length)], 'active');
+      } else if (view.phase !== lastPhase) {
         if (view.phase === 'CLEARED') discard(view.reason);
         else finish();
       }
     }, 1000);
     win.addEventListener('pagehide', () => {
+      host = '';
       if (capture) capture.clear();
       unlisten();
       win.clearInterval(timer);
       browserApi.tabs.onUpdated.removeListener(onUpdated);
       browserApi.tabs.onRemoved.removeListener(onRemoved);
-      snapshot = null;
-      selection.clear();
+      resetResults();
     }, {once: true});
 
     const ready = (async () => {
@@ -253,7 +373,9 @@
       try {
         // Load the selected UI language even if the source tab has closed.
         await adapter.read();
-        doc.title = title.textContent = t('resourcesTitle');
+        subtitle.textContent = t('brandFullName');
+        title.textContent = t('resourcesTitle');
+        doc.title = title.textContent + ' · RCB';
         intro.textContent = t('resourcesIntro');
         privacySummary.textContent = t('resourcesPrivacySummary');
         privacyHeading.textContent = t('resourcesDetails');
@@ -263,11 +385,9 @@
             'resourcesClear', 'resourcesSettings'][index]);
         });
         if (!Number.isSafeInteger(tabId) || tabId < 0) throw new Error('RESOURCE_TARGET_INVALID');
-        const tab = await browserApi.tabs.get(tabId);
-        host = Core.hostFromUrl(tab && tab.url);
-        await checkTarget();
+        host = await readTargetHost();
+        if (!host) throw new Error('RESOURCE_TARGET_INVALID');
         target.textContent = host;
-        status.textContent = t('resourcesIdle');
       } catch (_error) {
         host = '';
         message('resourcesUnavailable');

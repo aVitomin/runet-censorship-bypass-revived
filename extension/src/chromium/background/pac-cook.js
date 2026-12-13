@@ -1,12 +1,12 @@
 'use strict';
 
-/* global mv3Hash, mv3PacMods, rucbAntifilterSource, mv3DomainProviderPac */
+/* global mv3Hash, mv3PacMods, mv3RoutingContract, rucbAntifilterSource, mv3DomainProviderPac */
 
 (function(exports) {
 
   // IndexedDB artifact storage supports provider PACs larger than storage.local.
   const MAX_PAC_BYTES = 16 * 1024 * 1024;
-  const PAC_COOK_SEMANTICS_VERSION = 6;
+  const PAC_COOK_SEMANTICS_VERSION = 8;
   const COOK_START = '\n\n//%#@@@@@@ MV3_PAC_COOK_START @@@@@@#%';
   const COOK_END = '//%#@@@@@@ MV3_PAC_COOK_END @@@@@@#%';
 
@@ -98,7 +98,9 @@
 
   async function matchesPreviousPacMods(providerKey, pacMods, digest) {
 
-    if (digest === await hashPacMods(pacMods, 5)) return true;
+    if (digest === await hashPacMods(pacMods, 7) ||
+        digest === await hashPacMods(pacMods, 6) ||
+        digest === await hashPacMods(pacMods, 5)) return true;
     // Version 4 predates the current local Antizapret generator.
     return providerKey !== 'antizapret-local' && digest === await hashPacMods(pacMods, 4);
 
@@ -110,11 +112,17 @@
 
   }
 
+  function isEnabledPattern(entry) {
+
+    return entry.enabled && Boolean(mv3RoutingContract.normalizePattern(entry.pattern));
+
+  }
+
   function getEnabledProxyRules(mods) {
 
     return mods.exceptions
         .concat(mods.rules)
-        .filter((rule) => rule.enabled && rule.action === 'PROXY');
+        .filter((rule) => rule.action === 'PROXY' && isEnabledPattern(rule));
 
   }
 
@@ -223,12 +231,13 @@
 
   function buildWrapper(mods, useGeneratedSource = false) {
 
+    const whitelist = mods.whitelist.filter(isEnabledPattern);
     const directReplacementList = getProxyListForDirectReplacement(mods);
     const onionProxyList = mv3PacMods.getOnionProxyCandidates(mods);
     const proxyRuleList = mv3PacMods.getProxyRuleCandidates(mods);
     const directRules = mods.exceptions
         .concat(mods.rules)
-        .filter((rule) => rule.enabled && rule.action === 'DIRECT');
+        .filter((rule) => rule.action === 'DIRECT' && isEnabledPattern(rule));
     const proxyRules = getEnabledProxyRules(mods);
     const directReplacement = mods.replaceDirectWithProxy && directReplacementList.length ?
       directReplacementList.join('; ') :
@@ -244,7 +253,7 @@
   "use strict";
 
   const mv3OriginalFindProxyForURL = FindProxyForURL;
-  const mv3Whitelist = ${JSON.stringify(mods.whitelist)};
+  const mv3Whitelist = ${JSON.stringify(whitelist)};
   const mv3DirectRules = ${JSON.stringify(directRules)};
   const mv3ProxyRules = ${JSON.stringify(proxyRules)};
   const mv3OnionProxies = ${JSON.stringify(onionProxyList.join('; '))};
@@ -271,26 +280,29 @@
     if (!normalizedPattern) {
       return false;
     }
+    if (normalizedPattern === "*") {
+      return true;
+    }
     if (normalizedPattern.startsWith("*.")) {
       const baseDomain = mv3NormalizeHost(normalizedPattern.slice(2));
-      return normalizedHost === baseDomain || normalizedHost.endsWith("." + baseDomain);
+      return Boolean(baseDomain) &&
+        (normalizedHost === baseDomain || normalizedHost.endsWith("." + baseDomain));
     }
     if (normalizedPattern.startsWith("*")) {
-      return normalizedHost.endsWith(mv3NormalizeHost(normalizedPattern.slice(1)));
+      const suffix = mv3NormalizeHost(normalizedPattern.slice(1));
+      return Boolean(suffix) && normalizedHost.endsWith(suffix);
     }
     return normalizedHost === mv3NormalizeHost(normalizedPattern);
   }
 
   function mv3AnyHostMatches(host, patterns) {
-    return patterns.some((entry) => {
-      const pattern = typeof entry === "string" ? entry : entry.pattern;
-      return entry && entry.enabled !== false && mv3HostMatches(host, pattern);
-    });
+    return patterns.some((entry) => mv3HostMatches(host, entry.pattern));
   }
 
   function mv3RemoveDirect(result) {
     return String(result)
-      .split(/\\s*;\\s*/g)
+      .split(";")
+      .map((proxy) => proxy.trim())
       .filter((proxy) => proxy && !/^DIRECT$/i.test(proxy))
       .join("; ");
   }
@@ -298,7 +310,8 @@
   function mv3ApplyDirectPolicy(result) {
     let value = String(result || "");
     if (mv3DirectReplacement) {
-      value = value.replace(/(^|;)\\s*DIRECT\\s*(?=;|$)/g, "$1" + mv3DirectReplacement);
+      value = value.replace(/(^|;)\\s*DIRECT\\s*(?=;|$)/gi,
+        (_token, separator) => (separator ? "; " : "") + mv3DirectReplacement);
     }
     if (mv3NoDirect) {
       value = mv3RemoveDirect(value);
@@ -315,7 +328,7 @@
     if (mv3UsePacScriptProxies && providerResult.trim()) {
       parts.push(providerResult);
     }
-    if (!mv3NoDirect && (!mv3UsePacScriptProxies || !providerResult.trim())) {
+    if (!mv3UsePacScriptProxies || !providerResult.trim()) {
       parts.push("DIRECT");
     }
     return mv3ApplyDirectPolicy(parts.filter(Boolean).join("; "));
@@ -525,10 +538,7 @@ ${COOK_END}`;
           exceptions: [{pattern: 'proxy.example', action: 'PROXY'}],
         })).code === 'PROXY_RULE_NO_CANDIDATE',
       cookHashIncludesSafetySemanticsVersion:
-        stableStringify({
-          pacCookSemanticsVersion: PAC_COOK_SEMANTICS_VERSION,
-          pacMods: normalizePacMods({}),
-        }).includes('"pacCookSemanticsVersion":6'),
+        JSON.parse(getPacApplyModsIdentity({})).pacCookSemanticsVersion === 8,
       directRuleReturnsDirect:
         buildWrapper(normalizePacMods({
           localTor: {enabled: true},
@@ -578,6 +588,7 @@ ${COOK_END}`;
     PAC_COOK_SEMANTICS_VERSION,
     buildExplicitProxyResult,
     cookPac,
+    getExplicitProxyConfigurationError,
     getPacApplyModsIdentity,
     hashPacMods,
     matchesPreviousPacMods,

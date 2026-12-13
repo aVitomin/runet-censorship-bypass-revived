@@ -10,7 +10,8 @@
 
   const MAX_BYTES = 1024 * 1024;
   const MAX_RULES = 5000;
-  const MAX_PROXIES = 64;
+  const MAX_OWN_AND_WARP_PROXIES = 128;
+  const MAX_PROXIES = MAX_OWN_AND_WARP_PROXIES + 2;
   const CATEGORIES = ['siteRules', 'proxyConnections', 'routingSettings'];
   const SUPPORT_FLAGS = ['providerProxies', 'useProxyRulesForAntifilter',
     'proxyAuthentication', 'ownProxiesOnlyForOwnSites', 'replaceDirectWithProxy', 'noDirect'];
@@ -30,7 +31,11 @@
   };
   const choice = (value, values) => { if (!values.includes(value)) fail(); return value; };
   const bool = (value) => { if (typeof value !== 'boolean') fail(); return value; };
-  const array = (value, max) => { if (!Array.isArray(value) || value.length > max) fail(); return value; };
+  const array = (value, max) => {
+    if (!Array.isArray(value)) fail();
+    if (value.length > max) fail('TRANSFER_LIMIT');
+    return value;
+  };
 
   function inspectTree(root) {
 
@@ -141,6 +146,9 @@
     const routes = array(value.routes, MAX_RULES).map((entry) => target(entry, true));
     const allowlist = array(value.allowlist, MAX_RULES).map((entry) => target(entry));
     const proxies = array(value.proxies, MAX_PROXIES).map(proxy);
+    if (proxies.filter(({kind}) => kind === 'own' || kind === 'warp').length > MAX_OWN_AND_WARP_PROXIES) {
+      fail('TRANSFER_LIMIT');
+    }
     if (new Set(proxies.map((entry) => entry.name)).size !== proxies.length ||
         ['localTor', 'torBrowser'].some((kind) => proxies.filter((entry) => entry.kind === kind).length > 1)) fail();
     keys(value.routing, ['providerProxies', 'ownProxiesOnlyForOwnSites', 'replaceDirectWithProxy',

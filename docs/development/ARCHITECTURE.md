@@ -44,7 +44,9 @@ tree or runtime resolver. Persistent identifiers, RPC names, `mv3State` and
 
 1. Popup and Options request redacted projections through internal RPC.
 2. `background/service-worker.js` coordinates state, PAC, browser proxy settings,
-   health, authentication and action status.
+   health, authentication and action status. The build gives the packaged worker
+   a versioned filename in the same directory. Replacing an unpacked installation
+   must load the new worker even if the previous URL is still cached.
 3. `chrome.storage.local` holds normalized `mv3State` and Effective records.
 4. IndexedDB `mv3PacArtifacts` holds raw/cooked PAC bodies; ordinary state holds
    references, hashes and metadata.
@@ -77,6 +79,20 @@ Hash validated text and store a content-addressed IndexedDB artifact. Main state
 gets metadata and `artifactRef` only. Remove legacy inline data only after its
 non-destructive artifact migration succeeds.
 
+The raw cache binds the provider key, type and ordered URL list by a local
+digest. Reusing an imported key does not authorize a different source. Older
+custom caches without proof of that list require a fresh download. A fixed
+built-in endpoint or the separately verified local file can retain its original
+identity. A conditional 304 requires matching validators and a readable,
+hash-verified body. If that body is missing or corrupt, the existing operation
+may retry once at the same endpoint without validators. Save and import do
+not contact the source.
+
+Keep full addresses and validators in private cache metadata. General provider
+responses expose URL counts. Only the matching Options editor reads the stored
+addresses, on demand and against its displayed revision. Download history
+retains a bounded error summary without response or exception text.
+
 After update/apply operations or explicit cache clearing, collect only bodies
 unreferenced by Saved and retained Effective generations. The collector holds
 queues in Effective → Saved order, skips unfinished transactions/active
@@ -90,14 +106,18 @@ Normalize rules/candidates, generate the wrapper and store the cooked artifact.
 Own-proxy credentials are excluded. An explicit Proxy branch requires a usable
 candidate and contains no provider fallback or intentional `DIRECT`.
 
-When provider proxies are disabled, skip the provider's `FindProxyForURL` call:
-its result cannot affect routing, but evaluating it can still trigger DNS and
-delay requests. Keep explicit rules, whitelist, onion routing, broad own proxies
-and Direct replacement/removal unchanged. This skips per-request evaluation,
-not parsing or top-level initialization of the PAC.
-Cook semantics version 5 invalidates previous cooked-cache identities. The next
-Cook rebuilds the wrapper even if the source and settings are unchanged; Apply
-remains a separate operation and OFF stays OFF.
+Skip the provider's `FindProxyForURL` call when provider proxies are disabled.
+Evaluating an unused provider can trigger DNS lookups and delay requests.
+The browser still parses the PAC and runs its top-level initialization.
+Explicit rules, the allowlist, onion routing and broad own proxies retain
+their priority.
+
+Cook semantics version 8 invalidates older cache identities. Disabled allowlist
+entries and malformed empty masks are inert. Replace an implicit Direct fallback
+before removing any remaining Direct entries. Explicit Direct retains priority.
+The next cook rebuilds the wrapper. Startup may restore only the retained exact
+Effective generation. A fresh Apply or eligible refresh installs the new wrapper,
+and OFF stays OFF.
 
 ### Apply and workflow freshness
 
@@ -139,7 +159,10 @@ and ownership checks remain authoritative. `getConfigurationStatus` and the
 pending categories (`siteRules`, `proxyConnections`, `routingSettings`), never
 endpoints, credential hashes or PAC bodies. Draft dirty/stale is UI-local. Claim
 the previous protection survived only after re-confirming Effective. Provider
-refresh preserves pending settings/Draft. Apply needs no page reload, but existing
+refresh preserves pending settings/Draft. When the source definitions match,
+a newer raw download can be revalidated and shared between Saved and Effective.
+Startup restoration must leave a newer unpromoted download intact. The active
+refresh always uses Effective settings and credentials. Existing
 TCP/QUIC connections and browser auth caches can outlive it.
 
 ### Promotion transaction
@@ -233,8 +256,31 @@ Candidate order is own proxies, local Tor, Tor Browser, WARP. Safe defaults enab
 provider proxies, restrict own proxies to own sites, and disable Direct replacement
 and `noDirect` without opt-in.
 
-Popup exposes protection/current-site controls and status; Options has seven
-sections, Draft/Apply, diagnostics, maintenance and portable configuration.
+Both popups use the packaged `shared/routing-contract.js` matcher to find
+enabled covering rules even when a public suffix update changes the suggested
+domain. Chromium checks both exceptions and rules. Within the winning action
+the closest pattern is displayed. Multiple matches require individual review
+in Site rules. A differing pending Saved rule is displayed separately from
+Effective. Confirm the original wildcard before replacing or removing it.
+Changes retain disabled rows and unrelated patterns. A new domain rule
+requires confirmation if it covers another explicit site rule. Chromium
+renders both stored buckets in Site rules and edits the original bucket.
+Its bare-star PAC rule is global, so the popup directs edits to Site rules.
+Firefox rejects this pattern on portable import without changing the meaning
+of previously stored settings.
+
+The pure Chromium parser in `pages/shared/warp-proxy.js` serves the Options
+editor, PAC candidate selection and portable export. The resource UI uses
+the worker's verified candidate availability and rechecks the Saved revision
+immediately before submitting an exact-host patch.
+
+A due refresh defers while a manual Apply or Clear owns the proxy change.
+It must not invalidate the switching journal between dispatch and commit.
+General proxy-auth diagnostics retain outcomes and counts without exposing
+challenger endpoints or username fragments.
+
+Popup exposes protection/current-site controls and status. Options includes
+Draft/Apply, diagnostics, maintenance and portable configuration.
 Action A/P/D/OFF/EXT/busy/warning is derived for the active tab. Pages use
 `textContent`/DOM APIs and redacted RPC, not background globals or remote scripts.
 

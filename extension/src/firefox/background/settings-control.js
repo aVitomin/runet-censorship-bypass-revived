@@ -25,6 +25,7 @@
       const SCHEMA_VERSION = 1;
       const COMMIT_SCHEMA_VERSION = 1;
       const MUTATION_SCHEMA_VERSION = 1;
+      const INITIAL_MUTATION_SCHEMA_VERSION = 2;
       const MAX_PUBLIC_PROXIES = 128;
       const MAX_IDENTIFIER_LENGTH = 96;
       const SETTINGS_KEYS = Object.freeze([
@@ -88,7 +89,13 @@
         'schemaVersion',
         'status',
       ]);
+      const INITIAL_MUTATION_KEYS = Object.freeze([
+        ...MUTATION_KEYS,
+        'initialTupleSha256',
+      ]);
       const ID_PATTERN = /^[A-Za-z0-9._:-]{1,96}$/;
+      const SHA256_PATTERN = /^[a-f0-9]{64}$/;
+      const SAVED_CONFIGURATION_VERSION_PATTERN = /^settings-[0-9]+$/;
       const ERRORS = Object.freeze({
         INVALID_SETTINGS_DEPENDENCIES: 'INVALID_SETTINGS_DEPENDENCIES',
         SETTINGS_CREDENTIAL_AMBIGUOUS: 'SETTINGS_CREDENTIAL_AMBIGUOUS',
@@ -107,9 +114,9 @@
         SETTINGS_VERSION_UNSUPPORTED: 'SETTINGS_VERSION_UNSUPPORTED',
       });
 
-      function settingsError(code) {
+      function settingsError(code, options) {
 
-        const error = new TypeError(code);
+        const error = new TypeError(code, options);
         error.code = code;
         return error;
 
@@ -513,8 +520,8 @@
           canonicalRoutingConfig = ProductConfig.canonicalRoutingConfig(
               routingConfig,
           ).value;
-        } catch (_error) {
-          throw settingsError(ERRORS.SETTINGS_MALFORMED);
+        } catch (error) {
+          throw settingsError(ERRORS.SETTINGS_MALFORMED, {cause: error});
         }
         return Object.freeze({
           credentials: credentialEntries,
@@ -602,9 +609,14 @@
 
       function validMutation(value) {
 
-        return hasExactKeys(value, MUTATION_KEYS) &&
-          value.schemaVersion === MUTATION_SCHEMA_VERSION &&
-          value.status === 'WRITING';
+        if (!value || value.status !== 'WRITING') return false;
+        if (value.schemaVersion === MUTATION_SCHEMA_VERSION) {
+          return hasExactKeys(value, MUTATION_KEYS);
+        }
+        return value.schemaVersion === INITIAL_MUTATION_SCHEMA_VERSION &&
+          hasExactKeys(value, INITIAL_MUTATION_KEYS) &&
+          typeof value.initialTupleSha256 === 'string' &&
+          SHA256_PATTERN.test(value.initialTupleSha256);
 
       }
 
@@ -666,23 +678,19 @@
 
         }
 
-        async function currentSnapshot(options = {}) {
+        function initialTupleSha256(config, hasCredentials) {
 
-          const stored = options.records || await readStored();
-          const mutation = stored[ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY];
-          const promotion = stored[ProductConfig.DATASET_PROMOTION_STORAGE_KEY];
+          // The verified descriptor binds the routing content. Bind the dataset
+          // and credential-record presence too without copying any stored values.
+          return sha256(new TextEncoder().encode(JSON.stringify([
+            config.routingDescriptor, config.datasetIdentity, hasCredentials,
+          ])));
+
+        }
+
+        async function verifyStoredSnapshot(stored, options) {
+
           const rawCommit = stored[ProductConfig.SETTINGS_COMMIT_STORAGE_KEY];
-          if (mutation !== undefined || promotion !== undefined) {
-            if (promotion !== undefined) {
-              throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
-            }
-            if (!validMutation(mutation) || rawCommit === undefined) {
-              if (!options.allowIncomplete) {
-                throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
-              }
-              return {incomplete: true, stored};
-            }
-          }
           const rawConfig = stored[ProductConfig.CONFIG_STORAGE_KEY];
           if (rawConfig === undefined) {
             throw settingsError(ERRORS.SETTINGS_STATE_UNAVAILABLE);
@@ -769,16 +777,45 @@
               throw settingsError(ERRORS.SETTINGS_STATE_UNAVAILABLE);
             }
           }
-          if (mutation !== undefined) {
-            try {
-              await storageArea.remove(
-                  ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY,
-              );
-            } catch (_error) {
+          return {commit, config, credentials, stored};
+
+        }
+
+        async function currentSnapshot(options = {}) {
+
+          const stored = options.records || await readStored();
+          const mutation = stored[ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY];
+          const promotion = stored[ProductConfig.DATASET_PROMOTION_STORAGE_KEY];
+          if (promotion !== undefined ||
+              (mutation !== undefined && !validMutation(mutation))) {
+            throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+          }
+          if (mutation === undefined) return verifyStoredSnapshot(stored, options);
+
+          try {
+            const snapshot = await verifyStoredSnapshot(stored, options);
+            const {commit, config} = snapshot;
+            const hasCredentials = stored[ProductConfig.CREDENTIALS_STORAGE_KEY] !== undefined;
+            const hasInitialDigest = mutation.schemaVersion === INITIAL_MUTATION_SCHEMA_VERSION;
+            if (commit.revision === 0) {
+              // A config-only write of unchanged settings keeps the routing
+              // digest, but uses a version reserved for committed settings.
+              // A legacy marker supplies no proof of credential-record presence.
+              const matchesInitial = hasInitialDigest ? mutation.initialTupleSha256 ===
+                await initialTupleSha256(config, hasCredentials) : !hasCredentials;
+              if (!matchesInitial || config.providerKey !== ProductionProvider.PROVIDER_KEY ||
+                  SAVED_CONFIGURATION_VERSION_PATTERN.test(
+                      config.routingDescriptor.configurationVersion)) {
+                throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+              }
+            } else if (!hasCredentials || (hasInitialDigest && commit.revision !== 1)) {
               throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
             }
+            await storageArea.remove(ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY);
+            return snapshot;
+          } catch (_error) {
+            throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
           }
-          return {commit, config, credentials, stored};
 
         }
 
@@ -891,11 +928,14 @@
             settings: built.settings,
           };
           try {
+            const mutation = {schemaVersion: MUTATION_SCHEMA_VERSION, status: 'WRITING'};
+            if (expectedRevision === 0) {
+              mutation.schemaVersion = INITIAL_MUTATION_SCHEMA_VERSION;
+              mutation.initialTupleSha256 = await initialTupleSha256(current.config,
+                  current.stored[ProductConfig.CREDENTIALS_STORAGE_KEY] !== undefined);
+            }
             await storageArea.set({
-              [ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY]: {
-                schemaVersion: MUTATION_SCHEMA_VERSION,
-                status: 'WRITING',
-              },
+              [ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY]: mutation,
             });
             await storageArea.set({
               [ProductConfig.CONFIG_STORAGE_KEY]: config,
@@ -919,7 +959,7 @@
           initialize: () => enqueue(async () => {
 
             try {
-              await currentSnapshot({allowIncomplete: true});
+              await currentSnapshot();
               return Object.freeze({ok: true});
             } catch (error) {
               return Object.freeze({

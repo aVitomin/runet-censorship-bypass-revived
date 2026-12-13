@@ -7,12 +7,153 @@ const Mocha = require('mocha');
 const Path = require('path');
 const Vm = require('vm');
 const {loadBackgroundModules} = require('./background-modules');
+const {createRuntimeHarness, RAW_PAC} = require('./runtime-performance-harness');
+const {createAdapter} = require('../../shared/site-resources');
 
 const PAC_TEXT = 'function FindProxyForURL() { return "DIRECT"; }';
 const SERVICE_WORKER_SOURCE = Fs.readFileSync(
     Path.resolve(__dirname, '..', 'background', 'service-worker.js'),
     'utf8',
 );
+
+Mocha.describe('Chromium PAC metadata privacy', function() {
+
+  const marker = 'synthetic-private-pac-metadata';
+  const sourceUrl = `https://origin.example/proxy.pac?password=${marker}-source`;
+  const finalUrl = `https://redirect.example/proxy.pac?key=${marker}-redirect`;
+  const etag = `"${marker}-etag"`;
+  const lastModified = `${marker}-last-modified`;
+
+  function expectPrivate(value, context) {
+    Chai.expect(JSON.stringify(value).includes(marker), context).to.equal(false);
+  }
+
+  for (const scenario of ['200', '304', 'http_error', 'store_failed']) {
+    Mocha.it(`minimizes PAC metadata after ${scenario}`, async function() {
+
+      const harness = await createRuntimeHarness();
+      const messages = [];
+      harness.chromeApi.notifications.create = (id, message, callback) => {
+        messages.push(message);
+        callback(id);
+      };
+      const added = await harness.callRpc('addCustomPacProvider', {
+        label: 'Synthetic custom provider',
+        urls: [sourceUrl],
+      });
+      const {key} = added.provider;
+      const success = Object.assign(harness.createDownloadResult(RAW_PAC), {
+        providerKey: key,
+        url: sourceUrl,
+        finalUrl,
+        etag,
+        lastModified,
+      });
+      let download = success;
+      if (scenario === '304') {
+        harness.setDownloadResult(success);
+        const first = await harness.callRpc('downloadPac', {providerKey: key});
+        Chai.expect(first.ok).to.equal(true);
+        download = {
+          ok: true, status: 'not_modified', providerKey: key,
+          url: sourceUrl, finalUrl, etag, lastModified, httpStatus: 304,
+        };
+      } else if (scenario === 'http_error') {
+        download = {
+          ok: false, status: 'error', providerKey: key,
+          url: sourceUrl, finalUrl, etag, lastModified, httpStatus: 503,
+          error: {
+            code: 'PAC_DOWNLOAD_FAILED',
+            message: 'PAC download failed with HTTP 503.',
+            details: {httpStatus: 503, url: finalUrl},
+          },
+        };
+      } else if (scenario === 'store_failed') {
+        harness.context.mv3PacArtifacts = Object.assign({}, harness.context.mv3PacArtifacts, {
+          async putRawPacArtifact() {
+            throw Error(`Synthetic storage failure for ${finalUrl}`);
+          },
+        });
+      }
+      harness.setDownloadResult(download);
+      const result = await harness.callRpc('downloadPac', {providerKey: key});
+      const succeeded = scenario === '200' || scenario === '304';
+      Chai.expect(result.ok).to.equal(succeeded);
+      Chai.expect(result.status).to.equal(succeeded ? download.status : 'error');
+      if (!succeeded) {
+        Chai.expect(result.error.code).to.equal(scenario === 'http_error' ?
+          'PAC_DOWNLOAD_FAILED' : 'PAC_ARTIFACT_STORE_FAILED');
+      }
+      expectPrivate(harness.getState().pacDownload, 'persisted PAC download history');
+      expectPrivate(result, 'download response');
+      expectPrivate(added, 'provider mutation response');
+      expectPrivate(await harness.callRpc('getState'), 'ordinary state');
+      expectPrivate(await harness.callRpc('getPacProviders'), 'provider registry');
+      expectPrivate(await harness.callRpc('getPacDownloadState'), 'download history RPC');
+      expectPrivate(await harness.callRpc('getPacCache'), 'cache RPC');
+      expectPrivate(await harness.callRpc('exportConfiguration'), 'ordinary export');
+      expectPrivate(await harness.callRpc('exportConfiguration', {support: true}), 'support export');
+      expectPrivate(messages, 'notification messages');
+      Chai.expect(messages.length > 0).to.equal(!succeeded);
+      const adapter = createAdapter({
+        family: 'chromium',
+        async rpc(method) {
+          const response = await harness.callRpc(method);
+          expectPrivate(response, 'Site Resources response');
+          return response;
+        },
+      });
+      await adapter.read();
+      if (succeeded) {
+        const internalCache = harness.getState().pacCache;
+        Chai.expect(internalCache).to.include({url: sourceUrl, etag, lastModified});
+        Chai.expect(result.pacCache.rawPacSha256).to.equal(success.sha256);
+      }
+
+    });
+  }
+
+  Mocha.it('projects legacy PAC history and limits URL reads to the options editor', async function() {
+    const harness = await createRuntimeHarness({initialState: {
+      pacDownload: {
+        status: 'success', url: finalUrl, etag, lastModified,
+        error: {code: 'PAC_DOWNLOAD_FAILED', message: finalUrl, details: {url: finalUrl}},
+      },
+      pacCache: {
+        url: sourceUrl, lastModified, etag, providerDefinitionSha256: marker,
+      },
+    }});
+    const added = await harness.callRpc('addCustomPacProvider', {
+      label: 'Synthetic editor source', urls: [sourceUrl],
+    });
+    const state = await harness.callRpc('getState');
+    expectPrivate(state, 'legacy options state');
+    expectPrivate(await harness.callRpc('getPacDownloadState'), 'legacy history RPC');
+    expectPrivate(await harness.callRpc('getPacCache'), 'legacy cache RPC');
+    const key = added.provider.key;
+    Chai.expect(state.providers.find((provider) => provider.key === key).urlCount).to.equal(1);
+
+    const runtime = harness.chromeApi.runtime;
+    const readFromPage = (page) => new Promise((resolve) => {
+      harness.events.message.dispatch(
+          {v: 1, method: 'getCustomPacProviderEditor', params: {key}},
+          {id: runtime.id, url: runtime.getURL(page)},
+          resolve,
+      );
+    });
+    harness.resetCounts();
+    for (const page of ['pages/resources/index.html', 'pages/popup/index.html']) {
+      const denied = await readFromPage(page);
+      Chai.expect(denied.ok).to.equal(false);
+      expectPrivate(denied, 'unrelated page editor request');
+    }
+    const editor = await readFromPage('pages/options/index.html#routing-sources');
+    Chai.expect(editor.ok).to.equal(true);
+    Chai.expect(editor.result.urls).to.deep.equal([sourceUrl]);
+    Chai.expect(harness.counts.pacDownloads).to.equal(0);
+  });
+
+});
 
 function createCustomProvider(urls) {
 
@@ -309,16 +450,19 @@ async function withResponses(responses, callback) {
 
 function getDownloadPacAndPersist() {
 
-  const start = SERVICE_WORKER_SOURCE.indexOf(
-      'async function downloadPacAndPersist',
-  );
-  const end = SERVICE_WORKER_SOURCE.indexOf(
-      '\nasync function cookPacAndPersist',
-      start,
-  );
-  Chai.expect(start).to.be.at.least(0);
-  Chai.expect(end).to.be.greaterThan(start);
-  return Vm.runInThisContext(`(${SERVICE_WORKER_SOURCE.slice(start, end)})`);
+  // Evaluate the checked-in worker helpers together so persistence uses the
+  // same source identity and artifact checks as a browser refresh.
+  const workerFunction = (name) => {
+    const start = SERVICE_WORKER_SOURCE.indexOf(`function ${name}(`);
+    const end = SERVICE_WORKER_SOURCE.indexOf('\n}', start);
+    Chai.expect(start, name).to.be.at.least(0);
+    Chai.expect(end, name).to.be.greaterThan(start);
+    const line = SERVICE_WORKER_SOURCE.lastIndexOf('\n', start) + 1;
+    return SERVICE_WORKER_SOURCE.slice(line, end + 2);
+  };
+  const helpers = ['getProviderDefinition', 'ifPacCacheMatchesProvider',
+    'loadVerifiedRawPacArtifact', 'downloadPacAndPersist'].map(workerFunction).join('\n');
+  return Vm.runInThisContext(`(() => { ${helpers}\nreturn downloadPacAndPersist; })()`);
 
 }
 

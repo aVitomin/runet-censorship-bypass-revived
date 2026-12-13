@@ -9,7 +9,7 @@ const REVIEWED_RPC_METHODS = Object.freeze([
   'exportConfiguration', 'previewConfigurationImport', 'importConfiguration',
   'getConfigurationStatus', 'importLocalAntizapret', 'checkRoutingSource',
   'applySavedConfiguration', 'applySiteConfiguration',
-  'getState', 'getPacProviders', 'getPacMods', 'setPacMods',
+  'getState', 'getPacProviders', 'getCustomPacProviderEditor', 'getPacMods', 'setPacMods',
   'getPopupState', 'setCurrentSiteMode', 'updatePopupDraft',
   'applyPopupChanges', 'openOptionsPage', 'normalizePacMods',
   'validatePacMods', 'getNotificationPrefs', 'setNotificationPrefs',
@@ -134,6 +134,58 @@ Mocha.describe('Chromium RPC credential redaction', function() {
     for (const value of [exported, support, preview, saved]) {
       expectNoCredentialExposure(value, [secret, 'rpc-user']);
     }
+  });
+
+  Mocha.it('omits proxy identifiers from auth status, legacy events and support exports', async function() {
+    const host = 'configured-auth-endpoint.example';
+    const port = 31497;
+    const username = 'ConfiguredAuthUserX';
+    const password = 'auth-diagnostics-fixture';
+    const legacyEvent = {
+      type: 'provided',
+      at: 100,
+      requestId: 'legacy-auth-request',
+      isProxy: true,
+      hasCredentials: true,
+      message: 'Proxy credentials provided.',
+    };
+    const legacyIdentifiers = {
+      host: 'prior-auth-endpoint.example',
+      port: '31498',
+      username: 'L***Y',
+    };
+    const harness = await createRuntimeHarness({initialState: {
+      pacMods: createCredentialPacMods(password, {host, port, username}),
+      proxyAuth: {lastEvents: [Object.assign({}, legacyEvent, legacyIdentifiers)]},
+    }});
+
+    const status = await harness.callRpc('getProxyAuthStatus');
+    const config = await harness.callRpc('testProxyAuthConfig');
+    const settings = await harness.callRpc('getState');
+    const support = await harness.callRpc('exportConfiguration', {support: true});
+    Chai.expect(status.lastEvents).to.deep.equal([legacyEvent]);
+    Chai.expect(config).to.deep.equal({count: 1});
+    Chai.expect(settings.state.pacMods.ownProxies[0])
+        .to.include({host, port, username, hasPassword: true});
+    const identifiers = [host, String(port), username, 'C***X', password,
+      ...Object.values(legacyIdentifiers)];
+    for (const projection of [status, config, settings.proxyAuth, support]) {
+      expectNoCredentialExposure(projection, identifiers);
+    }
+
+    const state = await harness.context.mv3State.loadState();
+    const {response, event} = await harness.context.mv3ProxyAuth.handleProxyAuthRequired(
+        {requestId: 'fresh-auth-request', isProxy: true, challenger: {host, port}},
+        state,
+    );
+    Chai.expect(response.authCredentials).to.deep.equal({username, password});
+    Chai.expect(event).to.include({type: 'provided', hasCredentials: true});
+    expectNoCredentialExposure(event, identifiers);
+
+    await harness.context.mv3State.recordProxyAuthEvent(event);
+    const persistedEvents = harness.getLocalStorage().mv3State.proxyAuth.lastEvents;
+    Chai.expect(persistedEvents).to.deep.equal([legacyEvent, event]);
+    expectNoCredentialExposure(persistedEvents, identifiers);
   });
 
   Mocha.it('keeps the reviewed RPC exposure inventory explicit',

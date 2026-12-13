@@ -13,8 +13,10 @@
 телеметрии, рекламы или облачной синхронизации. Хранилище браузера доступно тем,
 у кого есть доступ к профилю.
 
-При запуске «Ресурсов сайта» инструмент временно собирает имена хостов, типы
-ресурсов и количество запросов одной обычной вкладки. Результат хранится в
+После нажатия «Начать сбор» в «Ресурсах сайта» расширение проверяет только
+выбранную обычную вкладку. Оно временно отмечает, завершилась ли загрузка
+страницы, и считает запросы и ошибки по дополнительным доменам и типам
+ресурсов. Результат хранится в
 открытом инструменте. Если вы сохраните выбранные хосты как правила, они
 попадут в настройки. [Подробнее о сборе](#optional-website-resource-helper).
 
@@ -80,8 +82,8 @@ browser profile may be able to access it.
 Opening the helper does not start capture. After an explicit Start, this open
 extension page observes requests from one selected non-private tab for up to
 two minutes, 100 hosts or 1000 requests, with at most 256 pending correlations.
-It keeps hostnames, coarse resource types and request/failure counts in memory;
-request IDs are temporary correlations. It does not retain full URLs, queries,
+It keeps the page load outcome, external hostnames, coarse resource types and
+request/failure counts in memory. Request IDs only correlate events within a capture. It does not retain full URLs, queries,
 headers, bodies, credentials or raw request errors, write captured results to
 browser storage, include them in support reports or send them to a service.
 Clear, closing the tool or source tab, navigating the source to another host,

@@ -113,7 +113,8 @@ assert.equal(hash(read(manifest.sourceArtwork.path)), manifest.sourceArtwork.sha
 const svg = read(manifest.sourceArtwork.vector).toString('utf8');
 assert.match(svg, /viewBox="0 0 440 280"/u);
 assert.doesNotMatch(svg, /<script|<foreignObject|(?:href|src)="(?:https?:|\/\/)|[A-Z]:[\\/]/u);
-assert.match(svg, /href="\.\.\/\.\.\/\.\.\/\.\.\/extension\/src\/assets\/brand\/icon-512\.png"/u);
+assert.match(svg, /href="\.\.\/\.\.\/brand\/revived-1\.0\.png"/u);
+assert.equal(manifest.sourceArtwork.path, 'docs/assets/brand/revived-1.0.png');
 for (const name of ['provenance.json', 'regression-results.json']) {
   assert.doesNotMatch(read(`docs/assets/store/${name}`).toString('utf8'),
     /[A-Z]:[\\/]|\\\\|\/Users\/|\/home\/|file:\/\//u, name);

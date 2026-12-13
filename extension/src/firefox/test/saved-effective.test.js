@@ -2,7 +2,9 @@
 
 const Assert = require('node:assert');
 const Activation = require('../background/activation-controller');
+const Antizapret = require('../background/antizapret-local');
 const Config = require('../background/product-config');
+const DatasetRuntime = require('../background/dataset-runtime');
 const DatasetStore = require('../background/dataset-store');
 const Promotion = require('../background/dataset-promotion');
 const OffState = require('../background/off-state');
@@ -50,6 +52,7 @@ async function fixture(options = {}) {
     writes: 0,
     clears: 0,
     afterWrite: null,
+    afterProxyWrite: null,
   };
   const storageArea = {
     async get(keys) {
@@ -100,6 +103,7 @@ async function fixture(options = {}) {
 
           control.writes += 1;
           control.live = {levelOfControl: 'controlled_by_this_extension', value};
+          if (control.afterProxyWrite) await control.afterProxyWrite();
           return true;
 
         },
@@ -114,11 +118,16 @@ async function fixture(options = {}) {
     const activation = Activation.createController({
       storageArea, proxyControl, routingAdapter: adapter, proxyAuth: auth,
       recoveryFactory: Config.createRecoveryFactory(factoryOptions),
+      createDatasetRuntime: (runtimeOptions) => DatasetRuntime.createRuntime(
+          Object.assign({}, runtimeOptions, {loadAntizapret: options.loadAntizapret})),
     });
     const settings = Settings.createController({
       storageArea, sha256,
       activationSnapshot: () => activation.snapshot(),
-      async currentProviderDatasetIdentity() {
+      async currentProviderDatasetIdentity(providerKey) {
+        if (options.loadAntizapret && providerKey === Antizapret.IDENTITY.providerKey) {
+          return Antizapret.IDENTITY;
+        }
         const loaded = await datasetStore.loadVerifications(Production.PROVIDER_KEY);
         const selected = [loaded.active, loaded.previousLkg, loaded.packagedBaseline]
             .find((item) => item && item.ok);
@@ -126,6 +135,10 @@ async function fixture(options = {}) {
       },
       async datasetIdentityAvailable(identity) {
 
+        if (options.loadAntizapret &&
+            Activation.sameDatasetIdentity(identity, Antizapret.IDENTITY)) {
+          return true;
+        }
         const stored = await datasetStore.loadVerifications(identity.providerKey);
         return [stored.active, stored.previousLkg, stored.packagedBaseline].some((item) =>
           item && item.ok && item.dataset.identity.providerKey === identity.providerKey &&
@@ -178,6 +191,109 @@ function challenge(test, requestId) {
 }
 
 describe('Firefox Saved and Effective generations', function() {
+
+  for (const previousSource of ['manual', Antizapret.IDENTITY.providerKey]) {
+    const targetSource = previousSource === 'manual' ? Antizapret.IDENTITY.providerKey : 'manual';
+    for (const failure of ['floor write', 'target ON', 'lost target ON reply']) {
+      it(`recovers only previous ${previousSource} Effective after failure at ${failure}`,
+          async function() {
+
+            const test = await fixture({
+              async loadAntizapret() {
+                return Antizapret.createLookup({
+                  domains: {}, patterns: {}, suffixLabels: [], short: [], ipv4: [],
+                });
+              },
+            });
+            const previousSettings = authenticatedSettings();
+            previousSettings.source = previousSource;
+            await test.settings.replace(0, previousSettings);
+            const initial = await test.activation.activatePrepared(await test.prepare(1));
+            Assert.strictEqual(initial.ok, true);
+            const previous = structuredClone(test.values[OffState.STORAGE_KEY]);
+            const targetSettings = Object.assign(authenticatedSettings('fixture-new'), {source: targetSource});
+            await test.settings.replace(1, targetSettings);
+
+            function reportLossAndReturn() {
+              const owned = test.control.live;
+              test.activation.handleProxySettingsChange(Object.assign({}, owned, {
+                levelOfControl: 'controlled_by_other_extensions',
+              }));
+              test.activation.handleProxySettingsChange(owned);
+              Assert.deepStrictEqual(test.adapter.onBeforeRequest({requestId: 'switch-blocked'}), {cancel: true});
+            }
+
+            test.control.afterProxyWrite = failure === 'floor write' ? reportLossAndReturn : null;
+            let targetWrites = 0;
+            test.control.afterWrite = (update) => {
+              if (!update[OffState.STORAGE_KEY] ||
+                  update[OffState.STORAGE_KEY].providerKey !== targetSource) return;
+              targetWrites += 1;
+              if (failure === 'lost target ON reply') throw new Error('target write reply lost');
+              reportLossAndReturn();
+            };
+            const result = await test.activation.replacePrepared(await test.prepare(2));
+            const expected = failure === 'lost target ON reply' ?
+              Activation.ERRORS.DURABLE_ON_PERSIST_FAILED : Activation.ERRORS.CONTROL_LOSS;
+            Assert.strictEqual(result.error.code, expected);
+            Assert.strictEqual(test.activation.snapshot().active, false);
+            Assert.strictEqual(targetWrites, failure === 'floor write' ? 0 : 1);
+            Assert.deepStrictEqual(test.values[OffState.STORAGE_KEY],
+                Object.assign({}, previous, {floorTransition: true}));
+
+            test.control.afterProxyWrite = null;
+            test.control.afterWrite = null;
+            const reboot = await test.boot();
+            Assert.strictEqual(reboot.ready.ok, true);
+            Assert.deepStrictEqual(test.control.live.value, previous.floorIdentity);
+            Assert.deepStrictEqual(test.values[OffState.STORAGE_KEY], previous);
+            const effective = await reboot.settings.getEffective();
+            Assert.strictEqual(effective.settings.source, previousSource);
+            Assert.strictEqual((await reboot.settings.get()).settings.source, targetSource);
+            Assert.strictEqual(reboot.auth.onAuthRequired(challenge(reboot, 'previous-auth'))
+                .authCredentials.password, 'fixture-old');
+            Assert.strictEqual(test.control.clears, 0);
+          });
+    }
+  }
+
+  for (const scenario of ['returns before OFF', 'returns after OFF', 'stays foreign']) {
+    it(`handles activation control loss when ownership ${scenario}`,
+        async function() {
+
+          const test = await fixture();
+          let owned;
+          let foreign;
+          test.control.afterWrite = (update) => {
+            const state = update[OffState.STORAGE_KEY];
+            if (!state || state.intent !== OffState.ON) return;
+            owned = test.control.live;
+            foreign = Object.assign({}, owned, {levelOfControl: 'controlled_by_other_extensions'});
+            test.control.live = foreign;
+            test.activation.handleProxySettingsChange(foreign);
+            if (scenario === 'returns before OFF') {
+              test.control.live = owned;
+              test.activation.handleProxySettingsChange(owned);
+            }
+          };
+          const result = await test.activation.activatePrepared(await test.prepare());
+          Assert.strictEqual(result.error.code, Activation.ERRORS.CONTROL_LOSS);
+          Assert.strictEqual(test.activation.snapshot().runtimeState, 'OFF');
+          if (scenario === 'returns after OFF') {
+            test.control.live = owned;
+            await test.activation.handleProxySettingsChange(owned).reconciliation;
+          }
+          if (scenario === 'stays foreign') {
+            Assert.strictEqual(test.control.clears, 0);
+            Assert.deepStrictEqual(test.control.live, foreign);
+            Assert.deepStrictEqual(test.values[OffState.STORAGE_KEY],
+                OffState.canonicalOffState(owned.value));
+          } else {
+            Assert.strictEqual(test.control.clears, 1);
+            Assert.deepStrictEqual(test.values[OffState.STORAGE_KEY], OffState.canonicalOffState());
+          }
+        });
+  }
 
   it('restores the previous owned DNS floor when Firefox restarts mid-transition', async function() {
     const test = await activeFixture();
@@ -931,7 +1047,8 @@ describe('Firefox Saved and Effective generations', function() {
         else test.control.live = {levelOfControl: 'controlled_by_other_extensions', value: {proxyType: 'none'}};
       };
       Assert.strictEqual((await test.activation.replacePrepared(await test.prepare())).ok, false);
-      Assert.strictEqual(test.activation.snapshot().runtimeState, 'FAILED');
+      Assert.strictEqual(test.activation.snapshot().runtimeState, loss === 'private' ? 'FAILED' : 'OFF');
+      Assert.strictEqual(test.values[OffState.STORAGE_KEY].intent, loss === 'private' ? 'ON' : 'OFF');
       Assert.strictEqual(test.control.clears, 0);
       Assert.strictEqual(test.control.writes, 1);
 
@@ -953,8 +1070,8 @@ describe('Firefox Saved and Effective generations', function() {
       Assert.strictEqual(test.activation.snapshot().runtimeState, 'FAILED');
     };
     Assert.strictEqual((await test.activation.replacePrepared(await test.prepare())).ok, false);
-    await reconciliation;
     Assert.strictEqual(test.values[OffState.STORAGE_KEY].intent, 'OFF');
+    await reconciliation;
     Assert.notStrictEqual(test.activation.snapshot().runtimeState, 'READY');
     Assert.strictEqual(test.control.clears, 0);
     Assert.strictEqual(test.control.writes, 1);

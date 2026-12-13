@@ -78,18 +78,16 @@
     pacDownload: Object.freeze({
       status: 'idle',
       providerKey: null,
-      url: null,
       startedAt: null,
       finishedAt: null,
       httpStatus: null,
       contentLength: null,
       sha256: null,
-      lastModified: null,
-      etag: null,
       error: null,
     }),
     pacCache: Object.freeze({
       providerKey: null,
+      providerDefinitionSha256: null,
       url: null,
       fetchedAt: null,
       rawPacSha256: null,
@@ -336,15 +334,27 @@
     if (!isObject(value)) {
       return null;
     }
-    const code = normalizeNullableString(value.code);
-    const message = normalizeNullableString(value.message);
-    if (!code && !message) {
-      return null;
+    const code = typeof value.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(value.code) ?
+      value.code : 'PAC_DOWNLOAD_FAILED';
+    const details = {};
+    for (const key of ['httpStatus', 'contentLength', 'maxPacBytes']) {
+      if (value.details && Number.isSafeInteger(value.details[key])) {
+        details[key] = value.details[key];
+      }
     }
+    let message = 'PAC download failed.';
+    if (details.httpStatus >= 400 && details.httpStatus <= 599) {
+      message = `PAC download failed with HTTP ${details.httpStatus}.`;
+    } else if (code === 'PAC_TIMEOUT') {
+      message = 'PAC download timed out.';
+    } else if (code === 'PAC_ARTIFACT_STORE_FAILED') {
+      message = 'Failed to store raw PAC artifact.';
+    }
+    // Transport and storage error text may include the URL or headers.
     return {
-      code: code || 'PAC_DOWNLOAD_FAILED',
-      message: message || 'PAC download failed.',
-      details: value.details === undefined ? null : value.details,
+      code,
+      message,
+      details: Object.keys(details).length ? details : null,
     };
 
   }
@@ -532,14 +542,11 @@
     return {
       status,
       providerKey: normalizeNullableString(source.providerKey),
-      url: normalizeNullableString(source.url),
       startedAt: normalizeNullableNumber(source.startedAt),
       finishedAt: normalizeNullableNumber(source.finishedAt),
       httpStatus: normalizeNullableNumber(source.httpStatus),
       contentLength: normalizeNullableNumber(source.contentLength),
       sha256: normalizeNullableString(source.sha256),
-      lastModified: normalizeNullableString(source.lastModified),
-      etag: normalizeNullableString(source.etag),
       error: normalizePacDownloadError(source.error),
     };
 
@@ -555,6 +562,7 @@
       );
     return {
       providerKey: normalizeNullableString(source.providerKey),
+      providerDefinitionSha256: normalizeNullableString(source.providerDefinitionSha256),
       url: normalizeNullableString(source.url),
       fetchedAt: normalizeNullableNumber(source.fetchedAt),
       rawPacSha256: normalizeNullableString(source.rawPacSha256),
@@ -770,18 +778,6 @@
 
   }
 
-  function redactProxyAuthUsername(username) {
-
-    if (!username) {
-      return '';
-    }
-    if (username.length <= 2) {
-      return '*'.repeat(username.length);
-    }
-    return `${username[0]}***${username[username.length - 1]}`;
-
-  }
-
   function normalizeProxyAuthEvent(value) {
 
     const source = isObject(value) ? value : {};
@@ -791,10 +787,7 @@
       at: normalizeNullableNumber(source.at) || Date.now(),
       requestId: isProxy ? normalizeNullableString(source.requestId) : null,
       isProxy,
-      host: isProxy ? normalizeNullableString(source.host) : null,
-      port: isProxy ? normalizeNullableString(source.port) : null,
       hasCredentials: isProxy && source.hasCredentials === true,
-      username: isProxy ? redactProxyAuthUsername(source.username || '') : '',
       message: normalizeNullableString(source.message),
     };
 

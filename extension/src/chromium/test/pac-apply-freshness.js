@@ -5,6 +5,7 @@ const {expect} = require('chai');
 
 const {
   CHANGED_RAW_PAC,
+  RAW_PAC,
   createRuntimeHarness,
 } = require('./runtime-performance-harness');
 
@@ -39,8 +40,158 @@ function expectStaleWithoutProxyWrite(harness, result) {
 }
 
 describe('PAC apply freshness', () => {
+  it('restores only Effective at startup without reverting a newer manual download', async () => {
+    const h = await createRuntimeHarness();
+    const previous = await h.context.mv3Effective.current();
+    h.setDownloadResult(h.createDownloadResult(CHANGED_RAW_PAC));
+    expect((await h.callRpc('downloadPac', {force: true})).ok).to.equal(true);
+    const latest = h.getState().pacCache.artifactRef;
+    expect(latest).not.to.equal(previous.pacCache.artifactRef);
+    const restarted = await createRuntimeHarness({
+      initialLocalStorage: h.getLocalStorage(),
+      initialProxyDetails: {levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'}},
+    });
+    const recovered = await restarted.context.mv3Effective.current();
+    expect(recovered.pacCache.artifactRef).to.equal(previous.pacCache.artifactRef);
+    expect(restarted.counts.pacDownloads).to.equal(0);
+    expect(restarted.getState().pacCache.artifactRef).to.equal(latest);
+  });
+
+  it('revalidates a newer manual download without promoting a pending change', async () => {
+    const h = await createRuntimeHarness();
+    const previous = await h.context.mv3Effective.current();
+    h.setDownloadResult(h.createDownloadResult(CHANGED_RAW_PAC));
+    expect((await h.callRpc('downloadPac', {force: true})).ok).to.equal(true);
+    const newest = h.getState().pacCache;
+    expect(newest.artifactRef).not.to.equal(previous.pacCache.artifactRef);
+    await h.callRpc('setPacMods', {
+      expectedRevision: h.getState().savedRevision, pacMods: createRpcPacMods(h, {noDirect: true}),
+    });
+    let checked;
+    h.setDownloadResult((provider, cache) => {
+      checked = cache.artifactRef;
+      return {ok: true, status: 'not_modified', providerKey: provider.key, httpStatus: 304, url: cache.url};
+    });
+    const refresh = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+    expect(checked).to.equal(newest.artifactRef);
+    expect(refresh.autoApply.applied).to.equal(true);
+    const active = await h.context.mv3Effective.current();
+    expect(active.pacCache.artifactRef).to.equal(newest.artifactRef);
+    expect(active.config.pacMods.noDirect).to.equal(false);
+    expect((await h.callRpc('getConfigurationStatus')).pending).to.equal(true);
+  });
+
+  for (const applyIfSafe of [false, true]) {
+    it(`applies the newest verified refresh for a pending Saved revision (applyIfSafe=${applyIfSafe})`, async () => {
+      const h = await createRuntimeHarness();
+      const initial = await h.context.mv3Effective.current();
+      const {savedRevision} = await h.callRpc('getConfigurationStatus');
+      await h.callRpc('setPacMods', {
+        expectedRevision: savedRevision, pacMods: createRpcPacMods(h, {noDirect: true}),
+      });
+      expect(h.counts.proxySettingsWrites).to.equal(0);
+      h.setDownloadResult(h.createDownloadResult(CHANGED_RAW_PAC));
+
+      const refresh = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe});
+      expect(Boolean(refresh.autoApply.applied)).to.equal(applyIfSafe);
+      const refreshed = await h.context.mv3Effective.current();
+      expect(refreshed.id === initial.id).to.equal(!applyIfSafe);
+      expect(refreshed.config.pacMods.noDirect).to.equal(false);
+      const latestRaw = h.getState().pacCache.artifactRef;
+      expect(latestRaw).not.to.equal(initial.pacCache.artifactRef);
+      const pending = await h.callRpc('getConfigurationStatus');
+      expect(pending.pending).to.equal(true);
+      h.resetCounts();
+      const applied = await h.callRpc('applySavedConfiguration', {
+        expectedRevision: pending.savedRevision, expectedEffectiveId: pending.effectiveId,
+      });
+
+      expect(applied).to.include({ok: true});
+      const effective = await h.context.mv3Effective.current();
+      expect(effective.savedRevision).to.equal(pending.savedRevision);
+      expect(effective.config.pacMods.noDirect).to.equal(true);
+      expect(effective.pacCache.artifactRef).to.equal(latestRaw);
+      expect(h.getProxyDetails().value.pacScript.data).to.include(CHANGED_RAW_PAC);
+      expect(h.counts.pacDownloads).to.equal(0);
+    });
+  }
+
   for (const off of [false, true]) {
-    it(`rebuilds a version-4 cook without applying saved changes (off=${off})`, async () => {
+    it(`preserves the prior mode after a raw PAC hash mismatch (off=${off})`, async () => {
+      const h = await createRuntimeHarness();
+      if (off) await h.callRpc('clearProxy');
+      const state = h.getState();
+      const {mv3PacArtifacts} = h.context;
+      const providerKey = state.currentPacProviderKey;
+      const raw = await mv3PacArtifacts.getRawPacArtifact({
+        providerKey, sha256: state.pacCache.rawPacSha256,
+      });
+      await mv3PacArtifacts.putRawPacArtifact(Object.assign(raw, {rawPacData: CHANGED_RAW_PAC}));
+      if (off) {
+        await mv3PacArtifacts.deleteCookedPacArtifact({
+          providerKey, sha256: state.cookedPacCache.cookedPacSha256,
+        });
+      }
+      const before = await h.callRpc('getConfigurationStatus');
+      const proxyBefore = h.getProxyDetails();
+      h.resetCounts();
+      const result = await h.callRpc('applySavedConfiguration', {
+        expectedRevision: before.savedRevision, expectedEffectiveId: before.effectiveId,
+      });
+
+      expect(result.ok).to.equal(false);
+      expect(result.error.code).to.equal('PAC_ARTIFACT_READ_FAILED');
+      expect(result.configuration.effectiveId).to.equal(before.effectiveId);
+      expect(h.getProxyDetails()).to.deep.equal(proxyBefore);
+      expect(h.counts.proxySettingsWrites).to.equal(0);
+    });
+  }
+
+  for (const test of [
+    {state: 'intact', off: false, retry: false, repaired: true},
+    {state: 'missing', off: false, retry: true, repaired: true},
+    {state: 'corrupted', off: true, retry: true, repaired: true},
+    {state: 'missing', off: true, retry: true, repaired: false},
+  ]) {
+    it(`checks 304 raw PAC provenance and bounds recovery (${JSON.stringify(test)})`, async () => {
+      const h = await createRuntimeHarness();
+      if (test.off) await h.callRpc('clearProxy');
+      const state = h.getState();
+      const {mv3PacArtifacts} = h.context;
+      const providerKey = state.currentPacProviderKey;
+      const rawLookup = {providerKey, sha256: state.pacCache.rawPacSha256};
+      if (test.state === 'missing') await mv3PacArtifacts.deleteRawPacArtifact(rawLookup);
+      if (test.state === 'corrupted') {
+        const raw = await mv3PacArtifacts.getRawPacArtifact(rawLookup);
+        await mv3PacArtifacts.putRawPacArtifact(Object.assign(raw, {rawPacData: CHANGED_RAW_PAC}));
+      }
+      await mv3PacArtifacts.deleteCookedPacArtifact({
+        providerKey, sha256: state.cookedPacCache.cookedPacSha256,
+      });
+      const requestCaches = [];
+      h.setDownloadResult((_provider, cache) => {
+        requestCaches.push(cache);
+        if (requestCaches.length === 2 && test.repaired) return h.createDownloadResult(RAW_PAC);
+        return {ok: true, status: 'not_modified', providerKey, httpStatus: 304, url: state.pacCache.url};
+      });
+      const previous = await h.context.mv3Effective.current();
+      const proxyBefore = h.getProxyDetails();
+      h.resetCounts();
+      const result = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+
+      expect(requestCaches.length).to.equal(test.retry ? 2 : 1);
+      expect(requestCaches[0].etag).to.equal(state.pacCache.etag);
+      if (test.retry) expect(requestCaches[1]).to.equal(null);
+      expect(result.ok).to.equal(test.repaired);
+      if (!test.repaired) expect(result.error.code).to.equal('PAC_CACHE_MISSING');
+      expect(await h.context.mv3Effective.current()).to.deep.equal(previous);
+      expect(h.getProxyDetails()).to.deep.equal(proxyBefore);
+      expect(h.counts.proxySettingsWrites).to.equal(0);
+    });
+  }
+
+  for (const [version, off] of [[4, false], [4, true], [7, false], [7, true]]) {
+    it(`rebuilds a version-${version} cook without applying saved changes (off=${off})`, async () => {
       const harness = await createRuntimeHarness({
         pacMods: {usePacScriptProxies: false},
       });
@@ -56,7 +207,7 @@ describe('PAC apply freshness', () => {
       const {mv3PacCook, mv3Hash, mv3PacArtifacts, mv3State} = harness.context;
       const state = harness.getState();
       const identity = JSON.parse(mv3PacCook.getPacApplyModsIdentity(state.pacMods));
-      identity.pacCookSemanticsVersion = 4;
+      identity.pacCookSemanticsVersion = version;
       const legacyHash = await mv3Hash.sha256Hex(JSON.stringify(identity));
       const cache = state.cookedPacCache;
       const artifact = await mv3PacArtifacts.getCookedPacArtifact({

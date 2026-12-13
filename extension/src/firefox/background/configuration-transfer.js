@@ -52,6 +52,11 @@
   function toSettings(configuration) {
 
     const config = Format.configuration(configuration);
+    // Firefox has never matched the bare star. Importing it as a no-op could
+    // silently discard a Chromium-wide policy. Do not activate old rows either.
+    if (config.routes.concat(config.allowlist).some((item) => Format.pattern(item) === '*')) {
+      Format.fail('TRANSFER_GLOBAL_UNSUPPORTED');
+    }
     const settings = Settings.createDefaultSettings();
     const unsupported = [];
     const endpoint = (value) => ({type: value.type, host: value.host, port: value.port,
@@ -96,7 +101,18 @@
     }
     if (config.ui) unsupported.push('language');
     if (!config.routing.proxyAuthentication) unsupported.push('authentication');
-    return {settings: Settings.canonicalSettings(settings), unsupported};
+    const canonical = Settings.canonicalSettings(settings);
+    // Both preview and import validate the same derived routing snapshot that
+    // Saved uses, including entries copied into multiple groups.
+    try {
+      Settings.buildRoutingSnapshot(canonical);
+    } catch (error) {
+      const limit = error.cause && error.cause.routingLimit;
+      if (limit === 'rules') Format.fail('TRANSFER_FIREFOX_RULE_LIMIT');
+      if (limit === 'candidates') Format.fail('TRANSFER_FIREFOX_PROXY_ROLE_LIMIT');
+      throw error;
+    }
+    return {settings: canonical, unsupported};
 
   }
 

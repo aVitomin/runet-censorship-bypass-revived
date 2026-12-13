@@ -678,6 +678,7 @@ function startEventPage(options = {}) {
   return {
     actionCalls,
     context,
+    datasetStore: options.datasetStore,
     events,
     networkListeners,
     notificationCalls,
@@ -879,6 +880,8 @@ describe('Firefox production control package', function() {
     Assert.strictEqual(response.ok, true);
     Assert.deepStrictEqual(response.result.site, before.site);
     Assert.strictEqual(response.result.site.route.mode, 'DIRECT');
+    Assert.strictEqual(response.result.savedRoute.mode, 'PROXY');
+    Assert.strictEqual(response.result.savedRoute.pattern, 'sub.example.com');
     Assert.deepStrictEqual(response.result.configuration, Object.assign({}, before.configuration, {
       savedRevision: 2, pending: true, pendingCategories: ['siteRules', 'proxyConnections'],
     }));
@@ -1300,6 +1303,43 @@ describe('Firefox production control package', function() {
     Assert.deepStrictEqual((await send({type: 'firefox.settings.get'})).settings.rules.direct, ['sub.example.com']);
   });
 
+  it('uses Saved proxy availability and detects rules on siblings for site drafts', async function() {
+    const page = await unifiedFixture();
+    const {settings} = (await page.send({type: 'firefox.settings.get'})).result;
+    settings.source = 'manual';
+    settings.rules.direct = ['other.example.org'];
+    const save = async (expectedRevision) => {
+      const result = await page.send({type: 'firefox.settings.replace', expectedRevision, settings});
+      Assert.ok(result.ok);
+    };
+    const apply = async (expectedRevision) => {
+      Assert.ok((await page.send({type: 'firefox.activation.apply', expectedRevision})).ok);
+    };
+    const popup = async () => (await page.send({type: 'firefox.popup.get',
+      tabUrl: 'https://current.example.org/'})).result.site;
+    await save(0);
+    await apply(1);
+    Assert.strictEqual((await popup()).patterns.domainHasRules, true);
+    Assert.strictEqual((await popup()).proxyCandidateAvailable, false);
+    settings.localTor.useForProxyRules = true;
+    await save(1);
+    Assert.strictEqual((await popup()).proxyCandidateAvailable, true);
+    await apply(2);
+    settings.localTor.useForProxyRules = false;
+    await save(2);
+    Assert.strictEqual((await popup()).proxyCandidateAvailable, false);
+  });
+
+  it('rejects a portable all-sites wildcard without changing Saved', async function() {
+    const page = await unifiedFixture();
+    const data = (await page.send({type: 'firefox.transfer.export', support: false})).result;
+    data.configuration.routes.push({host: '*', scope: 'pattern', mode: 'direct', enabled: true});
+    const text = JSON.stringify(data);
+    const check = await page.send({type: 'firefox.transfer.preview', text});
+    Assert.strictEqual(check.error.code, 'TRANSFER_GLOBAL_UNSUPPORTED');
+    Assert.strictEqual((await page.send({type: 'firefox.settings.get'})).result.revision, 0);
+  });
+
   it('composes popup Save + exact Apply, protects pending settings and rejects stale confirmation', async function() {
 
     const page = await unifiedFixture();
@@ -1485,6 +1525,55 @@ describe('Firefox production control package', function() {
     Assert.strictEqual(effectiveHash(), activeHash);
     Assert.strictEqual((await apply(pending.savedRevision)).ok, true);
     Assert.strictEqual(effectiveHash(), stagedHash);
+  });
+
+  it('keeps a failed permission check distinct from denial in configuration status', async function() {
+    const page = await unifiedFixture();
+    const settings = page.context.browser;
+    settings.extension.isAllowedIncognitoAccess = async () => {
+      throw new Error('test');
+    };
+    for (const message of [{type: 'firefox.popup.get', tabUrl: 'https://example.com/'},
+      {type: 'firefox.options.get'}]) {
+      const result = await page.send(message);
+      Assert.strictEqual(result.ok, true, result.error && result.error.code);
+      Assert.strictEqual(result.result.capabilities.privateWindowAccess, 'UNKNOWN');
+      Assert.strictEqual(result.result.configuration.blocked, true);
+      Assert.strictEqual(result.result.configuration.reason, 'PRIVATE_ACCESS_CHECK_FAILED');
+    }
+    settings.extension.isAllowedIncognitoAccess = async () => false;
+    const denied = await page.send({type: 'firefox.configuration.get'});
+    Assert.strictEqual(denied.result.reason, 'PRIVATE_ACCESS_REQUIRED');
+    Assert.strictEqual(page.proxySettingsCalls.set, 0);
+  });
+
+  it('reports a confirmed site save if both activation and the following status read fail', async function() {
+    const page = await unifiedFixture();
+    const before = (await page.send({type: 'firefox.configuration.get'})).result;
+    const api = page.context.browser.proxy.settings;
+    const read = api.get;
+    let attempts = 0;
+    api.set = async () => {
+      attempts += 1;
+      api.get = async () => {
+        throw new Error('private status detail');
+      };
+      throw new Error('private proxy detail');
+    };
+    const result = await page.send({type: 'firefox.site.apply', tabUrl: 'https://example.com/',
+      expectedRevision: before.savedRevision, expectedEffectiveId: before.effectiveId,
+      mode: 'DIRECT', scope: 'HOST', applyAll: false});
+    api.get = read;
+    Assert.strictEqual(attempts, 1);
+    const saved = await page.send({type: 'firefox.settings.get'});
+    Assert.strictEqual(saved.result.revision, before.savedRevision + 1);
+    Assert.deepStrictEqual(saved.result.settings.rules.direct, ['example.com']);
+    Assert.strictEqual(result.ok, true);
+    Assert.strictEqual(result.result.saved, true);
+    Assert.strictEqual(result.result.applied, false);
+    Assert.strictEqual(result.result.previousActive, false);
+    Assert.ok(result.result.errorCode);
+    Assert.doesNotMatch(JSON.stringify(result), /private .* detail/);
   });
 
   it('popup composite retains Saved on denied private access and never claims active', async function() {
@@ -1796,6 +1885,16 @@ describe('Firefox production control package', function() {
         Assert.strictEqual('bootId' in response.result, false);
 
       });
+
+  it('reports non-boolean private-window responses as unknown', async function() {
+    const page = startEventPage({privateWindowAccess: false});
+    for (const response of [undefined, null, 'false']) {
+      page.context.browser.extension.isAllowedIncognitoAccess = async () => response;
+      const result = await page.send({type: 'firefox.capabilities.get'});
+      Assert.strictEqual(result.result.privateWindowAccess, 'UNKNOWN');
+      Assert.strictEqual(result.result.durableIntent, 'OFF');
+    }
+  });
 
   it('keeps private-window access informational', async function() {
 
@@ -2440,6 +2539,120 @@ describe('Firefox production control package', function() {
     Assert.strictEqual(page.proxySettingsCalls.clear, writes.clear);
 
   });
+
+  const foreignProxySettings = {
+    levelOfControl: 'controlled_by_other_extensions',
+    value: {proxyType: 'none'},
+  };
+
+  for (const eventFirst of [true, false]) {
+    it(`persists regular provider control loss from ${eventFirst ? 'the event' : 'Apply inspection'} before restart`, async function() {
+      const page = await unifiedFixture();
+      Assert.strictEqual((await page.send({type: 'firefox.activation.apply'})).ok, true);
+      const floor = await page.context.browser.proxy.settings.get({});
+      const saved = (await page.send({type: 'firefox.settings.get'})).result;
+      saved.settings.flags.noDirect = true;
+      Assert.strictEqual((await page.send({type: 'firefox.settings.replace',
+        expectedRevision: saved.revision, settings: saved.settings})).ok, true);
+      let delivered = false;
+      page.context.browser.proxy.settings.get = async () => {
+        if (eventFirst && !delivered) {
+          delivered = true;
+          page.proxySettingsChange(foreignProxySettings);
+        }
+        return foreignProxySettings;
+      };
+      const apply = await page.send({type: 'firefox.activation.apply', expectedRevision: saved.revision + 1});
+      Assert.ok(apply.ok === false && (apply.error.code === 'CONTROL_LOSS' ||
+        (eventFirst && apply.error.code === 'BOOT_NOT_READY')));
+      Assert.strictEqual(page.storage.values[OffState.STORAGE_KEY].intent, 'OFF');
+      if (!eventFirst) page.proxySettingsChange(foreignProxySettings);
+      Assert.strictEqual(page.proxySettingsCalls.set, 1);
+      Assert.strictEqual(page.proxySettingsCalls.clear, 0);
+
+      const restarted = startEventPage({storage: page.storage, datasetStore: page.datasetStore,
+        privateWindowAccess: true, liveProxySettings: floor});
+      Assert.strictEqual((await restarted.ready()).status, 'OFF');
+      const configuration = (await restarted.send({type: 'firefox.configuration.get'})).result;
+      Assert.strictEqual(configuration.savedRevision, saved.revision + 1);
+      Assert.strictEqual(configuration.active, false);
+      Assert.strictEqual(restarted.proxySettingsCalls.set, 0);
+      Assert.strictEqual(restarted.proxySettingsCalls.clear, 1);
+    });
+
+    for (const {foreignAtBoot, afterOnWrite} of [
+      {foreignAtBoot: true, afterOnWrite: false},
+      {foreignAtBoot: false, afterOnWrite: false},
+      {foreignAtBoot: false, afterOnWrite: true},
+    ]) {
+      const order = eventFirst ? 'event first' : 'inspection first';
+      const owner = foreignAtBoot ? 'foreign owner' : 'returned floor';
+      const interruption = afterOnWrite ? 'after replacement ON' : 'after journaling';
+      it(`recovers interrupted active HTTPS promotion (${order}, ${owner}, ${interruption})`, async function() {
+        const page = await unifiedFixture(true, {providerSourceUpdateConfigured: true,
+          providerUpdateCheck: async () => ({ok: true, status: 'STAGED'})});
+        Assert.strictEqual((await page.send({type: 'firefox.activation.apply'})).ok, true);
+        const floor = await page.context.browser.proxy.settings.get({});
+        const providerKey = ProductionProvider.PROVIDER_KEY;
+        const journalKey = ProductConfig.DATASET_PROMOTION_STORAGE_KEY;
+        const oldConfig = structuredClone(page.storage.values[ProductConfig.CONFIG_STORAGE_KEY]);
+        const next = Helpers.httpsArtifact({providerKey, datasetVersion: 'next-after-takeover',
+          payload: Helpers.payload([{width: 12, routeRef: 'PROVIDER_DIRECT', hosts: 'next.example'}])});
+        Assert.strictEqual((await page.datasetStore.stageHttpsCandidate({
+          envelope: next.envelope, artifactBytes: next.artifactBytes,
+          source: next.source, sequence: 2,
+        })).ok, true);
+
+        const {area} = page.storage;
+        const set = area.set.bind(area);
+        const remove = area.remove.bind(area);
+        let tookOver = false;
+        area.set = async (update) => {
+          await set(update);
+          const state = update[OffState.STORAGE_KEY];
+          const journal = update[journalKey];
+          const interrupted = afterOnWrite ?
+            state && state.datasetIdentity &&
+              state.datasetIdentity.datasetVersion === next.envelope.datasetVersion :
+            journal && journal.schemaVersion === 4;
+          if (interrupted) {
+            tookOver = true;
+            page.context.browser.proxy.settings.get = async () => foreignProxySettings;
+            if (eventFirst) page.proxySettingsChange(foreignProxySettings);
+          }
+        };
+        // Model termination after durable OFF and before journal deletion.
+        area.remove = async (key) => {
+          if (key === journalKey) throw new Error('test interruption');
+          await remove(key);
+        };
+        const check = await page.send({type: 'firefox.provider.update.check'});
+        Assert.strictEqual(check.ok, false);
+        Assert.strictEqual(tookOver, true);
+        if (!eventFirst) page.proxySettingsChange(foreignProxySettings);
+        Assert.strictEqual(page.storage.values[OffState.STORAGE_KEY].intent, 'OFF');
+        Assert.strictEqual(page.storage.values[journalKey].schemaVersion, 4);
+        Assert.strictEqual(page.proxySettingsCalls.clear, 0);
+
+        area.set = set;
+        area.remove = remove;
+        const liveProxySettings = foreignAtBoot ? foreignProxySettings : floor;
+        const restarted = startEventPage({storage: page.storage, datasetStore: page.datasetStore,
+          privateWindowAccess: true, liveProxySettings});
+        await restarted.ready();
+        const caps = (await restarted.send({type: 'firefox.capabilities.get'})).result;
+        Assert.strictEqual(caps.runtimeState, 'OFF');
+        Assert.strictEqual(caps.durableIntent, 'OFF');
+        Assert.strictEqual((await restarted.send({type: 'firefox.options.get'})).ok, true);
+        Assert.strictEqual((await restarted.send({type: 'firefox.popup.get', tabUrl: 'https://probe.example'})).ok, true);
+        Assert.strictEqual(page.storage.values[journalKey], undefined);
+        Assert.deepStrictEqual(page.storage.values[ProductConfig.CONFIG_STORAGE_KEY], oldConfig);
+        Assert.strictEqual((await page.datasetStore.loadStaged(providerKey)).status, 'STAGED');
+        Assert.strictEqual(restarted.proxySettingsCalls.set, 0);
+        Assert.strictEqual(restarted.proxySettingsCalls.clear, foreignAtBoot ? 0 : 1);
+      });
+    }
+  }
 
   it('popup routing update coalesces OFF checks and skips manual sources without writes', async function() {
     let checks = 0;

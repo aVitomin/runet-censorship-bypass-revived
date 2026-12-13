@@ -975,6 +975,7 @@ describe('Firefox durable activation recovery', function() {
           Assert.ok(system.routingAdapter.authorizationCount() > 0);
           Assert.strictEqual(system.proxyAuth.attemptCount(), 1);
 
+          system.setLiveSettings(externalChange());
           const loss = system.controller.handleProxySettingsChange(
               externalChange(),
           );

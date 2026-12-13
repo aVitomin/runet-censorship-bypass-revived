@@ -130,6 +130,14 @@
 
       }
 
+      function routingLimitError(routingLimit) {
+
+        const error = configError(ERRORS.ROUTING_CONFIG_TOO_LARGE);
+        error.routingLimit = routingLimit;
+        return error;
+
+      }
+
       function hasExactKeys(value, expected) {
 
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -201,7 +209,7 @@
             seen.add(canonical);
             count += 1;
             if (count > MAX_RULES) {
-              throw configError(ERRORS.ROUTING_CONFIG_TOO_LARGE);
+              throw routingLimitError('rules');
             }
             return canonical;
           });
@@ -256,7 +264,7 @@
         return value.map((candidate) => {
           accounting.count += 1;
           if (accounting.count > MAX_CANDIDATES) {
-            throw configError(ERRORS.ROUTING_CONFIG_TOO_LARGE);
+            throw routingLimitError('candidates');
           }
           const canonical = canonicalCandidate(candidate);
           const endpoint = `${canonical.host}:${canonical.port}`;

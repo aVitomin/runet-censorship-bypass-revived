@@ -255,13 +255,32 @@
       if (!setup.hasProxyConnection) return 'connections';
       if (!setup.antifilterConsent) return 'consent';
     }
-    if (setup.source === 'antizapret-local' && !setup.antizapretPrepared) return 'prepareAntizapret';
-    if (setup.source === 'antizapret-local' && !setup.hasProxyConnection) return 'connections';
+    if (setup.source === 'antizapret-local') {
+      if (!setup.antizapretPrepared) return 'prepareAntizapret';
+      if (!setup.proxyCandidateCount || setup.proxyCandidateCount > 32) return 'connections';
+    }
     if (['anticensority', 'antizapret-local'].includes(setup.source) && !setup.sourceEnabled) return 'enableSource';
     if (setup.source === 'anticensority' && !setup.localServiceReady) return 'localService';
     if (state.dirty) return 'save';
     if (configuration.active && !configuration.pending) return 'verify';
     return canApplySaved(state) ? 'apply' : 'repairSource';
+
+  }
+
+  function firstRunBlockReason(state) {
+
+    const {capabilities, configuration, operational} = state;
+    const controlLevel = operational && operational.diagnostics.controlLevel;
+    const reason = configuration.reason || capabilities.recoveryFailureCode ||
+      capabilities.recoveryStatus;
+    if (['not_controllable', 'controlled_by_other_extensions'].includes(controlLevel) ||
+        ['CONTROL_LOSS', 'BLOCKED_CONTROL_LOSS'].includes(reason)) {
+      return 'unifiedControlLost';
+    }
+    if (!capabilities.activationSupported) return 'setupActivationUnavailable';
+    if (capabilities.runtimeState === 'INITIALIZING') return 'popupStateInitializing';
+    if (String(reason).includes('DATASET')) return 'popupErrorDataset';
+    return 'setupBlocked';
 
   }
 
@@ -744,7 +763,7 @@
 
     if (code === 'SELECTED_DATASET_UNAVAILABLE') return 'setupRepairSource';
     if (code === 'ANTIFILTER_PROXY_REQUIRED') return 'antifilterProxyRequired';
-    if (code === 'ANTIZAPRET_PROXY_REQUIRED') return 'optionsAntizapretLocalHelp';
+    if (code === 'ANTIZAPRET_PROXY_REQUIRED') return 'antizapretProxyRequired';
     if (code === 'ANTIFILTER_PREPARATION_REQUIRED') return 'antifilterPreparationRequired';
     if (code === 'ANTIZAPRET_PREPARATION_REQUIRED') return 'antizapretPreparationRequired';
     if (code === 'REQUIRED_CREDENTIAL_MISSING') return 'transferCredentialsRequired';
@@ -1378,8 +1397,9 @@
       }
 
       const oldForm = document.getElementById('settings-form');
-      const focused = oldForm && document.activeElement;
-      const focusedIndex = focused && Array.from(oldForm.elements).indexOf(focused);
+      const focused = document.activeElement;
+      const focusedIndex = oldForm && focused && Array.from(oldForm.elements).indexOf(focused);
+      let previousSetupFocus = focused && focused.closest('.first-run') ? focused : null;
       if (preserveFields && state.dirty && oldForm) draftFields = formValues(oldForm);
       if (state.settings && renderedRevision !== state.revision) {
         draft = Ui.clone(state.settings);
@@ -1391,8 +1411,11 @@
       root.setAttribute('aria-busy', state.pending ? 'true' : 'false');
       document.title = t('optionsTitle');
       const header = Ui.append(root, 'header', 'page-header');
-      Ui.appendText(header, 'h1', t('optionsTitle'));
-      Ui.appendText(header, 'p', t('optionsSubtitle'), 'muted');
+      const heading = Ui.append(header, 'div', 'page-header-copy');
+      const brand = Ui.appendText(heading, 'p', 'RCB', 'options-brand');
+      Ui.appendText(brand, 'span', ' Revived', 'brand-edition');
+      Ui.appendText(brand, 'span', t('brandFullName'), 'brand-subtitle');
+      Ui.appendText(heading, 'h1', t('optionsSettingsHeading'));
       const theme = document.defaultView && document.defaultView.rucbTheme;
       if (theme) theme.mountControl(header, t);
       if (!draft) {
@@ -1412,7 +1435,7 @@
       }
       let disabled = !state.editable || state.pending;
       const layout = Ui.append(root, 'div', 'options-layout');
-      const nav = Ui.append(layout, 'nav', 'options-nav card');
+      const nav = Ui.append(layout, 'nav', 'options-nav');
       nav.setAttribute('aria-label', t('optionsNavigationLabel'));
       for (const [id, labelKey] of NAV_ITEMS) {
         const link = Ui.append(nav, 'a');
@@ -1441,7 +1464,7 @@
           renderTransfer = render;
         }});
       }
-      const messages = Ui.append(content, 'div');
+      const messages = Ui.append(content, 'div', 'page-messages');
       function renderMessages() {
 
         Ui.clear(messages);
@@ -1489,9 +1512,10 @@
       const overview = Ui.append(content, 'section', 'card section');
       content.insertBefore(overview, form);
       overview.id = 'overview';
-      Ui.appendText(overview, 'p', t('optionsSectionEyebrow'), 'eyebrow');
-      Ui.appendText(overview, 'h2', t('optionsNavOverview'));
-      const firstRun = Ui.append(overview, 'article', 'subsection first-run');
+      const overviewHeading = Ui.appendText(overview, 'h2', t('optionsNavOverview'));
+      overviewHeading.id = 'overview-heading';
+      overviewHeading.tabIndex = -1;
+      const firstRun = Ui.append(overview, 'article', 'first-run');
       const overviewStatus = Ui.append(overview, 'div', 'overview-status');
 
       function renderOverview() {
@@ -1526,15 +1550,11 @@
       }
       const automatic = Ui.append(form, 'section', 'card section');
       automatic.id = 'automatic-routing';
-      Ui.appendText(automatic, 'p', t('optionsSectionEyebrow'), 'eyebrow');
       Ui.appendText(automatic, 'h2', t('optionsNavAutomaticRouting'));
       Ui.appendText(
           automatic, 'p', t('optionsAutomaticSourceHelp'), 'muted',
       );
-      const nativeHelp = Ui.append(automatic, 'details', 'proxy-editor');
-      Ui.appendText(nativeHelp, 'summary', t('optionsAntizapretNativeSetup'));
-      Ui.appendText(nativeHelp, 'p', t('optionsAntizapretNativeHelp'), 'muted');
-      const sourceCard = Ui.append(automatic, 'div', 'source-card');
+      const sourceCard = Ui.append(automatic, 'div', 'source-card source-picker');
       const sourceLabel = Ui.append(sourceCard, 'label', 'field');
       Ui.appendText(sourceLabel, 'span', t('optionsSourceLabel'));
       const sourceSelect = Ui.append(sourceLabel, 'select');
@@ -1548,9 +1568,13 @@
         option.textContent = t(label);
       }
       sourceSelect.value = draft.source;
-      const checkSource = Ui.appendText(automatic, 'button', t('sourceCheckButton'), 'secondary');
+      const sourceTools = Ui.append(sourceCard, 'div', 'source-tools');
+      const sourceAvailability = Ui.appendText(sourceTools, 'span',
+          state.capabilities.providerDatasetAvailable ? t('valueAvailable') : t('valueUnavailable'),
+          `pill ${state.capabilities.providerDatasetAvailable ? 'success' : 'warning'}`);
+      const checkSource = Ui.appendText(sourceTools, 'button', t('sourceCheckButton'));
       checkSource.type = 'button';
-      const sourceCheckStatus = Ui.appendText(automatic, 'p', '', 'muted');
+      const sourceCheckStatus = Ui.appendText(sourceCard, 'p', '', 'muted source-check-response');
       sourceCheckStatus.setAttribute('role', 'status');
       sourceSelect.addEventListener('change', () => {
         sourceCheckStatus.textContent = '';
@@ -1579,13 +1603,6 @@
       prepareAntifilter.textContent = t('antifilterPrepare');
       prepareAntifilter.disabled = state.pending;
       prepareAntifilter.addEventListener('click', () => controller.prepareAntifilter());
-      const sourceAvailability = Ui.appendText(
-          sourceCard, 'span',
-          state.capabilities.providerDatasetAvailable ?
-            t('valueAvailable') : t('valueUnavailable'),
-          `pill ${state.capabilities.providerDatasetAvailable ?
-            'success' : 'warning'}`,
-      );
       const antizapretHelp = Ui.appendText(automatic, 'p', t('optionsAntizapretLocalHelp'), 'muted');
       const antizapretActions = Ui.append(automatic, 'div');
       const fetchAntizapret = Ui.appendText(antizapretActions, 'button', t('antizapretDownload'), 'secondary');
@@ -1661,17 +1678,18 @@
             `flag${key[0].toUpperCase()}${key.slice(1)}`,
             key, draft.flags[key]);
       }
+      const nativeHelp = Ui.append(automatic, 'details', 'proxy-editor');
+      Ui.appendText(nativeHelp, 'summary', t('optionsAntizapretNativeSetup'));
+      Ui.appendText(nativeHelp, 'p', t('optionsAntizapretNativeHelp'), 'muted');
 
       const rules = Ui.append(form, 'section', 'card section');
       rules.id = 'site-rules';
-      Ui.appendText(rules, 'p', t('optionsSectionEyebrow'), 'eyebrow');
       Ui.appendText(rules, 'h2', t('optionsRulesTitle'));
       Ui.appendText(rules, 'p', t('optionsRulesHelp'), 'muted');
       renderRuleList(rules);
 
       const own = Ui.append(form, 'section', 'card section');
       own.id = 'proxy-connections';
-      Ui.appendText(own, 'p', t('optionsSectionEyebrow'), 'eyebrow');
       Ui.appendText(own, 'h2', t('optionsOwnProxies'));
       Ui.appendText(own, 'p', t('optionsOwnProxiesHelp'), 'muted');
       const ownList = Ui.append(own, 'div', 'candidate-list');
@@ -1693,7 +1711,6 @@
         Ui.clear(maintenance);
 
         maintenance.id = 'maintenance';
-        Ui.appendText(maintenance, 'p', t('optionsSectionEyebrow'), 'eyebrow');
         Ui.appendText(maintenance, 'h2', t('optionsNavMaintenance'));
         Ui.appendText(maintenance, 'p', t('optionsMaintenanceHelp'), 'muted');
         const maintenanceFacts = Ui.append(maintenance, 'div', 'source-card');
@@ -1906,7 +1923,6 @@
 
       const advanced = Ui.append(form, 'section', 'card section');
       advanced.id = 'advanced';
-      Ui.appendText(advanced, 'p', t('optionsSectionEyebrow'), 'eyebrow');
       Ui.appendText(advanced, 'h2', t('optionsNavAdvanced'));
       Ui.appendText(advanced, 'p', t('optionsAdvancedHelp'), 'muted');
       const advancedFlags = Ui.append(advanced, 'div', 'flags');
@@ -1944,7 +1960,6 @@
 
       const about = Ui.append(form, 'section', 'card section');
       about.id = 'about';
-      Ui.appendText(about, 'p', t('optionsSectionEyebrow'), 'eyebrow');
       Ui.appendText(about, 'h2', t('optionsNavAbout'));
       Ui.appendText(about, 'p', t('optionsAboutHelp'), 'muted');
       Ui.appendText(about, 'p', t('permissionRestrictedSitesInfo'), 'muted');
@@ -1960,8 +1975,10 @@
 
         const current = controller.snapshot();
         const configuration = current.configuration;
-        const focusedAction = firstRun.contains(document.activeElement) &&
-          document.activeElement.dataset.setupAction;
+        const previousFocus = firstRun.contains(document.activeElement) ?
+          document.activeElement : previousSetupFocus;
+        previousSetupFocus = null;
+        const focusedAction = previousFocus && previousFocus.dataset.setupAction;
         Ui.clear(firstRun);
         const currentSection = view && view.location.hash.slice(1);
         const setupVisible = showFirstRun(current, setupVisibilityOverride);
@@ -1972,13 +1989,15 @@
         if (!setupVisible) {
           const start = Ui.appendText(firstRun, 'button', t('setupOpen'));
           start.type = 'button';
+          start.dataset.setupAction = 'setupOpen';
           start.disabled = current.pending;
           start.addEventListener('click', () => {
             setupVisibilityOverride = true;
             renderFirstRun(true);
             renderOverview();
           });
-          if (focus || focusedAction) start.focus();
+          if (!focus && focusedAction === 'setupOpen' && !start.disabled) start.focus();
+          else if (focus || previousFocus) overviewHeading.focus();
           return;
         }
 
@@ -2035,9 +2054,11 @@
         if (permissionRequired) {
           button('setupLater', close);
         } else if (setupStep === 'choose') {
-          Ui.appendText(firstRun, 'p', t('setupSourceHelp'), 'muted');
+          const help = Ui.appendText(firstRun, 'p', t('setupSourceHelp'), 'muted');
+          help.id = 'first-run-source-help';
           const choices = Ui.append(firstRun, 'fieldset', 'setup-choice-list');
           choices.setAttribute('aria-labelledby', title.id);
+          choices.setAttribute('aria-describedby', help.id);
           const next = button('setupNext', () => {
             if (sourceSelect.value !== setupSource) {
               localServiceReady = false;
@@ -2053,6 +2074,7 @@
             input.type = 'radio';
             input.name = 'first-run-source';
             input.value = source;
+            input.dataset.setupAction = `source-${source}`;
             input.checked = setupSource === source;
             input.disabled = current.pending;
             input.addEventListener('change', () => {
@@ -2070,33 +2092,40 @@
           setupSource = sourceSelect.value;
           const [, sourceTitle, sourceHelp] =
             SETUP_SOURCES.find(([source]) => source === setupSource);
+          const antizapret = setupSource === 'antizapret-local';
+          const antizapretDataReady = antizapretPrepared ||
+            (current.settings.source === 'antizapret-local' && current.capabilities.providerDatasetAvailable);
+          const proxyCandidateCount = form.querySelectorAll('[data-kind="own"] [name="enabled"]:checked, ' +
+            '[data-kind="localTor"] [name="useForProxyRules"]:checked, ' +
+            '[data-kind="torBrowser"] [name="useForProxyRules"]:checked').length +
+            (form.elements.warpUseForProxyRules.checked ? form.querySelectorAll('[data-kind="warp"]').length : 0);
+          const sourceEnabled = form.elements.useProviderProxies.checked;
+          const stage = firstRunReview(current, {
+            source: setupSource, localServiceReady, sourceEnabled, proxyCandidateCount,
+            hasProxyConnection: proxyCandidateCount > 0,
+            antizapretPrepared: antizapretDataReady,
+            antifilterPrepared: current.errorCode !== 'ANTIFILTER_PREPARATION_REQUIRED' &&
+              (antifilterPrepared || current.notice === 'ANTIFILTER_PREPARED' ||
+                (current.settings.source === 'antifilter' && current.capabilities.providerDatasetAvailable)),
+            antifilterConsent: sourceEnabled && form.elements.useProxyRulesForAntifilter.checked,
+          });
           Ui.appendText(firstRun, 'p', t('setupSourceSelected', [t(sourceTitle)]));
-          Ui.appendText(firstRun, 'p', t(sourceHelp));
+          if (!antizapret || !antizapretDataReady) Ui.appendText(firstRun, 'p', t(sourceHelp));
           const privacy = Ui.append(firstRun, 'details', 'proxy-editor');
           Ui.appendText(privacy, 'summary', t('setupProxyPrivacyTitle'));
           Ui.appendText(privacy, 'p', t('setupProxyPrivacy'));
           if (!current.pending && (current.errorCode || localError)) {
             const key = current.providerOperationFailed ? providerUpdateView(current).help :
               userErrorKey(localError || current.errorCode);
-            Ui.appendText(firstRun, 'p', t(key), 'status error').setAttribute('role', 'alert');
+            const alreadyGuided = key === 'antizapretProxyRequired' && antizapret &&
+              ['connections', 'enableSource'].includes(stage);
+            if (!alreadyGuided) {
+              Ui.appendText(firstRun, 'p', t(key), 'status error').setAttribute('role', 'alert');
+            }
             if (current.notice === 'APPLY_FAILED_SAFE') {
               Ui.appendText(firstRun, 'p', t('unifiedApplyFailed'), 'status warning');
             }
           }
-          const hasProxyConnection = form.querySelector('[data-kind="own"] [name="enabled"]:checked, ' +
-            '[data-kind="localTor"] [name="useForProxyRules"]:checked, ' +
-            '[data-kind="torBrowser"] [name="useForProxyRules"]:checked') ||
-            (form.elements.warpUseForProxyRules.checked && form.querySelector('[data-kind="warp"]'));
-          const sourceEnabled = form.elements.useProviderProxies.checked;
-          const stage = firstRunReview(current, {
-            source: setupSource, localServiceReady, sourceEnabled, hasProxyConnection,
-            antizapretPrepared: antizapretPrepared ||
-              (current.settings.source === 'antizapret-local' && current.capabilities.providerDatasetAvailable),
-            antifilterPrepared: current.errorCode !== 'ANTIFILTER_PREPARATION_REQUIRED' &&
-              (antifilterPrepared || current.notice === 'ANTIFILTER_PREPARED' ||
-                (current.settings.source === 'antifilter' && current.capabilities.providerDatasetAvailable)),
-            antifilterConsent: sourceEnabled && form.elements.useProxyRulesForAntifilter.checked,
-          });
           const suggest = (text, action, handler) => {
             Ui.appendText(firstRun, 'p', t(text), 'status');
             button(action, handler, true);
@@ -2105,7 +2134,11 @@
             Ui.appendText(firstRun, 'p', t(current.applying || configuration.applying ?
               'unifiedApplying' : 'setupWaiting'), 'status').setAttribute('role', 'status');
           } else if (stage === 'reload') {
-            suggest('setupBlocked', 'actionRetry', () => controller.load());
+            const reason = Ui.appendText(firstRun, 'p', t(firstRunBlockReason(current)), 'status warning');
+            reason.id = 'first-run-block-reason';
+            reason.setAttribute('role', 'status');
+            const retry = button('actionRetry', () => controller.load(), true);
+            retry.setAttribute('aria-describedby', reason.id);
           } else if (stage === 'conflict') {
             suggest('unifiedConflict', 'unifiedDiscard', () => {
               draftFields = null;
@@ -2127,12 +2160,14 @@
             const importPac = button('antizapretImport', () => pacFile.click());
             download.disabled = importPac.disabled = antizapretBusy;
           } else if (stage === 'connections') {
-            suggest('setupNeedProxy', 'optionsNavProxyConnections', () => navigateTo('proxy-connections'));
+            suggest(antizapret ? 'antizapretProxyRequired' : 'setupNeedProxy',
+                'optionsNavProxyConnections', () => navigateTo('proxy-connections'));
             button('optionsNavAdvanced', () => navigateTo('advanced'));
           } else if (stage === 'consent') {
             suggest('antifilterProxyRequired', 'optionsNavAutomaticRouting', () => navigateTo('automatic-routing'));
           } else if (stage === 'enableSource') {
-            suggest('setupEnableSource', 'optionsNavAutomaticRouting', () => navigateTo('automatic-routing'));
+            suggest(antizapret ? 'antizapretProxyRequired' : 'setupEnableSource',
+                'optionsNavAutomaticRouting', () => navigateTo('automatic-routing'));
           } else if (stage === 'localService') {
             suggest('setupStartService', 'setupServiceReady', () => {
               localServiceReady = true;
@@ -2189,7 +2224,7 @@
         }
         firstRun.appendChild(setupActions);
         const replacement = focusedAction && firstRun.querySelector(`[data-setup-action="${focusedAction}"]`);
-        if (focus || (focusedAction && (!replacement || replacement.disabled))) title.focus();
+        if (focus || (previousFocus && (!replacement || replacement.disabled))) title.focus();
         else if (replacement) replacement.focus();
 
       }
@@ -2255,7 +2290,7 @@
           status.textContent += ` ${t('transferCredentialsRequired')}`;
         }
         status.setAttribute('aria-live', 'polite');
-        const configurationStatus = Ui.appendText(actions, 'p', '', 'status');
+        const configurationStatus = Ui.appendText(actions, 'p', '', 'configuration-status');
         configurationStatus.setAttribute('role', 'status');
         const categories = state.configuration && state.configuration.pendingCategories || [];
         for (const category of categories) Ui.appendText(actions, 'span', t(`unifiedCategory_${category}`), 'pill warning');
@@ -2283,6 +2318,8 @@
           apply.disabled = !canApplySaved(current);
           apply.title = current.dirty ? t('unifiedSaveFirst') : '';
           save.disabled = disabled || current.stale || configuration.applying;
+          save.classList.toggle('primary', current.dirty && !save.disabled);
+          apply.classList.toggle('primary', !apply.disabled);
           renderFirstRun();
 
         };
@@ -2438,6 +2475,7 @@
     credentialPayload,
     diagnosticsExport,
     editableFromCapabilities,
+    firstRunBlockReason,
     firstRunReview,
     mount,
     parseRuleLines,

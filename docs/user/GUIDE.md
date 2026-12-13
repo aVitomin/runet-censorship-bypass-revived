@@ -2,6 +2,11 @@
 
 [Установка и загрузки](INSTALLATION.md) · [Помощь](../../SUPPORT.md) · [English](#english-summary)
 
+В панели версии 1.3.0 вы увидите **RCB** — сокращение от Runet Censorship Bypass.
+*Revived* обозначает возрождённую версию проекта. В версии 1.2.1 названия некоторых
+кнопок отличаются. Если для сайта уже есть несколько правил, проверьте
+их в настройках перед сменой режима.
+
 ## Первый запуск
 
 ### Chromium
@@ -52,10 +57,10 @@
 ### Antizapret через настройки браузера
 
 Если хотите использовать исходный PAC Antizapret, отключите маршрутизацию
-Revived и укажите `https://p.thenewone.lol:8443/proxy.pac` в системных настройках
+в RCB и укажите `https://p.thenewone.lol:8443/proxy.pac` в системных настройках
 прокси Chromium или в настройках соединения Firefox. Доступ к файлу зависит от IP-адреса вашего подключения. Если текущая сеть или VPN не даёт доступа,
 проверьте подключение либо выберите другой источник в расширении. Правила
-Revived применяются только при включении маршрутизации самого расширения.
+RCB действуют только при включённой маршрутизации в расширении.
 [Официальная инструкция Antizapret](https://antizapret.prostovpn.org/).
 
 ### Проверка источника и локальный PAC
@@ -79,9 +84,9 @@ Revived применяются только при включении маршр
 собственный источник, отдавайте файл с локального сервера на `127.0.0.1`,
 укажите его HTTP-адрес, сохраните настройки и нажмите **Применить**.
 Чтобы выполнить доверенный локальный PAC средствами Firefox, отключите
-маршрутизацию Revived и укажите `file:///C:/путь/proxy.pac` в поле
+маршрутизацию в RCB и укажите `file:///C:/путь/proxy.pac` в поле
 **URL автоматической настройки прокси**. Для использования правил Antizapret в
-самом Revived выберите **Импортировать PAC-файл** в настройках источника.
+самом RCB выберите **Импортировать PAC-файл** в настройках источника.
 [Инструкция Firefox](https://support.mozilla.org/en-US/kb/connection-settings-firefox).
 
 ### Проверка и передача данных
@@ -112,12 +117,25 @@ Revived применяются только при включении маршр
 Откройте обычную вкладку и нажмите значок расширения. Проверьте имя сайта.
 **Авто** следует источнику и применимым правилам, **Через прокси** требует
 настроенного подключения, **Напрямую** открывает сайт в обход прокси расширения.
-Выберите область правила — один хост или домен с поддоменами. Примените правило
-и перезагрузите сайт. Если панель сообщает о других сохранённых изменениях,
-проверьте их перед применением. В версии 1.1.1, если нужное правило уже сохранено в настройках,
-оставьте переключатель режима в панели как есть и нажмите **Применить все
-сохранённые изменения**. Панель применит сохранённое правило вместе с остальными
-сохранёнными правками.
+Для одного хоста выберите **Только этот хост** в Chromium или **Точный хост**
+в Firefox. Проверьте область перед применением, затем перезагрузите сайт.
+
+Если нужное правило уже сохранено в настройках, оставьте переключатель режима
+и область как есть. Сохранённое правило начнёт действовать после успешного
+применения. Проверьте остальные сохранённые изменения и, когда будете готовы
+применить их вместе, нажмите **Применить все сохранённые изменения**.
+
+Если для сайта подходят несколько правил, приоритет у режима **Напрямую**.
+Откройте **Правила сайтов** и проверьте каждую запись. Перед удалением или
+изменением правила с поддоменами проверьте шаблон в подтверждении. Изменение
+коснётся и других сайтов, которые подпадают под это правило. Если на других
+поддоменах уже есть правила, выберите область одного хоста или подтвердите
+изменение для всего домена.
+
+В Chromium импортированные правила тоже видны в разделе **Правила сайтов**.
+Шаблон `*` охватывает все сайты. Меняйте его только в этом разделе.
+Firefox не принимает такой шаблон при импорте. Проверьте правила в исходном
+профиле, прежде чем переносить настройки.
 
 ### Обновить данные маршрутизации
 
@@ -128,11 +146,34 @@ Revived применяются только при включении маршр
 
 ### Если сайт загружается не полностью
 
-В панели обычной вкладки откройте **Ресурсы сайта**, начните сбор и
-перезагрузите исходную вкладку. Воспроизведите проблему и остановите сбор.
-Выберите хосты, которые нужно направлять через прокси. Сохранённые правила для выбранных хостов
-действуют во всём браузере после применения. Для медленных страниц есть
-[проверка в трёх режимах](../../SUPPORT.md#slow-pages).
+Если основная страница открывается, но не видны изображения, видео или другие
+элементы, откройте панель расширения в этой обычной вкладке и нажмите
+**Ресурсы сайта** внизу панели. В 1.2.1 сначала раскройте **Подробности**
+в Chromium или **Диагностика и сведения** в Firefox.
+
+1. Нажмите **Начать сбор**, затем **Перезагрузить исходную вкладку**. Повторите
+   действие, при котором пропадает содержимое, и нажмите **Остановить и посмотреть**.
+2. Сбор охватывает запросы из выбранной вкладки к другим хостам. Запросы к хосту
+   самой страницы исключены, поэтому список может быть пустым. В списке может
+   появиться хост, на который перенаправлен ресурс. Если на другой хост
+   перенаправилась сама страница, начните новый сбор с конечной страницы.
+3. По числу ошибок видно, запросы к каким доменам стоит проверить. Причину и маршрут
+   проверяйте отдельно. Если ресурсу нужен прокси, включите в разделе
+   **Прокси-подключения** (**Прокси-соединения** в Firefox 1.2.1) подключение
+   для правил **Через прокси** и сохраните настройки. Вернитесь в **Ресурсы
+   сайта**. Если доступна кнопка **Проверить ещё раз**, нажмите её. В 1.2.1
+   снова запустите и остановите сбор.
+4. Если для хоста уже показано правило **Напрямую** или **Через прокси**,
+   откройте **Правила сайтов** и проверьте, какая точная запись или шаблон
+   охватывает хост. В 1.2.1 правило **Через прокси** в результатах подписано
+   как **Прокси**. Для строки с правилом выбор недоступен. Если флажок доступен,
+   отметьте нужный хост и нажмите **Сохранить выбранные правила**. Для CDN
+   выбирайте только нужный хост. В настройках проверьте все сохранённые
+   изменения и нажмите **Применить**. После применения точное правило влияет
+   и на запросы к этому хосту с других сайтов.
+
+Если не открывается сама страница, начните с [проверки режима и подключения](../../SUPPORT.md#сначала-проверьте).
+Для медленных страниц есть [инструкция по замеру загрузки](../../SUPPORT.md#slow-pages).
 
 ### Перенести настройки или обратиться за помощью
 
@@ -142,11 +183,16 @@ Revived применяются только при включении маршр
 Для обращения в поддержку откройте **Импорт / Экспорт → Экспорт для поддержки**
 и просмотрите скачанный отчёт. В нём указаны версия браузера и расширения,
 тип источника и состояние маршрутизации. Правила сайтов, адреса прокси и
-учётные данные в отчёт не входят. Прикладывайте именно этот файл. [Как сообщить о проблеме](../../SUPPORT.md)
+учётные данные в отчёт не входят. [Как сообщить о проблеме](../../SUPPORT.md#сообщить-об-ошибке)
 
 ## English summary
 
 [Install or update](INSTALLATION.md#english-summary) · [Help](../../SUPPORT.md#english)
+
+In the 1.3.0 panel, **RCB** stands for Runet Censorship Bypass.
+*Revived* identifies this edition. Some labels differ in 1.2.1.
+If several rules already match a site, review them in Settings before
+changing its mode.
 
 ### Chromium
 
@@ -192,12 +238,12 @@ Revived применяются только при включении маршр
 
 ### Antizapret through browser settings
 
-To use the original Antizapret PAC, turn off Revived routing and enter
+To use the original Antizapret PAC, turn off routing in RCB and enter
 `https://p.thenewone.lol:8443/proxy.pac` in Chromium's system proxy settings
 or Firefox's connection settings. Availability depends on the IP address
 the browser uses to fetch it. If your current network or VPN cannot reach
 the PAC, check the connection or select another source in the extension.
-Revived's site rules apply when routing in the extension is enabled.
+RCB's site rules apply when routing in the extension is enabled.
 [Official Antizapret setup](https://antizapret.prostovpn.org/).
 
 ### Source check and local PAC
@@ -221,8 +267,8 @@ For other trusted PAC files, Chromium's file check verifies UTF-8 and the
 presence of a `FindProxyForURL` function. To use one as a custom source, serve
 it on `127.0.0.1`, enter the local HTTP URL, save and select **Apply**.
 To run a trusted local PAC through Firefox itself,
-turn off routing in Revived and enter `file:///C:/path/proxy.pac` under
-**Automatic proxy configuration URL**. To use Antizapret rules inside Revived,
+turn off routing in RCB and enter `file:///C:/path/proxy.pac` under
+**Automatic proxy configuration URL**. To use Antizapret rules in RCB,
 select **Import PAC file** in the source settings.
 [Firefox connection settings](https://support.mozilla.org/en-US/kb/connection-settings-firefox).
 
@@ -249,21 +295,62 @@ connection check contacts the site being checked. The extension has no
 developer telemetry or cloud synchronization.
 [Privacy notice](../release/PRIVACY.md).
 
-### Site rules, updates and support
+### Site rules and routing data
 
 Open the toolbar popup on a regular website. Check the hostname, then select
-**Auto**, **Proxy** or **Direct** and the host or domain scope. Proxy needs
-an enabled connection. Review any other saved changes before applying. In
-1.1.1, if you saved the site rule in Settings, leave the mode selector as it is
-and select **Apply all saved changes**. Reload the site to test the result.
+**Auto**, **Proxy** or **Direct**. Proxy needs an enabled connection. For a
+single host, choose **This host only** in Chromium or **Exact host** in Firefox.
+Check the scope before applying the rule, then reload the site.
+
+If you already saved the rule in Settings, leave the popup mode selector and
+scope as they are. The saved rule takes effect after a successful apply.
+Review the other saved changes. When you are ready to apply them together,
+select **Apply all saved changes**.
+
+If several rules match, **Direct** takes priority. Open **Site rules** to
+review the entries individually. Before changing or removing a wildcard,
+check the pattern in the confirmation. The change also affects other sites
+covered by that rule. When other subdomains already have rules, choose one
+host or confirm the change for the entire domain.
+
+Chromium also lists imported entries in **Site rules**. The `*` pattern
+covers all sites. Edit it only in that section. Firefox does not accept
+this pattern on import. Review the original rules before transferring settings.
 
 Use the popup details or **Maintenance** for routing data. The source date
-and the last successful check describe different events. To investigate a
-partially loaded site, open **Website resources**, start capture, reload the
-original tab and stop capture. Review hosts before saving browser-wide rules.
+and the last successful check describe different events.
+
+### When a page loads only partially
+
+If the main page opens but images, video or other elements are missing, open
+the extension popup in that regular tab. Select **Website resources** at
+the bottom of the panel. In 1.2.1, expand **Details** in Chromium or
+**Diagnostics and details** in Firefox first.
+
+1. Select **Start capture**, then **Reload source tab**. Reproduce the missing
+   content and select **Stop and review**.
+2. Capture observes requests in the selected tab to other hosts. The page's
+   own host is excluded, so the list can be empty. A resource redirect can add
+   its destination host to the list. If the page itself redirects to a different
+   host, start a new capture from the destination page.
+3. Failure counts show which domains to investigate. Check the cause and
+   route separately. If a resource needs a proxy, enable a connection for
+   **Proxy** rules under **Proxy connections** and save your settings. Return
+   to **Website resources**. If **Review again** is available, select it.
+   In 1.2.1, start and stop a new capture.
+4. If the row already shows a **Direct** or **Proxy** rule, open **Site rules**
+   to check which exact rule or wildcard covers the host. Selection is
+   unavailable for that row. If the checkbox is available, select the host and
+   choose **Save selected rules**. For a CDN, select only the host you need.
+   In Settings, review all saved changes and select **Apply**. Once applied,
+   the exact-host rule also affects requests from other sites to that host.
+
+If the main page fails to open, [check the site mode and connection first](../../SUPPORT.md#troubleshooting).
+
+### Transfer settings or get help
 
 Use **Import / Export** to move settings. The transfer file contains site rules
 and proxy addresses. For a bug report, open **Import / Export → Export for support**.
 Review the downloaded report before attaching it. It includes browser and
 extension versions, source type and routing status. It omits site rules, proxy
-addresses and credentials. [Support](../../SUPPORT.md#english)
+addresses and credentials. [How to report a bug](../../SUPPORT.md#report-a-bug)

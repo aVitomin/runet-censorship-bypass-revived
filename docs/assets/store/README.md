@@ -112,10 +112,10 @@ configuration in this image.
 
 ## Promotional artwork
 
-The [440x280 PNG](chromium/promo-440x280.png) uses the existing repository shield
+The [440x280 PNG](chromium/promo-440x280.png) uses the original repository shield
 and an original vector routing-line background. It is branded artwork, not a
 product screenshot. The editable [SVG source](chromium/promo-tile.svg) references
-the unchanged runtime icon; export embeds that icon for raster rendering.
+the [archived shield](../brand/revived-1.0.png) with the original SHA-256, so a change to the live brand does not alter this historical artwork.
 
 ![Chrome small promotional tile: shield and routing lines](chromium/promo-440x280.png)
 

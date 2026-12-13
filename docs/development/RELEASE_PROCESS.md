@@ -33,7 +33,7 @@ $Project = '.\extension'
 node .\scripts\verify-docs.mjs
 node .\scripts\verify-supply-chain.mjs
 node --test .\scripts\verify-supply-chain.test.mjs
-npm ci --prefix $Project
+npm ci --prefix $Project --ignore-scripts
 npm audit signatures --prefix $Project
 npm --prefix $Project run audit:prod
 npm --prefix $Project run verify

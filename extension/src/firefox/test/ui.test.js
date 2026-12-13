@@ -144,6 +144,33 @@ describe('Firefox first-run Options', function() {
     }), {source: 'manual'}), 'verify');
   });
 
+  it('chooses a localized Review reason for each known blocker without an operation error', function() {
+    const cases = [
+      [{configuration: withConfiguration({blocked: true, reason: 'CONTROL_LOSS'})},
+        'unifiedControlLost'],
+      [{configuration: withConfiguration({blocked: true, reason: 'OFF'}),
+        operational: {diagnostics: {controlLevel: 'controlled_by_other_extensions'}}},
+      'unifiedControlLost'],
+      [{capabilities: capabilities({activationSupported: false})}, 'setupActivationUnavailable'],
+      [{editable: false, capabilities: capabilities({runtimeState: 'INITIALIZING'})},
+        'popupStateInitializing'],
+      [{editable: false, configuration: withConfiguration({blocked: true, reason: 'DATASET_NOT_READY'})},
+        'popupErrorDataset'],
+      [{editable: false, configuration: withConfiguration({blocked: true})}, 'setupBlocked'],
+    ];
+    for (const [changes, expected] of cases) {
+      const current = withState(changes);
+      Assert.equal(Options.firstRunReview(current, review), 'reload');
+      const reason = Options.firstRunBlockReason(current);
+      Assert.equal(reason, expected);
+      for (const locale of ['en', 'ru']) {
+        const catalog = JSON.parse(Fs.readFileSync(Path.join(sourceRoot,
+            '_locales', locale, 'messages.json'), 'utf8'));
+        Assert.ok(catalog[reason].message.trim());
+      }
+    }
+  });
+
   it('requires the Antifilter list, proxy, consent and an explicit Save in order', function() {
     const draft = withState({dirty: true});
     const antifilter = {source: 'antifilter'};
@@ -156,16 +183,22 @@ describe('Firefox first-run Options', function() {
     Assert.equal(Options.firstRunReview(draft, antifilter), 'save');
   });
 
-  it('offers Antizapret preparation before connection setup and Save', function() {
+  it('offers preparation only before Antizapret data are ready and guides users through proxy limits', function() {
     const draft = withState({dirty: true});
-    const setup = {source: 'antizapret-local'};
+    const setup = {source: 'antizapret-local', proxyCandidateCount: 0, sourceEnabled: true};
     Assert.equal(Options.firstRunReview(draft, setup), 'prepareAntizapret');
+    for (const [count, expected] of [[0, 'connections'], [1, 'save'], [32, 'save'], [33, 'connections']]) {
+      const prepared = Object.assign({}, setup, {antizapretPrepared: true,
+        proxyCandidateCount: count, hasProxyConnection: count > 0});
+      Assert.equal(Options.firstRunReview(draft, prepared), expected, `count=${count}`);
+    }
     setup.antizapretPrepared = true;
-    Assert.equal(Options.firstRunReview(draft, setup), 'connections');
+    setup.proxyCandidateCount = 1;
     setup.hasProxyConnection = true;
+    setup.sourceEnabled = false;
     Assert.equal(Options.firstRunReview(draft, setup), 'enableSource');
-    setup.sourceEnabled = true;
-    Assert.equal(Options.firstRunReview(draft, setup), 'save');
+    Assert.equal(Options.userErrorKey('ANTIZAPRET_PROXY_REQUIRED'), 'antizapretProxyRequired');
+    Assert.equal(Options.userErrorKey('ANTIZAPRET_PREPARATION_REQUIRED'), 'antizapretPreparationRequired');
   });
 });
 
@@ -473,6 +506,8 @@ function fakeParent() {
         },
         children: [],
         className: '',
+        classList: {add() {}},
+        focus() {},
         dataset: {},
         listeners: {},
         ownerDocument: document,
@@ -868,6 +903,33 @@ describe('Firefox production UI controllers', function() {
 
   });
 
+  it('reports whether the site rule was saved before the first apply failed', async function() {
+
+    for (const outcome of [
+      {applied: false, saved: false, previousActive: false, errorCode: 'PRIVATE_ACCESS_REQUIRED'},
+      {applied: false, saved: true, previousActive: false, errorCode: 'PRIVATE_ACCESS_CHECK_FAILED'},
+      {applied: true, saved: true, previousActive: false, errorCode: null},
+    ]) {
+      const controller = Popup.createController({getActiveTabUrl: async () => 'https://example.com/', rpc: {
+        async call(message) {
+
+          if (message.type === 'firefox.site.apply') return outcome;
+          return {capabilities: capabilities(), site: siteState(), operational: operationalResult(),
+            configuration: {savedRevision: 0, effectiveId: null, active: false, pending: false,
+              applying: false, blocked: false, reason: null, pendingCategories: []},
+            routingData: routingData()};
+
+        },
+      }});
+      await controller.refresh();
+      Assert.strictEqual(await controller.apply({mode: 'DIRECT', scope: 'HOST'}), outcome.applied);
+      Assert.strictEqual(controller.snapshot().errorCode, outcome.errorCode);
+      Assert.strictEqual(controller.snapshot().notice,
+          outcome.applied ? 'APPLIED' : outcome.saved ? 'SITE_SAVED_APPLY_FAILED' : null);
+    }
+
+  });
+
   it('renders OFF as Enable without claiming active protection', function() {
 
     const view = Popup.presentation(capabilities());
@@ -935,7 +997,111 @@ describe('Firefox production UI controllers', function() {
     }));
 
     Assert.strictEqual(view.kind, 'BLOCKED');
-    Assert.strictEqual(view.helpKey, 'popupHelpPrivateBlocked');
+    Assert.strictEqual(view.helpKey, 'popupHelpPrivateRequired');
+
+  });
+
+  it('does not claim that protection remains in place after an unconfirmed failure', function() {
+
+    for (const durableIntent of ['OFF', 'ON']) {
+      const view = Popup.presentation(capabilities({
+        runtimeState: 'FAILED', durableIntent, recoveryStatus: 'FAILED',
+        recoveryFailureCode: 'PROXY_READ_FAILED',
+      }));
+      Assert.strictEqual(view.titleKey, 'popupStateUnavailable');
+      Assert.strictEqual(view.helpKey, 'popupHelpRecoveryFailed');
+      Assert.strictEqual(view.action, durableIntent === 'ON' ? 'DISABLE' : 'NONE');
+    }
+
+  });
+
+  it('uses the parameters of the request guard only when routing is held by the extension', function() {
+
+    const snapshot = capabilities({
+      runtimeState: 'FAILED', durableIntent: 'ON', recoveryStatus: 'FAILED',
+      recoveryFailureCode: 'NO_USABLE_PROVIDER_DATASET',
+    });
+    const view = Popup.presentation(snapshot, 'controlled_by_this_extension');
+    Assert.strictEqual(view.action, 'DISABLE');
+    Assert.strictEqual(view.helpKey, 'popupHelpBlocked');
+    const unconfirmed = Popup.presentation(snapshot, 'unknown');
+    Assert.strictEqual(unconfirmed.helpKey, 'popupHelpRecoveryFailed');
+
+  });
+
+  it('distinguishes an offline choice from the active route and clears an undone draft', async function() {
+
+    for (const active of [false, true]) {
+      const root = fakeParent();
+      const document = root.ownerDocument;
+      const descendants = (node) => [node, ...node.children.flatMap(descendants)];
+      document.getElementById = (id) => id === 'popup-root' ? root : null;
+      root.querySelector = (selector) => {
+        if (selector === 'details') return null;
+        const [,, value] = selector.match(/input\[name="([^"]+)"\]\[value="([^"]+)"\]/);
+        return descendants(root).find((node) => node.value === value);
+      };
+      Object.defineProperty(root, 'firstChild', {get: () => root.children[0]});
+      root.removeChild = () => root.children.shift();
+      const calls = [];
+      let savedRoute;
+      const controller = Popup.mount(document, {
+        i18n: {getMessage: (key, values) => values ? [key, ...values].join(' ') : key},
+        runtime: {async sendMessage(message) {
+
+          calls.push(message.type);
+          const cap = active ? capabilities({
+            runtimeState: 'READY', durableIntent: 'ON', recoveryStatus: 'ACTIVE',
+          }) : capabilities();
+          const result = {site: siteState(), capabilities: cap,
+            configuration: {savedRevision: 3, effectiveId: active ? 'generation-1' : null,
+              active, pending: active, applying: false, blocked: false, reason: null,
+              pendingCategories: active ? ['siteRules'] : []},
+            routingData: routingData(), operational: operationalResult()};
+          if (savedRoute) result.savedRoute = savedRoute;
+          return {ok: true, result};
+
+        }},
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      const choose = (value) => {
+        const radio = descendants(root).find((node) => node.name === 'site-mode' && node.value === value);
+        radio.checked = true;
+        radio.listeners.change();
+      };
+      const messages = () => descendants(root).map((node) => node.textContent);
+      choose('DIRECT');
+      const text = (active ? 'unifiedTransition' : 'unifiedOfflineTransition') + ' popupModeAUTO popupModeDIRECT';
+      Assert.ok(messages().includes(text));
+      if (active) Assert.ok(messages().includes('unifiedPopupPending'));
+      choose('AUTO');
+      Assert.ok(!messages().includes(text));
+      Assert.deepStrictEqual(calls, ['firefox.popup.get']);
+      if (active) {
+        savedRoute = {mode: 'DIRECT', scope: 'HOST', pattern: 'sub.example.com'};
+        await controller.refresh();
+        Assert.ok(messages().includes('popupAppliedMode popupModeAUTO'));
+        Assert.ok(messages().includes('popupSavedMatch popupModeDIRECT · sub.example.com'));
+        Assert.ok(descendants(root).filter((node) => node.name === 'site-mode').every((radio) => radio.disabled));
+      }
+    }
+
+  });
+
+  it('differentiates denied and unknown private access and leaves turn off available only when allowed', function() {
+
+    for (const durableIntent of ['OFF', 'ON']) {
+      for (const privateWindowAccess of ['DENIED', 'UNKNOWN']) {
+        const view = Popup.presentation(capabilities({
+          runtimeState: durableIntent === 'ON' ? 'FAILED' : 'OFF',
+          durableIntent, recoveryStatus: durableIntent === 'ON' ? 'FAILED' : 'OFF',
+          privateWindowAccess,
+        }));
+        Assert.strictEqual(view.helpKey, privateWindowAccess === 'DENIED' ?
+          'popupHelpPrivateRequired' : 'permissionPrivateAccessUnknown');
+        Assert.strictEqual(view.action, durableIntent === 'ON' ? 'DISABLE' : 'NONE');
+      }
+    }
 
   });
 
@@ -973,11 +1139,14 @@ describe('Firefox production UI controllers', function() {
         );
         Assert.match(rendered.notice.className, /warning/);
         Assert.deepStrictEqual(
-            rendered.notice.children.map((child) => child.textContent),
+            rendered.notice.children.flatMap((child) => child.tagName === 'ol' ?
+              child.children.map((item) => item.textContent) : [child.textContent]),
             [
               'permissionPrivateAccessTitle',
               'permissionPrivateAccessExplanation',
               'permissionPrivateAccessSteps',
+              'permissionPrivateAccessAllow',
+              'permissionPrivateAccessReturn',
               'permissionCheckAgain',
             ],
         );
@@ -1002,12 +1171,15 @@ describe('Firefox production UI controllers', function() {
         {checkAgain: () => {}, translate: (key) => key},
     );
     Assert.deepStrictEqual(
-        rendered.notice.children.map((child) => child.textContent),
+        rendered.notice.children.flatMap((child) => child.tagName === 'ol' ?
+          child.children.map((item) => item.textContent) : [child.textContent]),
         [
           'permissionPrivateAccessTitle',
           'permissionPrivateAccessExplanation',
           'permissionPrivateAccessUnknown',
           'permissionPrivateAccessSteps',
+          'permissionPrivateAccessAllow',
+          'permissionPrivateAccessReturn',
           'permissionCheckAgain',
         ],
     );
@@ -1073,6 +1245,22 @@ describe('Firefox production UI controllers', function() {
       tabUrl: 'https://sub.example.com/private?synthetic=1'}]);
     Assert.deepStrictEqual(controller.snapshot().site, result.site);
     Assert.deepStrictEqual(controller.snapshot().configuration, result.configuration);
+  });
+
+  it('keeps the active overlap distinct from a pending saved route', async function() {
+    const route = {mode: 'DIRECT', scope: 'DOMAIN', pattern: '*.example.com', overlap: true};
+    const savedRoute = {mode: 'PROXY', scope: 'HOST', pattern: 'sub.example.com'};
+    const bundle = {capabilities: capabilities(), site: siteState({route}), savedRoute,
+      operational: operationalResult(), configuration: unifiedUi().configuration(),
+      routingData: routingData()};
+    const controller = Popup.createController({getActiveTabUrl: async () => 'https://sub.example.com/',
+      rpc: {call: async () => bundle}});
+    Assert.strictEqual(await controller.refresh(), true);
+    Assert.deepStrictEqual(controller.snapshot().site.route, route);
+    Assert.deepStrictEqual(controller.snapshot().savedRoute, savedRoute);
+    bundle.savedRoute = Object.assign({credentials: {}}, savedRoute);
+    Assert.strictEqual(await controller.refresh(), false);
+    Assert.deepStrictEqual(controller.snapshot().savedRoute, savedRoute);
   });
 
   it('rejects malformed popup bundles without partially replacing a previous snapshot', async function() {

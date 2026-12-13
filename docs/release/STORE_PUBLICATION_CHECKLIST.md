@@ -60,8 +60,11 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
   listings or claiming a verified homepage domain the publisher does not own.
 - [ ] Verify [screenshots and provenance](../assets/store/README.md) against the
   final package: truthful state, readable text, correct dimensions, no private
-  data. The [1.2.0 gallery](../assets/releases/1.2.0/README.md#english) contains the site
-  panel and four settings views per browser and language. If a popup screenshot is used, distinguish
+  data. The [1.3.0 preview](../assets/releases/1.3.0/README.md#english) includes
+  both themes, setup, resources, pending changes and Firefox permissions. Match
+  the two-line panel header to the UI locale. **RCB** leads, *Revived* is the
+  edition, and the localized project name appears underneath. Keep both full
+  browser-managed names unchanged. If a popup screenshot is used, distinguish
   a native browser popup from a standalone page; check browser-supplied labels.
 - [ ] Repeat reviewer/browser QA on the exact candidate: clean off, private
   access, modes/scope, Save/Apply, pending categories, imports, auth, recovery,
@@ -73,10 +76,11 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
   behavior. Distinguish local settings from proxy/source/check transmissions;
   preserve sensitive-export warnings and no-password/support-export claims.
 - [ ] After merge, verify the full [privacy notice](PRIVACY.md) on public main.
-  Compare the Chrome privacy field (currently the raw URL ending in
-  `docs/release/PRIVACY_1_0.md`) with the proposed raw `docs/release/PRIVACY.md`.
-  Keep the old raw URL serving the full notice. Update AMO's separate hosted
-  policy and check both public listings after each approved dashboard change.
+  Confirm that the public Chrome privacy link still resolves to raw
+  `docs/release/PRIVACY.md`. Keep the older `docs/release/PRIVACY_1_0.md`
+  link serving the same notice. Check the AMO-hosted policy in Russian and
+  English separately from description links. Verify both public listings
+  without signing in after each approved dashboard change.
 - [ ] Recheck repository, documentation, support, privacy and security links
   against the live listing and [current release metadata](../release-current.json). Verify support/private-report
   forms in the maintainer account; no report needs to be submitted as a test.
@@ -86,9 +90,9 @@ unchecked boxes are not a claim that the confirmed submissions did not occur.
 
 ## Firefox Add-ons — primary
 
-- [ ] Sign in to the authorized publisher account. Confirm whether to create
-  this fork's listed entry or update its existing legitimate entry; preserve
-  its Gecko ID. Do not reuse an upstream add-on/store identity.
+- [ ] Sign in to the authorized publisher account. Update this fork's existing
+  listed entry and verify its Gecko ID against the candidate. Keep the public
+  listing URL unchanged.
 - [ ] Upload the exact validated unsigned XPI and requested reviewer-source
   archive. Check validation findings and provide reproducible build instructions.
   Keep credentials outside the repository/CI; signing is performed through

@@ -7,16 +7,16 @@
   --ui-space-4: 32px;
 
   --ui-radius-small: 6px;
-  --ui-radius-medium: 10px;
-  --ui-radius-large: 14px;
+  --ui-radius-medium: 8px;
+  --ui-radius-large: 12px;
   --ui-radius-pill: 999px;
 
-  --ui-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-font-family: "Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ui-font-size-caption: 12px;
-  --ui-font-size-body: 13px;
+  --ui-font-size-body: 14px;
   --ui-font-size-control: 14px;
-  --ui-font-size-heading: 16px;
-  --ui-font-size-title: 18px;
+  --ui-font-size-heading: 17px;
+  --ui-font-size-title: 20px;
   --ui-font-weight-medium: 600;
   --ui-font-weight-bold: 700;
   --ui-line-height-tight: 1.25;
@@ -35,7 +35,6 @@
 }
 
 .ui-button,
-.ui-icon-button,
 .ui-input {
   border: 1px solid var(--ui-color-border);
   border-radius: var(--ui-radius-medium);
@@ -49,6 +48,12 @@
     box-shadow var(--ui-transition-fast);
 }
 
+.ui-input,
+select,
+textarea {
+  border-color: var(--ui-color-control-border);
+}
+
 .ui-input::placeholder {
   color: var(--ui-color-text-muted);
   opacity: 1;
@@ -60,31 +65,29 @@
   cursor: pointer;
 }
 
-.ui-button:hover:not(:disabled),
-.ui-icon-button:hover:not(:disabled) {
+.ui-button:hover:not(:disabled) {
   border-color: var(--ui-color-text-muted);
   background: var(--ui-color-surface-subtle);
 }
 
-.ui-button:active:not(:disabled),
-.ui-icon-button:active:not(:disabled) {
+.ui-button:active:not(:disabled) {
   background: var(--ui-color-divider);
 }
 
 .ui-button.primary {
-  border-color: var(--ui-color-accent);
-  color: var(--ui-color-on-accent);
-  background: var(--ui-color-accent);
+  border-color: var(--ui-color-primary);
+  color: var(--ui-color-primary-text);
+  background: var(--ui-color-primary);
 }
 
 .ui-button.primary:hover:not(:disabled) {
-  border-color: var(--ui-color-accent-hover);
-  background: var(--ui-color-accent-hover);
+  border-color: var(--ui-color-primary-hover);
+  background: var(--ui-color-primary-hover);
 }
 
 .ui-button.primary:active:not(:disabled) {
-  border-color: var(--ui-color-accent-pressed);
-  background: var(--ui-color-accent-pressed);
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-primary);
 }
 
 .ui-button.quiet {
@@ -93,18 +96,7 @@
   background: transparent;
 }
 
-.ui-icon-button {
-  display: inline-grid;
-  width: var(--ui-control-height);
-  min-width: var(--ui-control-height);
-  height: var(--ui-control-height);
-  padding: 0;
-  place-items: center;
-  cursor: pointer;
-}
-
 .ui-button:disabled,
-.ui-icon-button:disabled,
 .ui-input:disabled {
   border-color: var(--ui-color-divider);
   color: var(--ui-color-disabled);
@@ -114,7 +106,6 @@
 }
 
 .ui-button:focus-visible,
-.ui-icon-button:focus-visible,
 .ui-input:focus-visible,
 a:focus-visible,
 summary:focus-visible,
@@ -185,7 +176,6 @@ input:focus-visible {
 
   .ui-card,
   .ui-button,
-  .ui-icon-button,
   .ui-input,
   .ui-pill {
     border-color: CanvasText;
@@ -202,7 +192,6 @@ input:focus-visible {
   }
 
   .ui-button:disabled,
-  .ui-icon-button:disabled,
   .ui-input:disabled {
     border-color: GrayText;
     color: GrayText;
@@ -210,7 +199,6 @@ input:focus-visible {
   }
 
   .ui-button:focus-visible,
-  .ui-icon-button:focus-visible,
   .ui-input:focus-visible,
   a:focus-visible,
   summary:focus-visible,

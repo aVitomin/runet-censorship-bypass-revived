@@ -5,6 +5,7 @@ const Crypto = require('node:crypto');
 const Fs = require('node:fs');
 const Path = require('node:path');
 const ProductionProvider = require('../background/production-provider');
+const {deriveToolbarPresentation} = require('../background/operational-status');
 const Templates = require('../../templates-data');
 const {firefoxPackageSource} = require('../../tooling/package-source');
 const {distributionNoticeSources, verifyDistributionNotices} =
@@ -86,6 +87,7 @@ const EXPECTED_FILES = Object.freeze([
   'pages/shared/routing-data-status.js',
   'pages/shared/routing-data-status.css',
   'pages/shared/options-setup.css',
+  'pages/shared/popup-surface.css',
   'provider/anticensority-hosts-v1.data',
   'provider/anticensority-hosts-v1.envelope.json',
 ].concat(EXPECTED_ICON_FILES, Object.keys(NOTICE_SOURCES)).sort());
@@ -130,6 +132,22 @@ function verifyPackage(packageRoot, sourceRoot) {
   Assert.deepStrictEqual(files, EXPECTED_FILES);
   verifyDistributionNotices(packageRoot, 'firefox');
 
+  for (const [state, input] of Object.entries({
+    active: {activation: {runtimeState: 'READY'}},
+    busy: {operation: 'APPLY'},
+    external: {controlLevel: 'controlled_by_other_extensions'},
+    loading: {},
+    off: {activation: {runtimeState: 'OFF'}},
+    warning: {activation: {runtimeState: 'FAILED'}},
+  })) {
+    const {iconPath} = deriveToolbarPresentation(input, (key) => key);
+    Assert.deepStrictEqual(Object.keys(iconPath), ['16', '19', '20', '32', '38']);
+    for (const [size, file] of Object.entries(iconPath)) {
+      Assert.strictEqual(file, `icons/action-${state}-${size}.png`);
+      Assert.ok(files.includes(file), `Missing toolbar icon: ${file}`);
+    }
+  }
+
   for (const relativePath of files) {
     const packaged = Fs.readFileSync(Path.join(packageRoot, relativePath));
     let sourcePath = Path.join(sourceRoot, relativePath);
@@ -140,7 +158,7 @@ function verifyPackage(packageRoot, sourceRoot) {
           'pages/shared/site-resources.js', 'pages/shared/site-resources-ui.js',
           'pages/shared/site-resources.css',
           'pages/shared/routing-data-status.js', 'pages/shared/routing-data-status.css',
-          'pages/shared/options-setup.css'].includes(relativePath)) {
+          'pages/shared/options-setup.css', 'pages/shared/popup-surface.css'].includes(relativePath)) {
       sourcePath = Path.resolve(
           sourceRoot,
           '..',

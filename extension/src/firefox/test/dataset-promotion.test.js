@@ -2,6 +2,7 @@
 
 const Assert = require('node:assert');
 const Config = require('../background/product-config');
+const OffState = require('../background/off-state');
 const Promotion = require('../background/dataset-promotion');
 const Store = require('../background/dataset-store');
 const Helpers = require('./dataset-test-helpers');
@@ -281,6 +282,47 @@ describe('Firefox crash-safe HTTPS dataset promotion', function() {
     Assert.ok(value.storage.values[Config.DATASET_PROMOTION_STORAGE_KEY]);
 
   });
+
+  for (const mismatch of ['new pointers', 'new Saved config', 'settings journal', 'malformed OFF']) {
+    it(`keeps an active HTTPS journal when OFF recovery encounters ${mismatch}`, async function() {
+      const crashedStorage = storage({}, {failSetCall: 1, applyFailedSet: true});
+      const value = await system({https: true, storage: crashedStorage});
+      const stored = crashedStorage.values;
+      stored[Config.CONFIG_STORAGE_KEY] = value.oldConfig;
+      await rejectsCode(value.controller.install(), Promotion.ERRORS.STORAGE_FAILED);
+      const journal = stored[Config.DATASET_PROMOTION_STORAGE_KEY];
+      journal.schemaVersion = 4;
+      journal.effectiveRoutingDescriptor = journal.oldConfig.routingDescriptor;
+      stored[OffState.STORAGE_KEY] = OffState.canonicalOffState();
+      if (mismatch === 'new pointers') {
+        const promoted = await value.datasetStore.promoteStagedExact({
+          providerKey: journal.providerKey,
+          stagedArtifactSha256: journal.stagedArtifactSha256,
+          stagedSequence: journal.sequence,
+          channel: journal.channel,
+          source: journal.source,
+          currentDatasetIdentity: journal.oldConfig.datasetIdentity,
+        });
+        Assert.strictEqual(promoted.ok, true);
+      } else if (mismatch === 'new Saved config') {
+        stored[Config.CONFIG_STORAGE_KEY] = journal.newConfig;
+      } else if (mismatch === 'settings journal') {
+        stored[Config.SETTINGS_TRANSACTION_STORAGE_KEY] = {};
+      } else {
+        stored[OffState.STORAGE_KEY].schemaVersion += 1;
+      }
+
+      const before = clone(stored);
+      const pointers = (await value.datasetStore.loadVerifications(journal.providerKey)).pointers;
+      const result = await value.controller.initialize();
+      Assert.strictEqual(result.ok, false);
+      Assert.strictEqual(result.status, 'RECOVERY_REQUIRED');
+      Assert.deepStrictEqual(stored, before);
+      Assert.deepStrictEqual(crashedStorage.removals, []);
+      const after = await value.datasetStore.loadVerifications(journal.providerKey);
+      Assert.deepStrictEqual(after.pointers, pointers);
+    });
+  }
 
 });
 

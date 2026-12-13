@@ -1,6 +1,6 @@
 # Website resource discovery
 
-Prepared for **1.0.2**; not part of the published 1.0.1 release.
+For published downloads see the [current release record](../release-current.json).
 
 The popup opens a separate extension page for the current tab. Nothing is
 observed until the user starts capture. The page uses non-blocking `webRequest`
@@ -12,7 +12,9 @@ content scripts, external services or a background recorder.
 - Normal HTTP/HTTPS tabs only; private and browser-internal targets are rejected.
 - Capture ends after two minutes, 100 distinct hosts, 1000 observed requests or
   256 pending request correlations. These bounds may produce an incomplete list.
-- Only hostnames, coarse resource types and request/failure counts are retained.
+- The report retains hostnames, coarse resource types, request/failure counts and
+  whether the observed main-frame request completed successfully. A pending
+  request at the end of capture cannot establish that the page failed to load.
   Full URLs, queries, credentials, request/response bodies, headers and raw errors
   are not retained or rendered. Bounded request IDs are transient correlations.
 - Results live only in the open tool page's memory. Clear, page close, source-tab
@@ -26,7 +28,9 @@ content scripts, external services or a background recorder.
 No row is selected automatically. The user selects observed hosts after capture
 stops. Existing Direct rules, including matching domain wildcards, are preserved;
 hosts already covered by a Proxy rule cannot be selected again. A configured
-Proxy candidate is required, but its reachability is not inferred from configuration.
+Proxy candidate is required. Configuration alone cannot establish reachability.
+When no candidate is configured, open Settings and use Review again to recheck
+Saved against the same table. This action does not start another capture.
 
 Saving uses the existing revision-checked Saved APIs in each browser. It adds
 exact-host Proxy rules only; credentials and unrelated settings are preserved.

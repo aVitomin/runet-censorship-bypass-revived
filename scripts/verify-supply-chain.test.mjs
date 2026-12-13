@@ -9,10 +9,11 @@ import {
   AUTHORITATIVE_PACKAGE,
   MIN_VERSION_AGE_MS,
   SupplyChainVerificationError,
-  changedDirectSelections,
+  changedLockedSelections,
   inspectRepository,
   readBasePackage,
   resolveBasePackageRoot,
+  resolveDependencyReviewBase,
   verifyPublicationAges,
   validateDependencyReviews,
 } from './verify-supply-chain.mjs';
@@ -108,32 +109,158 @@ test('accepts only the authoritative package and its reviewed lifecycle baseline
   });
 });
 
-test('an unchanged direct selection does not require an age lookup', () => {
+test('unchanged selections require no lookup after specifier changes or hoisting', () => {
   const current = packageDocuments();
   const base = structuredClone(current);
   base.manifest.dependencies['safe-package'] = '^1.2.3';
   base.lockfile.packages[''].dependencies['safe-package'] = '^1.2.3';
-  assert.deepEqual(
-    changedDirectSelections(current.manifest, current.lockfile, base.manifest, base.lockfile),
-    [],
-  );
+  const packageEntry = {
+    version: '4.5.6',
+    resolved: 'https://registry.npmjs.org/example/-/example-4.5.6.tgz',
+    integrity,
+  };
+  base.lockfile.packages['node_modules/safe-package/node_modules/example'] = packageEntry;
+  current.lockfile.packages['node_modules/example'] = packageEntry;
+  assert.deepEqual(changedLockedSelections(current.lockfile, base.lockfile), []);
+});
+
+test('age-checks new transitive and override selections once per release', async () => {
+  const base = packageDocuments();
+  const current = structuredClone(base);
+  const nested = 'node_modules/safe-package/node_modules/@scope/transitive';
+  const oldEntry = {
+    version: '4.5.5',
+    resolved: 'https://registry.npmjs.org/@scope/transitive/-/transitive-4.5.5.tgz',
+    integrity,
+  };
+  const updatedEntry = {
+    ...oldEntry,
+    version: '4.5.6',
+    resolved: 'https://registry.npmjs.org/@scope/transitive/-/transitive-4.5.6.tgz',
+  };
+  base.manifest.overrides = { 'safe-package': { '@scope/transitive': '4.5.5' } };
+  base.lockfile.packages['node_modules/safe-package'].dependencies = { '@scope/transitive': '^4.5.0' };
+  base.lockfile.packages[nested] = oldEntry;
+  current.manifest.overrides = { 'safe-package': { '@scope/transitive': '4.5.6' } };
+  current.lockfile.packages['node_modules/safe-package'].dependencies = {
+    '@scope/transitive': '^4.5.0',
+    'new-transitive': '^1.0.0',
+  };
+  current.lockfile.packages[nested] = updatedEntry;
+  current.lockfile.packages['node_modules/@scope/transitive'] = updatedEntry;
+  current.lockfile.packages['node_modules/new-transitive'] = {
+    version: '1.0.0',
+    resolved: 'https://registry.npmjs.org/new-transitive/-/new-transitive-1.0.0.tgz',
+    integrity,
+  };
+  withFixture(current, (root) => assert.equal(inspectRepository(root).packageCount, 5));
+  const changed = changedLockedSelections(current.lockfile, base.lockfile);
+  const lookups = [];
+  await assert.rejects(verifyPublicationAges(changed, {
+    reviewTime: new Date('2026-08-26T12:00:00Z'),
+    getPublicationTime: async (name, version) => {
+      lookups.push({ name, version });
+      return '2026-08-26T11:00:00Z';
+    },
+  }), /@scope\/transitive@4\.5\.6: selected version is 1 hours old/u);
+  assert.deepEqual(lookups, [
+    { name: '@scope/transitive', version: '4.5.6' },
+    { name: 'new-transitive', version: '1.0.0' },
+  ]);
+});
+
+test('changed integrity for an existing release is rejected before any age lookup', () => {
+  const base = packageDocuments();
+  const current = packageDocuments({ selectedIntegrity: 'sha512-different=' });
+  assertSupplyChainFailure(() => changedLockedSelections(current.lockfile, base.lockfile),
+    /safe-package@1.2.3: locked source or integrity differs for the same release/u);
+});
+
+test('conflicting copies of a newly selected release fail age review', () => {
+  const base = packageDocuments();
+  const top = 'node_modules/safe-package';
+  const added = {
+    version: '4.5.6',
+    resolved: 'https://registry.npmjs.org/example/-/example-4.5.6.tgz',
+    integrity,
+  };
+  const current = packageDocuments({ extraPackages: {
+    'node_modules/example': added,
+    [`${top}/node_modules/example`]: { ...added, integrity: 'sha512-different=' },
+  } });
+  assertSupplyChainFailure(() => changedLockedSelections(current.lockfile, base.lockfile),
+    /example@4.5.6: locked source or integrity differs for the same release/u);
+});
+
+test('PR and ordinary push use the supplied base and local static checks remain available', () => {
+  const base = 'a'.repeat(40);
+  const noFallback = () => assert.fail('Unexpected fallback');
+  for (const event of ['pull_request', 'push', undefined]) {
+    assert.equal(resolveDependencyReviewBase(event, base, noFallback), base);
+  }
+  assert.equal(resolveDependencyReviewBase(undefined, '', noFallback), '');
+});
+
+test('manual dispatch and an initial push use the published dependency base', () => {
+  const published = 'b'.repeat(40);
+  assert.equal(resolveDependencyReviewBase('workflow_dispatch', '', () => published), published);
+  assert.equal(resolveDependencyReviewBase('push', '0'.repeat(40), () => published), published);
+});
+
+test('missing or malformed CI base does not skip age review', () => {
+  const noFallback = () => assert.fail('Unexpected fallback');
+  for (const [event, base] of [
+    ['pull_request', '0'.repeat(40)], ['pull_request', ''], ['push', ''], ['push', 'not-a-sha'],
+  ]) {
+    assertSupplyChainFailure(() => resolveDependencyReviewBase(event, base, noFallback),
+      /requires a valid non-zero SUPPLY_CHAIN_BASE_SHA/u);
+  }
 });
 
 for (const [label, resolved] of [
-  ['git dependency', 'git+https://github.com/example/safe-package.git'],
-  ['file dependency', 'file:../safe-package'],
-  ['arbitrary tarball source', 'https://example.test/safe-package-1.2.3.tgz'],
+  ['a git dependency', 'git+https://github.com/example/safe-package.git'],
+  ['a file dependency', 'file:../safe-package'],
+  ['an arbitrary tarball source', 'https://example.test/safe-package-1.2.3.tgz'],
+  ['a different npm package at the selected version', 'https://registry.npmjs.org/unrelated/-/unrelated-1.2.3.tgz'],
+  ['an npm package under a different scope', 'https://registry.npmjs.org/@unrelated/safe-package/-/safe-package-1.2.3.tgz'],
+  ['a different version of the same npm package', 'https://registry.npmjs.org/safe-package/-/safe-package-1.2.4.tgz'],
+  ['a URL with a query', 'https://registry.npmjs.org/safe-package/-/safe-package-1.2.3.tgz?source=other'],
 ]) {
-  test(`rejects a ${label}`, () => {
+  test(`rejects ${label}`, () => {
     withFixture(packageDocuments({ resolved }), (root) => {
       assertSupplyChainFailure(() => inspectRepository(root), /registry source/u);
     });
   });
 }
 
+test('rejects alias metadata even when the tarball matches the lock slot', () => {
+  const documents = packageDocuments();
+  documents.lockfile.packages['node_modules/safe-package'].name = 'alias-target';
+  withFixture(documents, (root) => {
+    assertSupplyChainFailure(() => inspectRepository(root), /package aliases are not allowed/u);
+  });
+});
+
+test('rejects an invalid nested lock slot', () => {
+  const documents = packageDocuments();
+  documents.lockfile.packages['node_modules/parent/node_modules/safe-package/subpath'] =
+    documents.lockfile.packages['node_modules/safe-package'];
+  withFixture(documents, (root) => {
+    assertSupplyChainFailure(() => inspectRepository(root), /invalid package entry/u);
+  });
+});
+
 test('rejects missing integrity metadata', () => {
   withFixture(packageDocuments({ selectedIntegrity: null }), (root) => {
     assertSupplyChainFailure(() => inspectRepository(root), /valid integrity/u);
+  });
+});
+
+test('rejects an npm shrinkwrap that would replace the reviewed install lockfile', () => {
+  const documents = packageDocuments();
+  withFixture(documents, (root) => {
+    writeJson(root, `${AUTHORITATIVE_PACKAGE}/npm-shrinkwrap.json`, documents.lockfile);
+    assertSupplyChainFailure(() => inspectRepository(root), /alternate lockfile would take precedence/u);
   });
 });
 
@@ -240,6 +367,18 @@ test('review cannot authorize changed bytes, stale versions, duplicates or incom
   }
 });
 
+test('a nested selection can use a review bound to every copy of the exact release', () => {
+  const { lockfile } = packageDocuments();
+  const nested = 'node_modules/parent/node_modules/safe-package';
+  const top = 'node_modules/safe-package';
+  lockfile.packages[nested] = lockfile.packages[top];
+  delete lockfile.packages[top];
+  const document = { schemaVersion: 1, reviews: [reviewedRelease()] };
+  assert.deepEqual(validateDependencyReviews(document, lockfile), new Set(['safe-package@1.2.3']));
+  lockfile.packages[top] = { ...lockfile.packages[nested], integrity: 'sha512-different=' };
+  assertSupplyChainFailure(() => validateDependencyReviews(document, lockfile), /Invalid or stale dependency review/u);
+});
+
 test('review does not bypass missing, failed or future registry metadata', async () => {
   const reviewedVersions = new Set(['safe-package@1.2.3']);
   for (const getPublicationTime of [async () => undefined, async () => '2026-08-27T12:00:00Z', async () => { throw new Error('offline'); }]) {
@@ -316,8 +455,8 @@ test('compares actual Git-renamed base documents and still detects newly selecte
     writeJson(root, 'future-tooling/package-lock.json', current.lockfile);
     const base = readBasePackage(baseSha, current.manifest, root, 'future-tooling');
     assert.equal(base.directory, AUTHORITATIVE_PACKAGE);
-    assert.deepEqual(changedDirectSelections(current.manifest, current.lockfile, base.manifest, base.lockfile), [
-      {name: 'safe-package', version: '1.2.4', section: 'dependencies'},
+    assert.deepEqual(changedLockedSelections(current.lockfile, base.lockfile), [
+      {name: 'safe-package', version: '1.2.4'},
     ]);
     assertSupplyChainFailure(() => readBasePackage(baseSha, {...current.manifest, name: 'impostor'},
       root, 'future-tooling'), /package identity does not match/u);

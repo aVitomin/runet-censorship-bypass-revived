@@ -1,6 +1,6 @@
 'use strict';
 
-/* global mv3PacMods, tldts */
+/* global mv3PacMods, mv3RoutingContract, tldts */
 
 (function(exports) {
 
@@ -24,11 +24,7 @@
 
   function normalizeRulePattern(value) {
 
-    const pattern = String(value || '').trim().toLowerCase();
-    if (pattern.startsWith('*.')) {
-      return `*.${normalizeHost(pattern.slice(2))}`;
-    }
-    return normalizeHost(pattern);
+    return mv3RoutingContract.normalizePattern(value);
 
   }
 
@@ -74,57 +70,36 @@
 
   }
 
-  function findEnabledRuleByPattern(rules, pattern) {
+  function resolveRule(mods, patterns) {
 
-    return rules.find((item) =>
-      item &&
-      item.enabled !== false &&
-      normalizeRulePattern(item.pattern) === pattern,
-    );
+    const entries = mods.exceptions.concat(mods.rules);
+    const match = mv3RoutingContract.matchingSiteRule(patterns.exactPattern, {
+      direct: entries.filter((entry) => entry.action === 'DIRECT'),
+      proxy: entries.filter((entry) => entry.action === 'PROXY'),
+    }, true);
+    if (!match) {
+      return {
+        mode: 'auto',
+        scope: patterns.wildcardAvailable ? 'domain' : 'host',
+        pattern: patterns.wildcardPattern,
+        legacy: false,
+      };
+    }
+    const wildcard = match.pattern.startsWith('*');
+    const result = {
+      mode: match.mode.toLowerCase(),
+      scope: wildcard ? 'domain' : 'host',
+      pattern: match.pattern,
+      legacy: wildcard && match.pattern !== patterns.wildcardPattern,
+    };
+    if (match.overlap) result.overlap = true;
+    return result;
 
   }
 
   function getHostRuleState(pacMods, host) {
 
-    const normalized = mv3PacMods.normalizePacMods(pacMods);
-    const patterns = getSitePatterns(host);
-    const exactPattern = patterns.exactPattern;
-    const wildcardPattern = patterns.wildcardPattern;
-    let rule = findEnabledRuleByPattern(
-        normalized.exceptions,
-        exactPattern,
-    );
-    let scope = 'host';
-    let legacy = false;
-    if (!rule && patterns.wildcardAvailable) {
-      rule = findEnabledRuleByPattern(
-          normalized.exceptions,
-          wildcardPattern,
-      );
-      scope = 'domain';
-    }
-    if (!rule && patterns.legacyWildcardPattern) {
-      rule = findEnabledRuleByPattern(
-          normalized.exceptions,
-          patterns.legacyWildcardPattern,
-      );
-      scope = patterns.wildcardAvailable ? 'domain' : 'host';
-      legacy = Boolean(rule);
-    }
-    if (!rule) {
-      return {
-        mode: 'auto',
-        scope: patterns.wildcardAvailable ? 'domain' : 'host',
-        pattern: patterns.wildcardAvailable ? wildcardPattern : exactPattern,
-        legacy: false,
-      };
-    }
-    return {
-      mode: rule.action === 'PROXY' ? 'proxy' : 'direct',
-      scope,
-      pattern: normalizeRulePattern(rule.pattern),
-      legacy,
-    };
+    return resolveRule(mv3PacMods.normalizePacMods(pacMods), getSitePatterns(host));
 
   }
 
@@ -136,23 +111,28 @@
       scope === 'domain' && patterns.wildcardAvailable ?
         patterns.wildcardPattern :
         patterns.exactPattern;
-    const managedPatterns = [
-      patterns.exactPattern,
-      patterns.wildcardPattern,
-      patterns.legacyWildcardPattern,
-    ].filter(Boolean);
-    const rules = normalized.exceptions.filter((rule) =>
-      !managedPatterns.includes(normalizeRulePattern(rule.pattern)),
-    );
-    if (mode !== 'auto') {
-      rules.push({
-        pattern: selectedPattern,
-        action: mode === 'proxy' ? 'PROXY' : 'DIRECT',
-        enabled: true,
-        note: '',
-      });
+    const current = resolveRule(normalized, patterns);
+    if (current.overlap || current.pattern === '*') {
+      throw Object.assign(new Error('SITE_RULE_OVERLAP'), {code: 'SITE_RULE_OVERLAP'});
     }
-    return Object.assign({}, normalized, {exceptions: rules});
+    // Preserve the bucket, annotations and disabled rows. A PSL change may
+    // have made the original wildcard impossible to generate from this host.
+    const matches = (entry) => current.mode !== 'auto' && entry.enabled &&
+      normalizeRulePattern(entry.pattern) === current.pattern;
+    const bucket = normalized.rules.some(matches) ? normalized.rules : normalized.exceptions;
+    const index = bucket.findIndex(matches);
+    if (mode === 'auto') {
+      if (index >= 0) bucket.splice(index, 1);
+    } else if (index >= 0) {
+      const [original] = bucket.splice(index, 1);
+      bucket.push(Object.assign({}, original, {
+        pattern: selectedPattern, action: mode === 'proxy' ? 'PROXY' : 'DIRECT',
+      }));
+    } else {
+      bucket.push({pattern: selectedPattern, action: mode === 'proxy' ? 'PROXY' : 'DIRECT',
+        enabled: true, note: ''});
+    }
+    return normalized;
 
   }
 

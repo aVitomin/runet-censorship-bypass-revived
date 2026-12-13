@@ -1,8 +1,8 @@
 # Поддержать проект
 
-Runet Censorship Bypass — Revived — независимый форк [Anticensority](https://github.com/anticensority/runet-censorship-bypass).
-Донаты поддерживают разработку и сопровождение Revived. Они добровольны:
-расширение остаётся бесплатным, без платных функций.
+Пожертвования помогают развивать и поддерживать Runet Censorship Bypass — Revived,
+независимый форк [Anticensority](https://github.com/anticensority/runet-censorship-bypass).
+Поддержка добровольная. Все функции RCB бесплатны.
 
 [English](#english) · [Вернуться к проекту](README.md)
 
@@ -35,8 +35,8 @@ USDT принимается в Ethereum (ERC-20) и TRON (TRC-20). Для каж
 
 ## English
 
-Donations support development and maintenance of Revived, an independent
-Anticensority fork. They are optional; the extension remains free with no paid features.
+Donations support the development and maintenance of Runet Censorship Bypass — Revived,
+an independent Anticensority fork. Donations are optional. All RCB features are free.
 
 Use only the asset and network in the table above: BTC on Bitcoin mainnet,
 ETH on Ethereum mainnet, SOL on Solana mainnet, or USDT on Ethereum (ERC-20)

@@ -4,7 +4,6 @@
 
   const rpc = window.mv3Rpc;
   const root = document.getElementById('popup-root');
-  const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
   const BUSY_PRESENTATION_KEYS = Object.freeze({
     apply: ['applying', 'popupControlApplying', 'popupControlApplyingHelp'],
     clear: ['clearing', 'popupControlClearing', 'popupControlClearingHelp'],
@@ -261,12 +260,15 @@
         'ui-button primary',
     );
     retry.onclick = init;
-    appendSettingsButton(actions, false);
 
   }
 
   function renderPopup(state) {
 
+    const focused = document.activeElement;
+    const displaced = focused && root.contains && root.contains(focused);
+    if (displaced && !requestedFocus) requestedFocus = focused.dataset.focusKey || '';
+    if (state.savedRoute || state.siteRule && state.siteRule.overlap) draft = createDraft(state);
     clear(root);
     root.setAttribute('aria-busy', isOperationBusy(state) ? 'true' : 'false');
     document.title = t('popupTitle');
@@ -281,8 +283,10 @@
     renderHeader(root);
     renderGlobalCard(root, state, presentation, lastOperation);
     renderDailyDetails(root, state, presentation);
-    renderLiveAnnouncement(root, state, presentation, lastOperation);
-    focusRequestedControl();
+    renderLiveAnnouncement(state, presentation, lastOperation);
+    if (!focusRequestedControl() && displaced) {
+      document.getElementById('popup-global-heading').focus();
+    }
 
   }
 
@@ -290,7 +294,10 @@
 
     const header = append(parent, 'header', 'popup-header');
     const titleGroup = append(header, 'div');
-    appendText(titleGroup, 'h1', t('popupCurrentSiteRouting'), 'popup-title');
+    const title = appendText(titleGroup, 'h1', 'RCB', 'popup-title');
+    appendText(title, 'span', ' Revived', 'brand-edition');
+    appendText(title, 'span', t('brandFullName'), 'brand-subtitle');
+    appendText(title, 'span', ' · ' + t('popupCurrentSiteRouting'), 'ui-sr-only');
     if (presentation && presentation.pillText) {
       const statusRow = append(titleGroup, 'div', 'header-status-row');
       appendText(
@@ -300,7 +307,10 @@
           `ui-pill ${presentation.pillClass || ''}`.trim(),
       );
     }
-    appendSettingsButton(header, true);
+    const settings = appendButton(header, t('popupSettingsAction'), 'ui-button settings-button');
+    settings.dataset.focusKey = 'settings';
+    settings.setAttribute('aria-label', t('popupOpenSettings'));
+    settings.onclick = openFullSettings;
 
   }
 
@@ -329,6 +339,7 @@
         'card-title',
     );
     heading.id = headingId;
+    heading.tabIndex = -1;
     const description = appendText(
         status,
         'p',
@@ -338,7 +349,7 @@
     );
     description.id = 'popup-global-description';
     if (presentation.pillText && (presentation.tone === 'warning' ||
-        presentation.pillText === t('popupHealthWorkingPill')) &&
+        state.mode === 'proxy' && presentation.pillText === t('popupHealthWorkingPill')) &&
         presentation.pillText !== presentation.title &&
         presentation.pillText !== t('popupStatusActivePill')) {
       appendText(status, 'span', presentation.pillText,
@@ -360,8 +371,7 @@
       const message = appendText(
           parent,
           'p',
-          operation.previousActive ? t(operation.saved ? 'unifiedSiteSaved' : 'unifiedApplyFailed') :
-            operation.status === 'stale' ? t('unifiedPopupConflict') : getSafeOperationMessage(operation),
+          getOperationFailureText(operation),
           operation.status === 'stale' ?
             'status-message warning' :
             'status-message error',
@@ -450,6 +460,7 @@
           t('popupTurnOffProxy'),
           'ui-button quiet',
       );
+      clearButton.className = 'ui-button quiet turn-off';
       clearButton.title = t('popupTurnOffProxyHelp');
       clearButton.onclick = clearProxy;
       ifActionAdded = true;
@@ -513,6 +524,33 @@
     }
 
     const fieldset = append(card, 'fieldset', 'route-fieldset');
+    const globalRule = state.siteRule.pattern === '*';
+    const review = Boolean(state.savedRoute || state.siteRule.overlap || globalRule);
+    if (review || state.siteRule.legacy) {
+      if (state.savedRoute && state.configuration && state.configuration.active) {
+        const applied = t(`popup${state.mode[0].toUpperCase()}${state.mode.slice(1)}Mode`);
+        appendText(card, 'p', t('popupAppliedMode', [
+          state.mode === 'auto' ? applied : applied + ' · ' + state.siteRule.pattern,
+        ]), 'pattern-detail');
+      } else if (state.mode !== 'auto') {
+        const mode = t(state.mode === 'direct' ? 'popupDirectMode' : 'popupProxyMode');
+        appendText(card, 'p', t('popupRulePreview', [mode + ' · ' + state.siteRule.pattern]), 'pattern-detail');
+      }
+      if (state.siteRule.overlap || state.savedRoute && state.savedRoute.overlap) {
+        appendText(card, 'p', t('popupRuleOverlap'), 'status-message warning');
+      }
+      if (state.savedRoute) {
+        const {mode, pattern} = state.savedRoute;
+        const label = t(`popup${mode[0].toUpperCase()}${mode.slice(1)}Mode`);
+        appendText(card, 'p', t('popupSavedMatch', [mode === 'auto' ? label : label + ' · ' + pattern]),
+            'status-message warning');
+      }
+      if (globalRule) appendText(card, 'p', t('popupGlobalRule'), 'status-message warning');
+      if (state.siteRule.legacy && !review) {
+        appendText(card, 'p', t('popupStoredScope'), 'helper-text');
+      }
+      appendOptionsLink(card, t('optionsNavSiteRules'), 'site-rules', 'ui-button quiet');
+    }
     const legend = appendText(
         fieldset,
         'legend',
@@ -521,7 +559,7 @@
     );
     legend.id = 'popup-site-mode-legend';
     const modes = append(fieldset, 'div', 'route-segments');
-    const ifDisabled = isOperationBusy(state) || isExternallyControlled(state);
+    const ifDisabled = review || isOperationBusy(state) || isExternallyControlled(state);
     [
       ['auto', t('popupAutoMode')],
       ['proxy', t('popupProxyMode')],
@@ -556,10 +594,12 @@
     const description = appendText(
         card,
         'p',
-        getSiteModeDescription(draft.siteMode),
+        draft.siteMode === 'auto' && state.mode !== 'auto' ?
+          t('popupRemoveOverride') : getSiteModeDescription(draft.siteMode, state.routingData),
         'route-description',
     );
     description.id = 'popup-route-description';
+    if (review) description.className = 'ui-sr-only';
 
     if (draft.siteMode === 'proxy' && getDraftProxyMethodCount(state) === 0) {
       const warning = appendText(
@@ -577,7 +617,7 @@
       );
     }
 
-    if (draft.siteMode !== 'auto') {
+    if (draft.siteMode !== 'auto' && !review) {
       renderScopeControl(card, state, ifDisabled);
     }
 
@@ -599,6 +639,7 @@
         'summary',
         t('popupScopeSummary', [selectedScope]),
     );
+    summary.dataset.focusKey = 'scope';
     summary.setAttribute('aria-controls', 'popup-scope-content');
     details.ontoggle = () => {
       scopeOpen = details.open;
@@ -672,30 +713,60 @@
       return;
     }
     const pending = append(parent, 'div', 'site-pending');
+    const active = state.configuration ? state.configuration.active : controlsPac(state);
+    const uncertain = isExternallyControlled(state) ||
+      Boolean(state.configuration && state.configuration.blocked);
+    const selectedMode = t(`popup${draft.siteMode[0].toUpperCase()}${draft.siteMode.slice(1)}Mode`);
     const status = appendText(
         pending,
         'span',
-        t('unifiedTransition', [t(`popup${state.mode[0].toUpperCase()}${state.mode.slice(1)}Mode`),
-          t(`popup${draft.siteMode[0].toUpperCase()}${draft.siteMode.slice(1)}Mode`)]),
+        state.mode === draft.siteMode ? t('popupScopeNotApplied') :
+          uncertain ? t('popupDraftSelection', [selectedMode]) :
+            t(active ? 'unifiedTransition' : 'unifiedOfflineTransition', [
+              t(`popup${state.mode[0].toUpperCase()}${state.mode.slice(1)}Mode`), selectedMode,
+            ]),
         'ui-pill warning',
     );
     status.id = 'popup-site-pending-status';
     renderPendingWarning(pending, state);
+    const current = state.siteRule;
+    let confirmation;
+    const creatingDomain = state.mode === 'auto' && draft.siteScope === 'domain' &&
+      state.sitePatterns.domainHasRules;
+    if (creatingDomain || state.mode !== 'auto' && (current.scope === 'domain' ||
+        draft.siteMode !== 'auto' && draft.siteScope === 'domain')) {
+      const next = getDraftPattern(state);
+      const key = creatingDomain ? 'popupConfirmAffected' :
+        draft.siteMode === 'auto' ? 'popupConfirmRemoval' :
+        current.pattern === next ? 'popupConfirmDomain' : 'popupConfirmScope';
+      const label = append(pending, 'label', 'scope-option');
+      confirmation = append(label, 'input');
+      confirmation.type = 'checkbox';
+      confirmation.dataset.focusKey = 'confirm-scope';
+      confirmation.disabled = ifDisabled;
+      appendText(label, 'span', t(key, [current.pattern, next]));
+    }
     const applyButton = appendButton(
         pending,
         t(state.configuration && state.configuration.pending ? 'unifiedApplyAll' :
-          (state.configuration ? state.configuration.active : controlsPac(state)) ? 'unifiedApply' : 'unifiedApplyOn'),
+          active ? 'unifiedApply' : 'unifiedApplyOn'),
         'ui-button primary compact-action',
     );
     const candidateMissing = draft.siteMode === 'proxy' &&
       getDraftProxyMethodCount(state) === 0;
-    applyButton.disabled = ifDisabled || candidateMissing;
+    applyButton.disabled = ifDisabled || candidateMissing || Boolean(confirmation);
+    if (confirmation) {
+      confirmation.onchange = () => {
+        applyButton.disabled = ifDisabled || candidateMissing || !confirmation.checked;
+      };
+    }
     applyButton.setAttribute('aria-describedby', candidateMissing ?
       'popup-site-warning' :
       isExternallyControlled(state) ?
         'popup-global-description' :
         'popup-site-pending-status');
-    applyButton.onclick = () => runPopupOperation('apply', Boolean(state.configuration && state.configuration.pending));
+    applyButton.onclick = () => !applyButton.disabled &&
+      runPopupOperation('apply', Boolean(state.configuration && state.configuration.pending));
     if (state.configuration && state.configuration.pending) applyButton.className = 'ui-button quiet';
 
   }
@@ -703,18 +774,18 @@
   function renderPendingWarning(parent, state) {
 
     if (!state.configuration || !state.configuration.pending) return;
-    appendText(parent, 'p', t('unifiedPopupPending'), 'status-message warning pending-note');
+    if (!state.savedRoute) {
+      appendText(parent, 'p', t(isSiteDraftDirty(state) ? 'unifiedPopupPending' : 'popupPendingOnly'),
+          'status-message warning pending-note');
+    }
     appendOptionsLink(parent, t('unifiedReview'), '', 'ui-button primary');
 
   }
 
   function renderDailyDetails(parent, state, presentation) {
 
-    const details = append(
-        parent,
-        'details',
-        'ui-card daily-details',
-    );
+    const tools = append(parent, 'footer', 'panel-tools');
+    const details = append(tools, 'details', 'daily-details');
     details.dataset.area = 'details';
     details.open = detailsOpen;
     details.ontoggle = () => {
@@ -725,6 +796,7 @@
         'summary',
         t('popupDetails'),
     );
+    summary.dataset.focusKey = 'details';
     summary.setAttribute('aria-controls', 'popup-details-content');
     const content = append(details, 'div', 'daily-details-content');
     content.id = 'popup-details-content';
@@ -760,7 +832,8 @@
       pending: isOperationBusy(state), result: routingUpdateResult,
       translate: t, onCheck: refreshRoutingData,
     });
-    const resources = appendButton(routing, t('resourcesTitle'), 'ui-button');
+    const resources = appendButton(tools, t('resourcesTitle'), 'resource-action');
+    resources.dataset.focusKey = 'resources';
     resources.disabled = !resourceTab || resourceTab.incognito !== false ||
       !Number.isSafeInteger(resourceTab.id) || !/^https?:\/\//u.test(activeTabUrl);
     resources.onclick = () => {
@@ -781,7 +854,7 @@
 
   }
 
-  function renderLiveAnnouncement(parent, state, presentation, operation) {
+  function renderLiveAnnouncement(state, presentation, operation) {
 
     let text = '';
     if (busyOperation) {
@@ -790,16 +863,13 @@
       text = t('popupChangesPending');
     } else if (operation && operation.message) {
       text = operation.ok === false ?
-        getSafeOperationMessage(operation) :
+        getOperationFailureText(operation) :
         localizeOperationMessage(operation.message);
     } else if (!state.controllable) {
       text = t('popupPageCannotBeControlledHelp');
     }
-    const live = appendText(parent, 'p', text, 'ui-sr-only');
-    live.setAttribute('aria-live', operation && operation.ok === false ?
-      'assertive' :
-      'polite');
-    live.setAttribute('aria-atomic', 'true');
+    const live = document.getElementById('popup-live');
+    if (live) live.textContent = text;
 
   }
 
@@ -833,8 +903,7 @@
         const failure = operation && operation.ok === false && operation.previousActive;
         return createPresentation('active', unhealthy || failure ? 'warning' : 'success',
             'unifiedActive',
-          failure ? t(operation.saved ? 'unifiedSiteSaved' : 'unifiedApplyFailed') :
-            unhealthy ? getProxyHealthErrorText(state.proxyHealth) : t('popupControlActiveHelp'),
+          unhealthy ? getProxyHealthErrorText(state.proxyHealth) : t('popupControlActiveHelp'),
           unhealthy ? 'popupHealthWarningPill' :
             state.proxyHealth && state.proxyHealth.status === 'ok' ? 'popupHealthWorkingPill' : 'popupStatusActivePill');
       }
@@ -1045,7 +1114,7 @@
 
   }
 
-  function getSiteModeDescription(mode) {
+  function getSiteModeDescription(mode, routingData) {
 
     if (mode === 'proxy') {
       return t('popupProxyModeDescription');
@@ -1053,12 +1122,13 @@
     if (mode === 'direct') {
       return t('popupDirectModeDescription');
     }
-    return t('popupAutoModeDescription');
+    return window.rucbRoutingDataStatus.autoDescription(routingData, t);
 
   }
 
   function getDraftPattern(state) {
 
+    if (state.siteRule.legacy && !isSiteDraftDirty(state)) return state.siteRule.pattern;
     const patterns = state.sitePatterns || {};
     if (draft.siteScope === 'domain' && patterns.wildcardAvailable) {
       return patterns.wildcardPattern || state.host || '';
@@ -1167,6 +1237,9 @@
         expectedEffectiveId: configuration.effectiveId || null};
       const editSite = latestState.controllable && isSiteDraftDirty(latestState);
       if (editSite) {
+        if (latestState.savedRoute || latestState.siteRule.overlap) {
+          throw Object.assign(new Error('SAVED_REVISION_CHANGED'), {code: 'SAVED_REVISION_CHANGED'});
+        }
         Object.assign(request, {mode: draft.siteMode, scope: draft.siteScope, applyAll});
       }
       const method = editSite ? 'applySiteConfiguration' : 'applySavedConfiguration';
@@ -1281,6 +1354,18 @@
 
   }
 
+  function getOperationFailureText(operation) {
+
+    if (operation.saved === true) {
+      const summary = t(operation.previousActive === true ? 'unifiedSiteSaved' : 'unifiedSiteSavedApplyFailed');
+      const detail = getSafeOperationMessage(operation);
+      return detail === t('popupOperationFailed') ? summary : summary + ' ' + detail;
+    }
+    if (operation.previousActive === true) return t('unifiedApplyFailed');
+    return operation.status === 'stale' ? t('unifiedPopupConflict') : getSafeOperationMessage(operation);
+
+  }
+
   function localizeOperationMessage(message) {
 
     const text = String(message || '');
@@ -1313,9 +1398,11 @@
     }
     const target = findByFocusKey(root, requestedFocus);
     requestedFocus = '';
-    if (target && typeof target.focus === 'function') {
+    if (target && !target.disabled && typeof target.focus === 'function') {
       target.focus();
+      return true;
     }
+    return false;
 
   }
 
@@ -1335,25 +1422,6 @@
 
   }
 
-  function appendSettingsButton(parent, iconOnly) {
-
-    const className = iconOnly ?
-      'ui-icon-button' :
-      'ui-button quiet';
-    const button = append(parent, 'button', className);
-    button.type = 'button';
-    button.setAttribute('aria-label', t('popupOpenSettings'));
-    button.title = t('popupOpenSettings');
-    if (iconOnly) {
-      appendSettingsIcon(button);
-    } else {
-      button.textContent = t('popupOpenSettings');
-    }
-    button.onclick = openFullSettings;
-    return button;
-
-  }
-
   async function openFullSettings() {
 
     if (openingSettings) {
@@ -1368,35 +1436,6 @@
     } finally {
       openingSettings = false;
     }
-
-  }
-
-  function appendSettingsIcon(parent) {
-
-    const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.8');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    svg.classList.add('settings-icon');
-    [
-      ['M4 6h3m4 0h9', '9', '6'],
-      ['M4 12h9m4 0h3', '15', '12'],
-      ['M4 18h5m4 0h7', '11', '18'],
-    ].forEach(([pathData, circleX, circleY]) => {
-      const path = document.createElementNS(SVG_NAMESPACE, 'path');
-      path.setAttribute('d', pathData);
-      svg.appendChild(path);
-      const circle = document.createElementNS(SVG_NAMESPACE, 'circle');
-      circle.setAttribute('cx', circleX);
-      circle.setAttribute('cy', circleY);
-      circle.setAttribute('r', '2');
-      svg.appendChild(circle);
-    });
-    parent.appendChild(svg);
 
   }
 
