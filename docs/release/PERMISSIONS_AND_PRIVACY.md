@@ -120,7 +120,7 @@ using their existing host access. The list is parsed as bounded data; importing
 it does not execute downloaded code. Applying its Proxy candidates requires
 explicit consent. Refresh keeps OFF off and uses Effective settings while active.
 
-The optional Website resources page uses existing `webRequest` access only after
+The optional [Website resources page](../development/SITE_RESOURCES.md) uses existing `webRequest` access only after
 Start, filtered to one non-private source tab. It retains hostnames, coarse
 types and counts in page memory for bounded periods. No response/request bodies,
 headers, full URLs, query strings, credentials or raw errors are retained.

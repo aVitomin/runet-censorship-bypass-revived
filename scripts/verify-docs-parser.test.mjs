@@ -64,12 +64,14 @@ test('documentation preflight checks a renamed guide and new files without stagi
   fs.mkdirSync(path.join(root, 'docs', 'user'), { recursive: true });
   const repo = 'aVitomin/runet-censorship-bypass-revived';
   const page = 'docs/user/SCREENSHOTS.md';
+  write('README.md', '[Report](report.md)');
+  const beforeGallery = findings();
   const web = `https://github.com/${repo}/blob/main/${page}`;
   const raw = `https://raw.githubusercontent.com/${repo}/main/${page}`;
   write(page, '# Screenshots 1.3.0\n## English');
   write('report.md', `[English](${web}#english)\n${raw}\n[Old](https://github.com/${repo}/blob/v1.0.0/docs/old.md)`);
   const current = findings();
-  assert.ok(current.every((line) => baseline.includes(line)));
+  assert.ok(current.every((line) => beforeGallery.includes(line)));
   write(page, '# Screenshots 2.0.0\n## English');
   assert.deepEqual(findings(), current);
   write(page, '# Screenshots');
@@ -80,6 +82,15 @@ test('documentation preflight checks a renamed guide and new files without stagi
   assert.ok(findings().some((line) => line.includes('default branch is main')));
   fs.mkdirSync(path.join(root, '.github'));
   write('.github/links.yml', `url: ${raw.replace('SCREENSHOTS', 'GONE')}`);
+  // An isolated cycle must fail even though every individual link resolves.
+  write('README.md', '[Index](docs/index.md)');
+  write('docs/index.md', '[Screenshots](user/SCREENSHOTS.md)');
+  write('docs/a.md', '[B](b.md)');
+  write('docs/b.md', '[A](a.md)');
+  const unreachable = () => findings().filter((line) => line.includes('no path from README'));
+  assert.deepEqual(unreachable().map((line) => line.split(':')[0]), ['- docs/a.md', '- docs/b.md']);
+  write('docs/index.md', '[Screenshots](user/SCREENSHOTS.md) and [A](a.md)');
+  assert.deepEqual(unreachable(), []);
   const copies = ['docs/PRIVACY_1_0.md', 'docs/user/Guide.1.2.0.md', 'docs/legacy/README.md'];
   fs.mkdirSync(path.join(root, 'docs', 'legacy'));
   for (const copy of copies) write(copy, '# Duplicate');

@@ -25,11 +25,12 @@
 
 ## Ресурсы сайта
 
-Сбор начинается, только когда вы нажимаете **Начать сбор**. Открытый инструмент
-наблюдает за запросами одной выбранной обычной вкладки до первого из трёх
-пределов — две минуты, 100 дополнительных хостов или 1 000 запросов.
-Одновременно он может сопоставить события не более 256 незавершённых запросов.
-Из-за ограничений браузера, кэша и этих пределов результат может быть неполным.
+Сбор начинается, только когда вы нажимаете **Начать сбор**. Он охватывает
+одну выбранную обычную вкладку и длится не более двух минут.
+Сбор остановится раньше, если очередной запрос превысит один из лимитов —
+100 дополнительных хостов, 1 000 запросов к ним или 256 одновременно
+незавершённых запросов. Из-за лимитов, ограничений браузера и кэша результат
+может быть неполным. [Как проверить страницу](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#если-сайт-загружается-не-полностью).
 
 В памяти остаются результат загрузки страницы, имена дополнительных хостов,
 типы ресурсов и счётчики запросов и ошибок. Идентификаторы нужны для связи
@@ -205,11 +206,14 @@ browser profile may be able to access it.
 
 ### Optional website resource helper
 
-Opening the helper does not start capture. After an explicit Start, this open
-extension page observes requests from one selected non-private tab for up to
-two minutes, 100 hosts or 1000 requests, with at most 256 pending correlations.
-It keeps the page load outcome, external hostnames, coarse resource types and
-request/failure counts in memory. Request IDs only correlate events within a capture. It does not retain full URLs, queries,
+Capture starts when you select **Start capture** and covers one selected
+non-private tab for up to two minutes. It stops early if another request would
+exceed 100 additional hosts, 1,000 requests to those hosts or 256 requests
+pending at once. [How to check a page](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/GUIDE.md#when-a-page-loads-only-partially).
+
+The helper keeps the page load outcome, external hostnames, coarse resource
+types and request and failure counts in memory. It uses request IDs only to
+match events during capture. It does not retain full URLs, queries,
 headers, bodies, credentials or raw request errors, write captured results to
 browser storage, include them in support reports or send them to a service.
 Clear, closing the tool or source tab, navigating the source to another host,

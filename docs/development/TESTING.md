@@ -51,7 +51,9 @@ git diff --cached --check
 
 The verifier reads Markdown present in the working tree, including non-ignored
 new files. It skips removed paths and checks links to them in the remaining
-documents. It checks file and anchor links, including this project's public
+documents. Each maintained Markdown file under docs must have a path from
+README through other Markdown links. The verifier checks links and anchors,
+including public
 main-branch URLs, and rejects versioned document copies, machine paths and
 stale release or installation metadata. It does not need external sites to
 respond. Use `--audit-external` only for an intended

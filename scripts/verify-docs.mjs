@@ -41,6 +41,7 @@ const expectedCoreDocs = [
 
 const errors = [];
 const externalUrls = new Set();
+const documentLinks = new Map();
 let relativeLinksScanned = 0;
 let imagesScanned = 0;
 let localImagesScanned = 0;
@@ -261,6 +262,9 @@ function checkLocalTarget(file, line, rawTarget, image, fromRoot = false) {
     addError(file, line, rawTarget, 'relative target uses incorrect filename case');
     return;
   }
+  if (!image && pathname && path.extname(targetAbsolutePath).toLowerCase() === '.md') {
+    documentLinks.get(file)?.add(targetRelativePath.split(path.sep).join('/'));
+  }
   if (fragment && fs.statSync(targetAbsolutePath).isFile() && path.extname(targetAbsolutePath).toLowerCase() === '.md') {
     const normalizedFragment = decodeTarget(fragment).toLowerCase();
     if (!markdownAnchors(targetAbsolutePath).has(normalizedFragment)) {
@@ -391,6 +395,7 @@ for (const file of worktreeFiles(['docs'])) {
 
 const markdownFiles = worktreeFiles(['*.md']);
 for (const file of markdownFiles) {
+  documentLinks.set(file, new Set());
   const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
   checkCurrentDocPolicies(file, text);
   for (const link of extractLinks(text)) {
@@ -403,6 +408,17 @@ for (const file of markdownFiles) {
       continue;
     }
     checkLocalTarget(file, link.line, link.target, link.image);
+  }
+}
+
+// A cycle of guides with no entry point is invisible to readers.
+const reachable = new Set(['README.md']);
+for (const source of reachable) {
+  for (const target of documentLinks.get(source) ?? []) reachable.add(target);
+}
+for (const file of markdownFiles) {
+  if (file.startsWith('docs/') && !reachable.has(file)) {
+    addError(file, 1, file, 'no path from README through documentation links');
   }
 }
 

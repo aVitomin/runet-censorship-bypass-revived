@@ -1,6 +1,6 @@
 # Website resource discovery
 
-For published downloads see the [current release record](../release-current.json).
+[Руководство](../user/GUIDE.md#если-сайт-загружается-не-полностью) · [User guide](../user/GUIDE.md#when-a-page-loads-only-partially) · [Privacy](../release/PRIVACY.md#optional-website-resource-helper)
 
 The popup opens a separate extension page for the current tab. Nothing is
 observed until the user starts capture. The page uses non-blocking `webRequest`
@@ -10,8 +10,10 @@ content scripts, external services or a background recorder.
 ## Capture boundary
 
 - Normal HTTP/HTTPS tabs only; private and browser-internal targets are rejected.
-- Capture ends after two minutes, 100 distinct hosts, 1000 observed requests or
-  256 pending request correlations. These bounds may produce an incomplete list.
+- Capture lasts at most two minutes. It stops before accepting a request that
+  would exceed 100 distinct additional hosts, 1,000 observed external requests
+  or 256 pending request IDs. Redirects release the previous correlation before
+  a new hop starts. A limit can leave the result incomplete.
 - The report retains hostnames, coarse resource types, request/failure counts and
   whether the observed main-frame request completed successfully. A pending
   request at the end of capture cannot establish that the page failed to load.
