@@ -7,24 +7,13 @@
 
 ## Первый запуск
 
-Нажмите значок расширения и откройте **Настройки → Обзор**.
+Откройте **Настройки → Обзор** через значок расширения. В Firefox сначала
+[разрешите работу в приватных окнах](#firefox-private-windows).
+Выберите источник по инструкции для [Chromium](docs/user/GUIDE.md#chromium)
+или [Firefox](docs/user/GUIDE.md#firefox).
 
-- **Chromium.** Выберите
-  **Antizapret**, если сервис доступен на вашем подключении. При включённых
-  прокси источника подходящие сайты могут открываться через прокси Antizapret.
-- **Firefox.** [Разрешите работу расширения в приватных окнах](#firefox-private-windows).
-  Для **Antizapret** загрузите правила или импортируйте сохранённый PAC, включите
-  своё прокси-подключение и параметр **Использовать прокси провайдера**
-  в разделе **Источник правил**. В режиме **Авто** через ваш прокси пойдут и публичные
-  домены вне списка. Для исключений выберите **Напрямую**.
-  Для прокси-маршрутов **Anticensority** запустите
-  совместимую службу, например Tor Browser или Tor. [Подробные шаги](docs/user/GUIDE.md#firefox).
-- **В обоих браузерах.** Для **Antifilter** или собственного правила **Через прокси**
-  включите своё подключение. Для Antifilter разрешите использовать это
-  подключение для сайтов из списка. В Firefox также загрузите список.
-  Сохраните изменения и нажмите **Применить**. После включения откройте или
-  перезагрузите нужный сайт, проверьте его режим в панели расширения и убедитесь,
-  что страница загружается.
+Если расширение просит указать подключение, [добавьте свой прокси](docs/user/GUIDE.md#добавить-свой-прокси).
+После применения настроек обновите сайт и проверьте его режим в панели.
 
 ## Что получает прокси
 
@@ -54,9 +43,6 @@
 Сначала посмотрите состояние в **Обзоре** и **Обслуживании**. Успешная проверка
 одного подключения не подтверждает доступность всех сайтов. Удалять расширение
 или сбрасывать настройки для первого обращения не нужно.
-
-Для подписанного **Firefox 0.0.4.0** используйте [отдельное решение проблем](docs/user/TROUBLESHOOTING.md):
-интерфейс отличается, а удалённое обновление базы в этой версии отключено.
 
 <a id="firefox-private-windows"></a>
 
@@ -120,23 +106,13 @@
 
 ### First use
 
-Open the extension panel and select **Settings → Overview**.
+Open **Settings → Overview** from the extension icon. In Firefox,
+[allow private window access](#firefox-private-windows-en) first.
+Choose a source using the instructions for [Chromium](docs/user/GUIDE.md#chromium-1)
+or [Firefox](docs/user/GUIDE.md#firefox-1).
 
-- **Chromium.** Choose **Antizapret** if
-  its service is available on your connection. With source proxies enabled,
-  matching sites can use Antizapret proxies.
-- **Firefox.** [Allow the extension to run in private windows](#firefox-private-windows-en).
-  For **Antizapret**, download the rules or import a saved PAC, enable your
-  own proxy connection, and turn on **Use provider proxies** under
-  **Routing source**. In **Auto**, this also sends public domains outside the
-  list through your proxy. Choose **Direct** for exceptions.
-  For **Anticensority** proxy routes, run a compatible local
-  service such as Tor Browser or Tor. [Step-by-step setup](docs/user/GUIDE.md#firefox-1).
-- **Both browsers.** Enable your own connection for **Antifilter** or for an
-  explicit **Proxy** rule. For Antifilter, also allow use of that connection for
-  listed sites. In Firefox, download the list as well. Save changes and select
-  **Apply**. Once routing is on, open or reload the site, check its mode in the
-  popup and confirm the page loads.
+If the extension asks for a connection, [add your own proxy](docs/user/GUIDE.md#add-your-own-proxy).
+After applying your settings, reload the site and check its mode in the popup.
 
 ### What the proxy receives
 

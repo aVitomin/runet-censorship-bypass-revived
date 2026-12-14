@@ -6,31 +6,25 @@
 
 | Что нужно сделать | Где посмотреть |
 | --- | --- |
-| Установить или обновить расширение | [Версии и установка](user/INSTALLATION.md) · [Что изменилось в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) |
+| Установить или обновить расширение | [Версии и установка](user/INSTALLATION.md) · [Что изменилось в последней версии](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/latest) |
 | Выбрать источник и настроить подключение | [Первый запуск](user/GUIDE.md#первый-запуск) · [Снимки интерфейса](user/SCREENSHOTS.md) |
-| Выбрать прокси для одного сайта | [Режим и область правила](user/GUIDE.md#выбрать-маршрут-сайта) |
+| Выбрать прокси для одного сайта | [Добавить подключение](user/GUIDE.md#добавить-свой-прокси) · [Режим и область правила](user/GUIDE.md#выбрать-маршрут-сайта) |
+| Перенести настройки в другой браузер | [Экспорт и импорт](user/GUIDE.md#перенести-настройки-или-обратиться-за-помощью) |
 | Разобраться, почему страница открылась частично | [Ресурсы сайта](user/GUIDE.md#если-сайт-загружается-не-полностью) · [Помощь](../SUPPORT.md) |
-| Проверить, какие данные используются | [Политика приватности](release/PRIVACY.md) · [Безопасность](../SECURITY.md) |
+| Узнать, какие данные используются | [Политика приватности](release/PRIVACY.md) · [Разрешения](release/PERMISSIONS_AND_PRIVACY.md) · [Безопасность](../SECURITY.md) |
 
 [Руководство целиком](user/GUIDE.md) · [Предложить улучшение](../SUPPORT.md#предложить-улучшение-или-сообщить-об-уязвимости) · [Поддержать проект](../DONATE.md)
 
 ## For developers
 
-- [Contributing](../CONTRIBUTING.md) · [Development](development/DEVELOPMENT.md) · [Repository map](maintainers/DOCUMENTATION_MAP.md)
+- [Contributing](../CONTRIBUTING.md) · [Development and repository map](development/DEVELOPMENT.md) · [Interface design](development/DESIGN.md)
 - [Chromium and shared code](development/ARCHITECTURE.md) · [Firefox](development/FIREFOX_ARCHITECTURE.md) · [Provider preflight](development/DOMAIN_SOURCE_PREFLIGHT.md)
 - [Testing](development/TESTING.md) · [Browser compatibility and QA](development/BROWSER_COMPATIBILITY.md) · [Security](../SECURITY.md)
-- [Release process](development/RELEASE_PROCESS.md) · [Store materials](release/README.md) · [Current release record](development/releases/1.3.0.md) · [Channel metadata](release-current.json)
-
-## Архив
-
-Старые описания относятся к своим версиям. Узнать, что доступно сейчас, можно в [инструкции по установке](user/INSTALLATION.md).
-
-- [Выпуски и файлы](https://github.com/aVitomin/runet-censorship-bypass-revived/releases) · [Проверки прошлых версий](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/releases) · [Снимки прошлых версий](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/assets/releases)
-- [Руководства прошлых версий](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/user) · [Старые материалы для магазинов](https://github.com/aVitomin/runet-censorship-bypass-revived/tree/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release) · [История публикаций](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/STORE_PUBLICATION_CHECKLIST.md)
-- [Исходный проект](legacy/UPSTREAM_README.md) · [Исторические аудиты](legacy/audits/) · [Источники данных](legal/DATA_SOURCES.md)
+- [Release process](development/RELEASE_PROCESS.md) · [Current release and store materials](release/README.md) · [Channel metadata](release-current.json)
+- [Data sources and licensing](legal/DATA_SOURCES.md) · [Packaged assets and attribution](../extension/assets/README.md)
 
 ## English
 
 [Install or update](user/INSTALLATION.md#english-summary) · [User guide](user/GUIDE.md#english-summary) · [Screenshots](user/SCREENSHOTS.md#english) · [Help](../SUPPORT.md#english) · [Privacy](release/PRIVACY.md#english)
 
-See the [current release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0), [development guides](#for-developers) and [archive](#архив).
+[Latest release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/latest) · [Development guides](#for-developers) · [Report a vulnerability](../SECURITY.md#report-a-vulnerability)

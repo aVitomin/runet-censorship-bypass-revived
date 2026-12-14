@@ -106,7 +106,7 @@ actual QA; no need to test every derivative, but untested support is not confirm
 Use the canonical Chromium ZIP and SHA-256 file from the successful trusted-main
 run. If either file is missing, fix the artifact step and rerun the workflow on
 the exact release commit. `release:chromium` produces local candidates under
-`dist/chromium-release` and verifies that two clean builds produce identical ZIP bytes.
+`extension/dist/chromium-release` and verifies that two clean builds produce identical ZIP bytes.
 
 Keep generated checksum files in local/CI evidence. Public release assets contain
 installable Chromium ZIP and Mozilla-signed Firefox XPI only; do not upload separate
@@ -159,8 +159,9 @@ README describes latest published, installable versions per target, not arbitrar
 main. Chromium and signed Firefox can ship independently. After authorized release:
 
 1. Update `docs/release-current.json` with exact public metadata.
-2. Update README/status/QA/install text and check release/package URLs and hashes.
-   Link checksum guidance to release notes, not separate checksum downloads.
+2. Update the [current verification record](../release/README.md), README
+   and installation guide in place. Verify package links and hashes. Keep
+   checksums in release notes. Do not duplicate guides per version.
 3. Keep targets separate: pending AMO review/signature does not replace latest
    installable signed Firefox; unsigned XPI is not a normal-user link.
 4. Run docs integrity and require successful CI for the changed documentation.

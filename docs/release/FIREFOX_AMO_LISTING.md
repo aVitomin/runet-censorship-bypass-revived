@@ -1,21 +1,17 @@
 # Firefox Add-ons listing copy
 
-Use the [current channel record](../release-current.json) for published versions and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md) for verification.
-
-## Version and listing check — 2026-12-14 (Moscow)
-
-[Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/)
-offers Mozilla-signed 1.3.0, file **5398144**. Both public pages showed
-the expected summaries, descriptions, release notes, policies and links.
-The six Russian images and both captions for every image were verified.
+Use the [current channel record](README.md#current-channel-status) for public
+availability and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md)
+for verification. Compare the copy below with the [existing listing](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/)
+in both languages before changing it.
 
 ## Listing fields
 
 Keep the existing AMO entry, Gecko ID and public URL. Verify both localized descriptions, the shared gallery and its translated captions in the dashboard.
 
-- **Russian title:** Обход блокировок Рунета — Revived.
+- **Russian title** — Обход блокировок Рунета — Revived
 - **Russian summary:** Выбирайте, какие сайты Firefox открывает через прокси. Используйте готовые списки или свои правила и подключения.
-- **English title:** Runet Censorship Bypass — Revived
+- **English title** — Runet Censorship Bypass — Revived
 - **English summary:** Choose which sites Firefox opens through a proxy. Use automatic lists or your own rules and connections.
 - **Category:** Other. One category is sufficient; no security-benefit category
   or keyword is needed to describe routing control.
@@ -65,7 +61,7 @@ Help — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/S
 Privacy — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PRIVACY.md#english
 Firefox screenshots in English — https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/SCREENSHOTS.md#english
 
-## Gallery captions for 1.3.0
+## Gallery captions
 
 Use the same six Russian screenshots in both locales. The English listing links to [the English UI](../user/SCREENSHOTS.md#english).
 

@@ -30,8 +30,9 @@ extension behaviors:
 - a top-level initialization exception prevents the appended wrapper from
   installing, while syntactically invalid non-empty PAC text passes the
   extension's text checks and fails when parsed by the Node VM; and
-- a WARP `proxyString` of `INVALID` currently reaches an explicit Proxy result.
-  This is a candidate-validation gap, not a supported configuration.
+- a malformed WARP entry does not count as a usable candidate. If no valid
+  candidate remains for an explicit Proxy rule, preparation fails with
+  `PROXY_RULE_NO_CANDIDATE`.
 
 `test:chromium` also proves that proxy application rejects blank PAC data but passes
 non-empty PAC text to `chrome.proxy.settings.set` with `mandatory: false`. These
@@ -99,7 +100,7 @@ isolated test traffic. NetLogs and profiles can contain URLs, IP addresses, and
 other sensitive data: keep them outside the repository, do not enable raw-byte
 capture, and do not commit or share them without review.
 
-In the extension's full settings, choose Clear proxy settings and confirm that
+Select **Turn off extension proxy** and confirm that
 the extension no longer controls a PAC. Visit the echo URL and record the
 baseline non-extension egress. If this must measure the real public IP, first
 use a controlled test network where system-proxy and VPN behavior is known; do
@@ -126,11 +127,10 @@ In full settings, add and select a custom provider whose only PAC URL is
 Browser, and WARP; add the required enabled own-proxy entries with no
 credentials; and save. Add an exact-host Proxy rule for the echo hostname. Keep
 `ownProxiesOnlyForOwnSites: true`, `replaceDirectWithProxy: false`, and
-`noDirect: false` unless a case says otherwise. Under **Advanced → Expert
-operations**, deliberately run Download routing data, Rebuild routing rules,
-and Activate prepared rules, then confirm that the extension controls a
-non-mandatory PAC. These separate controls are for this QA procedure; the
-normal user workflow is **Apply configuration**.
+`noDirect: false` unless a case says otherwise. In **Expert routing operations**,
+run **Get and verify data**, **Rebuild routing rules** and **Activate prepared
+rules**. Verify that the extension controls a non-mandatory PAC. Use **Apply**
+for the normal user workflow.
 The loopback server does not redirect. Requested and final PAC response URL
 validation, including redirect rejection before artifact storage, is covered by
 the automated MV3 security tests rather than these browser routing cases.
@@ -151,7 +151,7 @@ immediately before the first navigation in each case.
 | Provider throws | Set PAC body to `function FindProxyForURL(){throw new Error("qa");}`; retain the exact-host Proxy rule and closed candidate | The explicit host short-circuits the provider and fails on its candidate. An Auto host is expected by upstream source to use non-mandatory direct fallback; record whether it returns the baseline egress. |
 | PAC initialization throws | Set PAC body to `throw new Error("qa"); function FindProxyForURL(){return "DIRECT";}` | The wrapper cannot initialize. Upstream behavior predicts non-mandatory direct fallback; record whether the echo response uses the baseline egress. |
 | PAC syntax error | Set PAC body to `function FindProxyForURL(){return "DIRECT";} )` | Upstream behavior predicts non-mandatory direct fallback; record whether the echo response uses the baseline egress. |
-| Invalid explicit candidate | Disable every other candidate; enable WARP with `proxyString: "INVALID"`; retain the exact-host Proxy rule | Record whether Chromium rejects the request or silently uses baseline egress after discarding the malformed result. This is the known extension validation gap, not a supported configuration. |
+| No usable explicit candidate | In a controlled fixture, leave a malformed WARP entry as the sole candidate for an exact Proxy rule. | Expect preparation to fail with `PROXY_RULE_NO_CANDIDATE`. Check that the prior PAC remains in use. |
 
 For each case record browser name/version, extension version, PAC apply status,
 effective proxy control, page result/error, observed egress IP, and relevant

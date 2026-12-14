@@ -2,7 +2,7 @@
 
 [English](#english-summary) · [Из магазина](#установить-из-магазина) · [Вручную для Chromium](#ручная-установка-chromium-zip) · [Вручную для Firefox](#ручная-установка-firefox-подписанный-xpi) · [Обновление](#обновить-расширение)
 
-На 13 декабря 2026 года (UTC) Chrome Web Store проверяет версию 1.3.0. Если у вас установлена версия из магазина, дождитесь её обновления. Для ручной установки с GitHub доступны **Chromium ZIP 1.3.0** и **подписанный Firefox XPI 1.3.0**.
+На 14 декабря 2026 года (UTC) Chrome Web Store выдаёт 1.2.1. Обновление 1.3.0 отправлено на проверку. Если у вас установлена версия из магазина, дождитесь её обновления. Для ручной установки с GitHub доступны **Chromium ZIP 1.3.0** и **подписанный Firefox XPI 1.3.0**.
 
 ## Установить из магазина
 
@@ -37,7 +37,7 @@
 Каждая версия и каждый форк отдельно не проверялись;
 [основания и фактические проверки](../development/BROWSER_COMPATIBILITY.md) указаны отдельно.
 
-Сценарии обновления в Chrome и Firefox приведены в [таблице проверок](../development/BROWSER_COMPATIBILITY.md#recorded-browser-qa).
+[Какие обновления проверены в Chrome и Firefox](../release/README.md#browser-checks).
 
 ## Ручная установка Chromium: ZIP
 
@@ -87,28 +87,12 @@ ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
 
 ## Первый запуск
 
-1. Нажмите значок расширения и откройте **Настройки → Обзор**. При первой установке
-   мастер поможет выбрать источник. Пока вы настраиваете расширение, маршрутизация выключена.
-2. Если выбрали **Antizapret**, дальнейшие действия зависят от браузера.
-   - **Chromium.** Онлайн-источник может использовать прокси провайдера. Для файла
-     откройте **Источник правил → Антизапрет (локальный файл) → Импортировать доверенный PAC-файл Антизапрета**.
-     Выберите сохранённый PAC и включите свой прокси.
-   - **Firefox.** В разделе **Источник правил** выберите **Antizapret** и нажмите
-     **Загрузить правила Antizapret**. Если загрузка недоступна, выберите
-     **Импортировать PAC-файл**. Для обоих вариантов включите свой прокси и
-     параметр **Использовать прокси провайдера**. В режиме **Авто** этот прокси
-     используется и для публичных доменов вне списка. Чтобы открывать сайт без
-     прокси расширения, добавьте для него правило **Напрямую**.
-3. Сохраните настройки, затем нажмите **Применить**. Откройте или перезагрузите
-   подходящий под правило сайт. Нажмите значок расширения и проверьте имя
-   сайта, выбранный режим и состояние маршрутизации.
+Нажмите значок расширения и откройте **Настройки → Обзор**. Пока вы выбираете
+источник, маршрутизация выключена. Дальнейшие шаги зависят от браузера.
+Откройте инструкцию для [Chromium](GUIDE.md#chromium) или [Firefox](GUIDE.md#firefox).
 
-Режим **Только мои правила и подключения** не требует автоматической базы.
-Для режима **Через прокси** нужно подходящее настроенное подключение.
-Расширение не предоставляет VPN или прокси-сервер и не запускает локальные службы.
-
-Требования других источников и настройка своих правил описаны в шагах для
-[Chromium](GUIDE.md#chromium) и [Firefox](GUIDE.md#firefox).
+После применения настроек откройте или перезагрузите нужный сайт.
+Проверьте имя сайта, режим и состояние маршрутизации в панели расширения.
 
 ## Обновить расширение
 
@@ -120,7 +104,7 @@ ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
 
 Для ручного обновления Firefox с 1.2.1 до 1.3.0 установите [подписанный XPI](#ручная-установка-firefox-подписанный-xpi) поверх текущей версии в том же профиле. Удалять расширение не нужно. После перезапуска проверьте версию и сохранённые изменения.
 
-### После обновления Chromium до 1.3.0
+### Правила Chromium после обновления
 
 Если маршрутизация включена, браузер может использовать ранее применённые правила до следующего успешного обновления источника или применения настроек. Чтобы сразу перестроить правила, проверьте все сохранённые изменения и нажмите **Применить**. Если хотите оставить маршрутизацию выключенной, пропустите этот шаг.
 
@@ -137,32 +121,26 @@ ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
 5. Сверьте номер версии в карточке с номером скачанного выпуска. Откройте настройки и
    проверьте сохранённые изменения. Чтобы возобновить маршрутизацию, нажмите **Применить**.
 
-ZIP не обновляется через магазин. Другая папка или переход с распакованной
-Chromium-версии на магазинную могут создать отдельную установку с собственным
-хранилищем. Для переноса используйте экспорт и импорт настроек.
-Имена пользователей, пароли и URL пользовательского источника нужно ввести заново. Выключите прежнюю
-установку перед применением новой, чтобы они не конкурировали за управление прокси.
-Не рассчитывайте на автоматический перенос данных между установками.
+Распакованная версия не получает обновления из магазина. Если сменить папку
+или установить расширение из магазина, браузер может создать отдельную
+установку со своим хранилищем. [Перенесите настройки](GUIDE.md#перенести-настройки-или-обратиться-за-помощью).
+Отключите прежнюю установку, прежде чем применять настройки в новой.
 
 ## Обновить данные или удалить расширение
 
-Обновление данных маршрутизации из панели расширения или **Обслуживания**
-не устанавливает новую версию расширения. Оно сохраняет применённые настройки
-и не включает выключенную маршрутизацию:
-[подробнее](GUIDE.md#обновить-данные-маршрутизации).
+[Обновление данных маршрутизации](GUIDE.md#обновить-данные-маршрутизации)
+в панели или в разделе **Обслуживание** не меняет версию расширения.
+Сохранённые изменения по-прежнему нужно применить отдельно.
 
 Для удаления сначала выключите маршрутизацию, затем удалите расширение на
 странице расширений браузера. После удаления распакованной Chromium-установки
 можно удалить её постоянную папку.
 
-Для старого **Firefox 0.0.4.0** сохранено [отдельное руководство](USER_GUIDE.md).
-В нём другой интерфейс и отключено удалённое обновление базы.
-
 ## English summary
 
 Install **Chromium 1.2.1** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.3.0** from
 [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/). Firefox requires **140+** and private-window
-permission for browser-wide proxy control. On December 13, 2026 (UTC), Chrome Web Store was reviewing 1.3.0. Store installations receive approved
+permission for browser-wide proxy control. On December 14, 2026 (UTC), the submitted 1.3.0 update was not yet available in Chrome Web Store. Store installations receive approved
 updates through the browser when automatic updates are enabled.
 
 In Chrome, default access works for ordinary tabs. Turn on **Allow in Incognito**
@@ -191,23 +169,15 @@ have restarted the browser. Check the version and review your saved changes. Sel
 
 If routing stays on during the update to Chromium 1.3.0, the browser can keep using the previous rules until the source refreshes successfully or you apply settings. To rebuild the rules immediately, review all saved changes and select **Apply**. Skip this step if you want to keep routing off.
 
-Switching from an unpacked copy to a store installation may require a settings transfer. Exported
-settings omit usernames, passwords and custom-source URLs. Enter them again after import. Disable the old installation
-before applying the new one.
+Moving to a new folder or switching to a store installation can create a
+separate installation. [Transfer your settings](GUIDE.md#transfer-settings-or-get-help)
+and disable the old installation before applying settings in the new one.
 
-On first install, open the extension panel and select **Settings → Overview**.
-If you choose **Antizapret**:
+On first use, open **Settings → Overview** from the extension icon. Choose
+a source using the instructions for [Chromium](GUIDE.md#chromium-1) or
+[Firefox](GUIDE.md#firefox-1). Apply the settings, reload a site covered by
+a rule and check its hostname and active mode in the popup.
 
-- **Chromium.** The online source can use the provider’s proxies. To use a saved
-  PAC, open **Routing source → Antizapret (local file) → Import a trusted Antizapret PAC file**.
-  Choose the file and enable your own proxy.
-- **Firefox.** Under **Routing source**, choose **Antizapret** and select
-  **Download Antizapret rules**. If the download fails, select **Import PAC file**.
-  For either option, enable your own proxy and turn on **Use provider proxies**.
-  In **Auto**, public domains outside the list also use that proxy. Add a
-  **Direct** rule for any site you want to open without the extension’s proxy.
-
-Save your settings and select **Apply**. Reload a site covered by a rule,
-check its hostname and mode in the popup and confirm it loads. For other sources
-or your own site rules, see the setup for [Chromium](GUIDE.md#chromium-1) or
-[Firefox](GUIDE.md#firefox-1).
+To uninstall, turn routing off and remove the extension from your browser’s
+extensions page. After removing an unpacked installation, you can delete
+its dedicated extension folder.

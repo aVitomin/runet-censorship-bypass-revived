@@ -1,69 +1,195 @@
 # Политика приватности
 
-[English](#english)
+[English](#english) · [Разрешения](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PERMISSIONS_AND_PRIVACY.md) · [Помощь](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md)
 
-Политика относится к настольному расширению Runet Censorship Bypass — Revived
-для Chromium и Firefox. [Какая версия доступна](../user/INSTALLATION.md).
+Политика относится к расширению **Обход блокировок Рунета — Revived**
+для настольных Chromium и Firefox. Расширение использует имя сайта и сведения
+о сетевых запросах, чтобы выбрать маршрут и при необходимости пройти
+авторизацию на прокси. Через API браузера ему могут быть доступны адреса
+и идентификаторы запросов.
 
-## Данные в браузере
+[Хранение](#что-остаётся-в-браузере) · [Ресурсы сайта](#ресурсы-сайта) · [Сетевые запросы](#что-передаётся-по-сети) · [Экспорт](#перенос-настроек-и-поддержка) · [Удаление данных](#как-удалить-данные)
 
-Правила сайтов, адреса прокси, учётные данные, настройки и данные маршрутизации
-хранятся в профиле браузера. Расширение использует имя сайта и сведения о сетевых
-запросах для выбора маршрута и авторизации на прокси. У разработчика нет
-телеметрии, рекламы или облачной синхронизации. Хранилище браузера доступно тем,
-у кого есть доступ к профилю.
+## Что остаётся в браузере
 
-После нажатия «Начать сбор» в «Ресурсах сайта» расширение проверяет только
-выбранную обычную вкладку. Оно временно отмечает, завершилась ли загрузка
-страницы, и считает запросы и ошибки по дополнительным доменам и типам
-ресурсов. Результат хранится в
-открытом инструменте. Если вы сохраните выбранные хосты как правила, они
-попадут в настройки. [Подробнее о сборе](#optional-website-resource-helper).
+В профиле хранятся правила сайтов, адреса прокси, введённые для них имена
+и пароли, выбор источников, копии данных маршрутизации, применённые настройки
+и сведения для восстановления. Служебные записи могут содержать адрес
+проверяемого сервера, адрес прокси, время и тип ошибки, сведения о повторной
+попытке авторизации. Доступ к профилю может дать доступ и к этим данным.
+Хранилище расширения не заменяет зашифрованный менеджер паролей.
 
-## Сетевые запросы
+Расширение не внедряет на сайты скрипты аналитики, не читает содержимое
+страниц через контентные скрипты и не отправляет разработчику телеметрию,
+историю посещений или отчёты о сбоях. В нём нет рекламы и облачной синхронизации.
 
-- Выбранный прокси получает адрес назначения и ту часть трафика, которую
-  раскрывает его протокол. При запросе авторизации браузер может передать
-  учётные данные подходящему прокси. При обычном HTTPS-туннелировании TLS
-  между браузером и сайтом защищает содержимое страницы.
-- Сервер источника получает запрос загрузки и видимый ему IP-адрес. Для импорта
-  сохранённого PAC расширение читает файл на устройстве. В Firefox команда
-  «Проверить источник» для Antizapret проверяет локальную копию.
-- Если Firefox нужен IP-адрес для правила Antizapret, настроенный DNS-резолвер
-  может получить имя сайта. В Chromium онлайн-источник Antizapret может
-  использовать прокси провайдера. Импортированный файл использует ваши прокси
-  при включённой маршрутизации по этому источнику. Для исключений укажите
-  «Напрямую».
-- Firefox проверяет подключение по запросу и останавливается на перенаправлении.
-  Chromium может выполнять повторные проверки и обращаться к адресам
-  перенаправления. [Подробности сетевых запросов](#data-that-leaves-the-browser).
+## Ресурсы сайта
 
-## Настройки и отчёт для поддержки
+Сбор начинается, только когда вы нажимаете **Начать сбор**. Открытый инструмент
+наблюдает за запросами одной выбранной обычной вкладки до первого из трёх
+пределов — две минуты, 100 дополнительных хостов или 1 000 запросов.
+Одновременно он может сопоставить события не более 256 незавершённых запросов.
+Из-за ограничений браузера, кэша и этих пределов результат может быть неполным.
 
-Файл настроек содержит правила сайтов и адреса прокси. Храните его у себя.
-Для обращения в поддержку выберите «Экспорт для поддержки» и проверьте файл
-перед отправкой. Отчёт содержит сведения о браузере и краткую диагностику
-сохранённых и применённых настроек. В нём нет адресов прокси, правил сайтов,
-паролей и истории посещений. Экспорт сохраняет файл на устройстве.
+В памяти остаются результат загрузки страницы, имена дополнительных хостов,
+типы ресурсов и счётчики запросов и ошибок. Идентификаторы нужны для связи
+событий во время сбора. Полные адреса, параметры запроса, заголовки, содержимое,
+пароли и исходные тексты сетевых ошибок в результат не записываются.
+Результат не входит в отчёт для поддержки и никуда не отправляется.
 
-Firefox требует доступа к приватным окнам, поскольку настройка прокси действует
-на весь браузер. В декларации Firefox указаны данные аутентификации и сведения о
-посещаемых адресах, необходимые для маршрутизации. Данные используются для
-описанных функций и не продаются. [Разрешения](PERMISSIONS_AND_PRIVACY.md) ·
-[Помощь и контакты](../../SUPPORT.md).
+Список очищается при ручной очистке, закрытии инструмента или исходной вкладки,
+переходе этой вкладки на другой хост или через десять минут после начала сбора.
+По вашей команде браузер может заново загрузить страницу с обычными для неё
+сетевыми запросами и файлами cookie.
+
+Если вы сохраните выбранные хосты, они войдут в настройки как правила
+**Через прокси** и могут попасть в файл экспорта. Правила **Напрямую** сохраняются.
+После применения новое правило действует на запросы к этому хосту из разных
+вкладок. Одно сохранение не включает и не изменяет действующую маршрутизацию.
+
+## Что передаётся по сети
+
+**Сайты и прокси.** Сетевые службы и сайт видят соединение в зависимости
+от маршрута. Прокси получает адрес назначения и ту часть трафика, которую
+раскрывает его протокол. При обычном туннелировании HTTPS содержимое защищает
+TLS между браузером и сайтом. Расширение не добавляет шифрование.
+
+**Авторизация.** При запросе авторизации браузер может передать имя и пароль
+соответствующему прокси из применённой конфигурации. Это не учётные данные
+для входа на сайт. Firefox обрабатывает запросы авторизации сайта отдельно.
+Поддерживается авторизация на HTTP- и HTTPS-прокси. Возможность авторизации
+на любом SOCKS-сервере не гарантируется. Если вы выбрали HTTP-прокси, соединение
+до прокси может быть незашифрованным. Сохранение новых данных не меняет
+действующие настройки до применения. Уже открытые соединения и кэш авторизации
+браузера могут ещё использовать старые данные.
+
+**Источники правил.** При загрузке сервер получает обычные сведения о запросе
+и видимый ему IP-адрес. Расширение не отправляет на сервер обновлений список
+ваших правил и пароли прокси. Адрес пользовательского источника сам может
+содержать секретные данные. Не публикуйте его.
+
+- **Chromium.** Встроенные и пользовательские PAC-источники могут обновляться
+  по вашей команде, по расписанию и при повторной попытке. Сервер может
+  получить метки для проверки кэша. Основной адрес Antizapret не допускает
+  перенаправлений. Для обычных резервных и пользовательских адресов браузер
+  может перейти по перенаправлению до проверки конечного адреса. Браузер
+  выполняет загруженный PAC провайдера для выбора маршрута. При этом возможны
+  DNS-запросы. Для локального импорта Antizapret и списка Antifilter расширение
+  формирует PAC из данных по своим правилам.
+- **Firefox.** В расширение входит набор правил Anticensority. Плановая проверка
+  возможна раз в 12 часов. Для Antifilter проверяется его список, в остальных
+  режимах возможны обращения к Anticensority, в том числе при ручных правилах
+  и локальном Antizapret. При включённой маршрутизации учитывается применённый
+  источник, при выключенной — сохранённый. Подготовка данных не означает их
+  установку. Для Anticensority используются два заданных адреса на
+  `anticensority.github.io` и `raw.githubusercontent.com`. Допускается до трёх
+  перенаправлений только между этими адресами. Конечный адрес проверяется.
+  Запросы не содержат данных входа на сайты и адреса предыдущей страницы.
+  Firefox проверяет формат, размер, дату и контрольные суммы данных.
+  Загруженный PAC не выполняется как программа. Проверки не удостоверяют
+  подпись автора.
+- **Antizapret.** При загрузке правил браузер обращается к серверу источника.
+  При импорте он читает выбранный файл на устройстве. В Firefox кнопка
+  **Проверить источник** проверяет локальную копию. Если для правила нужен
+  IP-адрес, DNS-сервер Firefox может получить имя сайта. В Chromium
+  онлайн-источник может использовать прокси провайдера. С локальными правилами
+  Antizapret в режиме **Авто** через ваше подключение могут идти и публичные
+  домены вне списка. Для исключений выберите **Напрямую**.
+- **Antifilter.** При выборе источника оба браузера могут загрузить список
+  точных имён с `https://antifilter.download/list/domains.lst` при подготовке
+  и плановой проверке. Перенаправления отклоняются. Запросы не включают данные
+  входа на сайты и адрес предыдущей страницы. Расширение проверяет формат,
+  размер, даты, число правил и контрольные суммы SHA-256. Список не содержит
+  прокси и не выполняется как код. Использование ваших подключений для
+  сайтов из списка требует отдельного разрешения в настройках.
+
+Обновление данных не включает выключенную маршрутизацию и не применяет
+ожидающие изменения. Во время работы обновляется действующий источник.
+Время последней проверки и дата самих данных могут отличаться.
+
+**Проверка соединения.** Firefox по вашей команде отправляет GET-запрос
+к подходящему сайту с явным правилом **Через прокси** и останавливается
+на перенаправлении. Chromium может проверять сайт после применения такого
+правила в панели, повторять проверку, пока она актуальна, и следовать
+перенаправлениям. Запрос может дойти и до сервера перенаправления.
+Во время такой проверки браузер не передаёт данные входа на сайт и адрес предыдущей страницы.
+Подходящий прокси всё ещё может запросить авторизацию. Проверка одного
+соединения не подтверждает маршрут каждого запроса.
+
+## Перенос настроек и поддержка
+
+**Экспорт настроек** сохраняет файл на устройстве. В него входят сохранённые
+правила сайтов, область их действия и адреса прокси. В нём нет несохранённых
+правок, имён пользователей и паролей прокси, адресов пользовательских
+источников, произвольных примечаний, загруженных списков и активного состояния.
+По правилам можно узнать о ваших интересах, поэтому храните этот файл у себя.
+
+При импорте расширение проверяет JSON-файл размером до 1 МиБ и показывает
+изменения, недостающие данные и неподдерживаемые поля. Настройки заменяются
+после подтверждения. Сам импорт не обращается к сети. Введите недостающие
+учётные данные или подтвердите, что они не нужны. Чтобы изменить действующие
+правила, отдельно примените настройки.
+
+**Экспорт для поддержки** создаёт другой файл. В нём указаны время экспорта,
+версии браузера и расширения, язык, платформа, доступность источника и состояние
+маршрутизации. Для сохранённых и подтверждённых действующих настроек указаны
+тип источника и шесть логических параметров. Пользовательский источник отмечен
+без имени и адреса. Когда управление отключено или не подтверждено, действующие
+настройки в отчёт не включаются.
+
+Отчёт не содержит правил сайтов, адресов прокси и источников, имён пользователей,
+паролей, cookie, истории посещений, сетевых журналов и внутренних идентификаторов
+применённых настроек. Импортировать отчёт как настройки нельзя.
+Проверьте файл, текст и снимки экрана перед отправкой. При публикации на GitHub
+указанные вами данные станут доступны GitHub и читателям обращения.
+
+## Разрешения и использование данных
+
+Для маршрутизации и авторизации расширению нужен доступ к сетевым запросам.
+Firefox требует доступ к приватным окнам, поскольку настройка прокси действует
+на весь браузер. Выдаёте разрешение только вы. При его отзыве маршрутизация
+может быть заблокирована до восстановления доступа или выключения управления
+прокси расширением. Доступ к ограниченным сайтам регулируется отдельно.
+
+В Firefox заявлены данные аутентификации и сведения о посещаемых адресах.
+В Chrome Web Store дополнительно указаны события сетевых запросов и ошибки
+для авторизации и проверки соединений. Расширение не регистрирует нажатия
+клавиш, движения мыши и действия на странице.
+
+Данные используются только для описанных функций в соответствии с
+[правилами ограниченного использования данных Chrome Web Store](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
+Разработчик не продаёт их, не использует и не передаёт для рекламы, постороннего
+профилирования, оценки кредитоспособности или выдачи займов. У разработчика
+нет сервиса для просмотра ваших посещений или учётных данных. Получатели
+могут прочитать сведения, которые вы сами отправите в поддержку.
+
+## Как удалить данные
+
+Чтобы изменить действующие правила, отредактируйте или удалите их и нажмите
+**Применить**. Выключение маршрутизации сохраняет настройки. При удалении
+расширения браузер обычно удаляет его локальные данные. Скачанные файлы,
+кэш браузера и переданные другим людям копии останутся. Расширение не создаёт аккаунт на сервере разработчика
+и не хранит там резервную копию ваших данных.
+
+Расширение управляет прокси браузера. Оно не предоставляет VPN и не гарантирует
+доступность сайта, анонимность, сокрытие IP-адреса или отсутствие DNS-запросов.
+При некоторых сбоях PAC или браузера Chromium может подключиться напрямую.
+В Firefox резервная блокировка может совпасть с адресом работающей локальной
+службы. Она не защищает от вредоносного ПО на устройстве.
+
+[Задать вопрос](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md) · [Сообщить об уязвимости приватно](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SECURITY.md).
+Не публикуйте пароли, профили браузера или полные адреса с токенами.
 
 ## English
 
-This notice covers desktop Chromium and Firefox editions of Runet Censorship
-Bypass — Revived. For the current downloads, see [Installation](../user/INSTALLATION.md#english-summary).
-Earlier notices are available for [1.0.2](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/v1.0.2/docs/release/PRIVACY_1_0.md),
-[1.0.0 and 1.0.1](PRIVACY_1_0_1.md), and [the legacy Firefox edition](../user/PRIVACY_AND_SECURITY.md).
+This notice covers the desktop Chromium and Firefox editions of Runet Censorship
+Bypass — Revived. [Installation](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/user/INSTALLATION.md#english-summary) · [Русский](#политика-приватности)
 
 ### Data used in your browser
 
 The extension uses the current site's hostname and network-request metadata to
 select routes and handle proxy authentication. Browser APIs can provide request
-URLs and identifiers; this is not a browser-history collection service. The
+URLs and identifiers. The extension does not collect browsing history. The
 extension does not inject analytics scripts into websites or read page content
 through content scripts, and it has no telemetry, advertising, crash-report
 upload or developer analytics endpoint.
@@ -97,41 +223,44 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
 
 ### Data that leaves the browser
 
-- **Ordinary routed traffic:** a destination website and network services see
-  the connection in the usual way. When a proxy is selected, it receives the
-  destination and whatever traffic its protocol exposes. The extension does
-  not add an encryption or anonymity layer; use services you trust.
-- **Proxy authentication:** explicitly configured usernames/passwords can be
-  supplied to the matching proxy challenger for a request authorized by the
-  applied configuration. They are not sent as website login credentials or
-  uploaded to the developer. Firefox leaves website authentication to the
-  browser without resolving stored proxy credentials. Save alone does not
-  change active credentials;
-  Apply is separate. Existing connections and browser authentication caches
-  may continue using older credentials. HTTP/HTTPS proxy authentication is
-  supported; universal SOCKS authentication is not promised. The transport
-  chosen for a proxy determines its exposure; local storage is not a promise
-  that transmission to an HTTP proxy is encrypted.
-- **Antizapret:** downloading rules contacts the source server, which receives
-  the connection's visible IP address. Import reads the selected PAC file on
-  the device. In Firefox, **Check source** checks the local Antizapret copy.
-  Firefox can use its configured DNS resolver when a rule requires a hostname
+- **Routed traffic.** The site and network services see the connection for
+  the chosen route. A proxy receives the destination and the traffic its
+  protocol exposes. In a normal HTTPS tunnel, TLS between the browser and
+  the site protects the page contents. The extension adds no encryption.
+- **Proxy authentication.** The browser can supply the username and password
+  from the applied configuration to a matching proxy that requests them.
+  The extension does not submit these credentials to a website login or upload
+  them to the developer. Firefox handles website login separately. Saving new
+  credentials leaves the old ones active until you select **Apply**.
+  Existing connections and browser caches can continue using old credentials.
+  HTTP and HTTPS proxy authentication are supported. Support for every SOCKS
+  authentication method is not guaranteed. A connection to an HTTP proxy
+  can expose credentials in transit.
+- **Antizapret.** The source server receives the visible IP address when you
+  download rules. Import reads a file on your device. In Firefox, **Check
+  source** checks the local copy. When a rule needs an IP address,
+  Firefox can use its configured DNS resolver for a hostname
   lookup. The resolver can receive that hostname. Chromium can use the proxies
-  of the online Antizapret source. With an imported PAC and source routing
-  enabled, applicable public hosts use a configured proxy. An explicit Direct
-  rule provides an exception.
-- **Chromium routing sources:** selected built-in or user-configured PAC
-  sources are fetched manually and through scheduled refresh/retry paths.
-  The server receives the source URL and ordinary connection/request metadata,
-  including a network-visible IP address; cache validators may be used. Custom
-  source URLs may themselves contain sensitive access information, so keep
-  them private. The extension does not upload your rule list or configured
-  proxy passwords as a provider-update payload.
-- **Firefox routing data:** bundled verified data is read locally. With Anticensority selected, manual
-  refresh and scheduled checks every 12 hours fetch static routing data from
-  fixed Anticensority sources on `anticensority.github.io` and
-  `raw.githubusercontent.com`. Those servers receive ordinary request and
-  connection metadata, including a network-visible IP address. Requests omit
+  of the online Antizapret source. With local Antizapret rules, **Auto** can send
+  public hosts through your proxy even when they are outside the list. Choose
+  **Direct** for exceptions.
+- **Chromium routing sources** can refresh manually, on a schedule or on retry.
+  The source server receives the requested address and ordinary connection
+  metadata, including a network-visible IP address and possible cache validators.
+  The primary Antizapret address rejects redirects. For ordinary fallback or
+  custom sources, the browser may follow a redirect before the extension checks
+  the final URL. Chromium runs downloaded provider PAC in its PAC engine, which
+  can trigger DNS lookups. For local Antizapret imports and Antifilter, the
+  extension generates PAC from parsed data. Keep custom source URLs private
+  because they can contain sensitive access information. Provider updates do
+  not upload your site rules or proxy passwords.
+- **Firefox routing data** includes a bundled Anticensority dataset. Scheduled
+  checks can run every 12 hours. Firefox checks Antifilter when selected and
+  otherwise can contact Anticensority, even in manual or local Antizapret mode.
+  The applied source takes precedence while routing is on. The saved source is
+  used when routing is off. Anticensority uses two fixed HTTPS addresses on
+  `anticensority.github.io` and `raw.githubusercontent.com`. The servers receive
+  ordinary request metadata, including a network-visible IP address. Requests omit
   website credentials and referrer and allow at most three redirects, each to
   one of the two exact configured source URLs. The final URL is validated too.
   Requests do not upload your rules or proxy credentials as update data.
@@ -142,7 +271,7 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
   pending user settings when on. Choosing Only my rules and connections does
   not disable these source requests; it defers provider installation while
   saved or applied settings select manual.
-- **Optional Antifilter source:** both browsers download an exact-host domain
+- **Antifilter.** Both browsers download an exact-host domain
   list from https://antifilter.download/list/domains.lst when this source is
   selected, including manual preparation and scheduled checks. Requests omit
   website credentials and referrers and reject redirects. The server receives
@@ -151,17 +280,15 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
   Format, size, dates, rule counts and locally computed SHA-256 hashes are
   checked before the data is stored locally. No downloaded JavaScript is
   executed to import this list. These checks do not authenticate an author's
-  signature. The source supplies data, not a proxy service; use of configured
-  Proxy connections for its sites requires explicit consent.
-- **Popup update control:** the button calls the existing source updater; it
-  adds no telemetry or periodic job. While routing is active it updates the
-  applied source with applied settings, leaving pending changes unapplied.
-  While routing is off, updating does not acquire proxy control. Source date
-  and successful-check time are separate. The manual-mode popup button is
-  unavailable; Firefox's existing Anticensority background maintenance can
-  still make requests as described above.
-- **Connection checks:** Firefox makes a user-requested GET to an eligible
-  explicit-Proxy target origin, omits website credentials and referrer, does
+  signature. The list includes no proxy service. Using your connections for
+  those sites requires your consent.
+- **Updating data.** The popup uses the existing updater and adds no
+  telemetry or scheduled tasks. It refreshes the applied source without
+  applying pending edits or switching routing on. The source date and time
+  of the last successful check are separate. Manual mode disables the popup
+  update action. Scheduled requests in Firefox can still occur.
+- **Connection checks.** At your request, Firefox sends a GET request to an
+  eligible site with an explicit **Proxy** rule. It omits credentials and the referrer, does
   not follow redirects and discards the body. Chromium can check after popup
   Proxy Apply and repeat checks of an established target while it remains
   relevant to the applied configuration. Chromium also omits website
@@ -169,18 +296,17 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
   the destination and, on Chromium, redirect recipients. A matching proxy can
   still request and receive configured proxy authentication. A check is not a
   telemetry request or proof of every request's route.
-- **Files and support:** exporting downloads a file locally; it does not send
-  it to a support service. You choose whether and where to share it. If you
-  open GitHub support links or attach a file, GitHub and recipients handle the
-  information you choose to send under their own services' policies.
+- **Files and support.** Export downloads a local file. You decide whether
+  and where to share it. When you open a GitHub support link or attach a file,
+  GitHub and the recipients handle your information under their own policies.
 
 ### Import and export
 
-Export settings contains portable Saved configuration, including site rules,
-scope and proxy addresses. It excludes unsaved drafts, usernames, passwords,
-custom-source URLs, arbitrary notes/labels and active-state internals. A file
-can still reveal sensitive interests or network configuration: keep it private.
-It is not a complete backup and does not synchronize profiles automatically.
+**Export settings** saves your site rules, their scope and proxy addresses.
+The file excludes unsaved edits, usernames, passwords, custom source URLs,
+notes, labels, downloaded lists, PAC files and active state. A file can reveal
+your interests or network configuration. Keep it private. This export cannot
+restore the entire profile or synchronize installations.
 
 Import validates a JSON file of up to 1 MiB, shows changes, missing credentials
 and unsupported fields, and asks before replacing Saved settings. Import
@@ -189,26 +315,25 @@ Missing credentials must be re-entered or explicitly marked unnecessary before
 an enabled incomplete profile can be applied. Existing active settings continue
 until a separate successful Apply.
 
-Export for support is a different file: export time, browser/extension version,
-language, platform and limited active/pending/source-availability status. New
-reports also distinguish Saved and verified Effective settings using only a
-fixed source identifier and six boolean routing flags. Custom sources are
-identified only as custom, without their names or URLs. Effective settings are
-absent when control is off or unverified. The report contains no importable
-configuration, site rules, proxy/source addresses, usernames,
-passwords, cookies, browsing history, raw network logs or applied-generation
-identifiers. It cannot be imported as settings. Inspect the file and your
-accompanying message before sharing; sanitization does not make your own text
-or screenshots safe automatically.
+**Export for support** creates a diagnostic file with the export time,
+browser and extension versions, language, platform, source availability
+and routing status. For saved and verified active settings it includes only
+a source identifier and six on/off flags. Custom sources are marked as
+custom without names or URLs. The active settings section is absent when
+control is off or unverified.
+
+The report excludes importable configuration, site rules, proxy addresses,
+source URLs, usernames, passwords, cookies, browsing history, raw network
+logs and internal generation identifiers. You cannot import it as settings.
+Inspect the report, screenshots and your message before sharing them.
 
 ### Permissions and private windows
 
 Broad host/network access is used for routing and proxy authentication, not for
 advertising or harvesting page contents. Details are in the
-[permission audit](PERMISSIONS_AND_PRIVACY.md).
+[permission audit](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/release/PERMISSIONS_AND_PRIVACY.md).
 Firefox declares `authenticationInfo` and `browsingActivity` because proxy
 authentication and destinations can be transmitted as part of routing.
-“No developer telemetry” must not be represented as “no data handled.”
 
 Firefox requires private-window access because its browser-wide proxy setting
 also affects those windows. The extension cannot grant the permission itself.
@@ -226,15 +351,14 @@ The developer does not sell user data,
 use or transfer it for advertising, unrelated profiling, creditworthiness or
 lending, or provide a service for human access to browsing activity or credentials.
 Transfers to selected sources, proxies and connection-check destinations are
-limited to the functions described above. If you deliberately share information
-for support, recipients can review the information you choose to provide; do not
-send credentials or private configuration.
+limited to the functions described above. Support recipients can read what
+you choose to share. Keep credentials and private configuration out of reports.
 
-For the Chrome Web Store disclosure, authentication information covers configured
-proxy credentials; web history covers destinations used for routing; user activity
-covers network-request lifecycle/error metadata used for authentication and
-connection handling. The last category does not mean tracking mouse movement,
-keystrokes or page interaction. Local processing is included in these disclosures.
+In the Chrome Web Store disclosure, authentication information covers proxy
+credentials. Web history covers destinations used for routing. User activity
+covers network-request events and errors used for authentication and connection
+handling. The extension does not track mouse movements, keystrokes or page
+interactions. These disclosures also cover local processing.
 
 ### Retention, controls and limitations
 
@@ -254,8 +378,8 @@ do not verify a proxy connection.
 
 ### Contact
 
-Ordinary questions: [support forms](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new/choose).
-Possible vulnerabilities: follow the
+For general questions, use the [support forms](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new/choose).
+For a possible vulnerability, follow the
 [security policy](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SECURITY.md)
 and use [private reporting](https://github.com/aVitomin/runet-censorship-bypass-revived/security/advisories/new).
 Do not put secrets, private configuration, full URLs with tokens, or browser

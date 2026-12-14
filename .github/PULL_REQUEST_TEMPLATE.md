@@ -11,7 +11,7 @@ Describe the problem, resulting user behavior and related issue.
 ## Validation
 
 - [ ] `node .\scripts\verify-docs.mjs` and `git diff --check` passed.
-- [ ] The affected final gate from [AGENTS](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/AGENTS.md) and [Testing](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/development/TESTING.md) passed.
+- [ ] Any additional checks required by [AGENTS](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/AGENTS.md) and [Testing](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/docs/development/TESTING.md) passed.
 - [ ] Changed behavior has regression coverage, or explain why a new test is unnecessary.
 - [ ] Required browser QA is complete or explicitly listed as remaining.
 - [ ] Required CI passed, or its failure and full status are stated below.

@@ -3,7 +3,7 @@
 ## Scope and purpose
 
 Review the submitted desktop package using the exact XPI, matching source archive,
-version and checksums supplied with the submission. The [release record](releases/1.3.0.md) covers the signed 1.3.0 package.
+version and checksums supplied with the submission. See the [current published release](../release/README.md) for separate distribution evidence.
 
 The manifest minimum is Firefox `140.0`, calculated from required
 APIs; see [compatibility and actual QA](BROWSER_COMPATIBILITY.md).
@@ -30,9 +30,9 @@ the [permission audit](../release/PERMISSIONS_AND_PRIVACY.md).
   including private windows once access is granted; not page-content scraping.
 - `storage`: local settings, credentials, routing data/references, recovery and
   operational state.
-- `alarms`: fixed HTTPS routing-data checks every 12 hours, with validated
-  promotion when the runtime and selected source permit it. Refresh keeps OFF
-  off and does not apply pending user settings.
+- `alarms` schedules routing-data checks every 12 hours. Installing a verified
+  candidate depends on the selected source and routing state. Refresh keeps
+  OFF off and does not apply pending user settings.
 - `dns`: resolve hostnames when Antizapret routing needs an IP address.
 - `notifications`: localized attention notices, without credentials or
   private destination/proxy details.
@@ -71,26 +71,30 @@ collision; there is no universal fail-closed or security-protection guarantee.
 
 ## Routing data and connection checks
 
-Firefox packages a verified declarative Anticensority baseline and can refresh
-it from two fixed HTTPS sources. It extracts bounded static data without executing
-downloaded PAC JavaScript. Source/date/format/hash checks do not authenticate an
-author signature; the separate signed-manifest endpoint and keys remain
-unconfigured. **Update routing data** and the 12-hour alarm use the same safe
-check-and-promotion operation. A valid source may be old and unchanged.
+The packaged Anticensority dataset can refresh from two fixed HTTPS addresses.
+Firefox extracts bounded static data without executing downloaded PAC JavaScript.
+The extension checks source, date, format and hashes. The separate signature
+channel is unconfigured. An HTTPS response does not authenticate an author signature.
 
-**Only my rules and connections** uses a package-owned policy without provider
-dataset reads during Apply/recovery. Existing rules, onion routing and flags
-still apply; default unmatched routing is Direct. Source checks continue, but
-updates stay prepared while Saved or Effective selects manual. Changing the
-source requires explicit Save and Apply.
+Scheduled checks use the applied source while routing is on and the saved
+selection while off. For Antifilter, Firefox checks the fixed domain-list URL.
+Otherwise it can check Anticensority, including when users choose local
+Antizapret or **Only my rules and connections**. Downloading Antizapret
+rules requires a user action.
+
+In manual mode, Apply and recovery need no provider dataset. User rules, onion
+routes and routing flags still apply. The default route for unmatched hosts
+is Direct. Anticensority candidates remain staged while the saved or applied
+selection is manual. A source change requires Save and Apply.
 
 Source attribution and the pinned dataset provenance are available in
 [Data sources and attribution](../legal/DATA_SOURCES.md) and the packaged
 `THIRD_PARTY_NOTICES/NOTICE.txt`. These are attribution statements, not a claim
 that the generator's license covers the dataset or grants redistribution rights.
 
-Automatic proxy routes require separately running compatible local services;
-their availability is not established by the data's presence or version.
+The bundled Anticensority proxy routes require compatible local services.
+Antifilter and Antizapret can use the user's configured proxies. The presence
+of the data does not establish that a proxy is reachable.
 A user-requested connection check uses an eligible explicit-Proxy origin,
 omits website credentials/referrer, does not follow redirects and discards the
 body. A matching proxy can still request configured proxy credentials. Limited
@@ -166,10 +170,9 @@ not a public connectivity-test service. Source reproduction and package layout:
     **Clear results** should discard the capture. Repeat with a private tab
     and confirm capture is unavailable.
 
-Record exact-package test results separately. The
-[screenshot gallery](../user/SCREENSHOTS.md#english) shows the
-candidate UI with synthetic sites. Check the listing against the actual XPI
-submitted for review.
+Record results for the exact XPI submitted for review. The [public gallery](../user/SCREENSHOTS.md#english)
+illustrates the published interface with synthetic sites. Check the candidate
+separately when its version or interface differs.
 
 ## Maintainer submission attachments
 

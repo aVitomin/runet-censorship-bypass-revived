@@ -5,9 +5,8 @@ version from `extension/src/templates-data.js`, exposed through explicit
 `chromium` and `firefox` contexts. The Chromium manifest template
 uses `storeVersion` without an added prefix. The current source version is read
 from these files; published versions and artifact hashes are recorded separately
-in [`release-current.json`](../release-current.json) and the version's release record.
+in [release metadata](../release-current.json) and the [current release record](../release/README.md).
 Local build output remains unsigned until processed by Mozilla.
-See the [channel status](../release/STORE_PUBLICATION_CHECKLIST.md#current-channel-status).
 Update the shared version and maintained manifests through the release process,
 without introducing an independent Firefox-only version.
 
@@ -31,14 +30,14 @@ npm --prefix $Project run release:firefox
 
 `release:firefox` performs two independent Firefox builds, runs the exact
 package allowlist/integrity verifier after each build, and compares both
-release sets byte for byte. It refuses a dirty tracked tree and refuses to
-overwrite an existing release output. It then writes:
+release sets byte for byte. It rejects tracked changes and nonignored untracked
+files, and refuses to overwrite an existing output. It writes the following files.
 
 - `extension/dist/firefox-release/runet-censorship-bypass-firefox-<version>.xpi` — unsigned
   release candidate with `manifest.json` at archive root;
 - the matching `.xpi.sha256` file;
-- `runet-censorship-bypass-firefox-<version>-source.zip` — all tracked source
-  files needed for review and reproduction, under one versioned root;
+- `runet-censorship-bypass-firefox-<version>-source.zip` — every tracked repository
+  file, including documentation and tests, under one versioned root
 - the matching source-archive `.sha256` file.
 
 The source root has the same `runet-censorship-bypass-firefox-<version>-source`
@@ -46,9 +45,10 @@ name as its archive. Checksums/source candidates remain local or in CI.
 Only the verified Mozilla-signed XPI is an end-user release download.
 
 Both archives use sorted entries, fixed ZIP timestamps, fixed file modes and
-the stored ZIP method. No generated profile, dependency directory, log,
-credential, signing key or local file is included. The source archive includes
-the exact `package-lock.json`; dependencies are restored only through npm.
+the stored ZIP method. Inspect the tracked tree before packaging. Keep private
+files, logs, credentials, signing keys and installed dependencies out of Git.
+The source archive includes the exact `extension/package-lock.json`. Restore
+dependencies with npm using the documented build procedure.
 The large provider table is named `anticensority-hosts-v1.data` so Mozilla's
 source-code linter does not parse a declarative 11.6 MiB artifact as source.
 Its bytes are JSON-compatible, human-reviewable and verified against the

@@ -1,22 +1,10 @@
 # Store publication checklist
 
-**Publication checklist.** Firefox Add-ons and locally installed desktop packages
-can ship independently of Chrome Web Store. Store submissions may proceed in parallel; review in one store does not block
-the other channels. This document grants no permission to bump
-versions, sign, tag, create releases, upload or submit store packages. Obtain
-separate maintainer authorization for those actions.
+Verify each distribution channel separately. The stores can review packages
+in parallel. Only publish, sign, create a tag or upload when the maintainer
+has authorized that operation. This checklist describes the process.
 
-[Release metadata](../release-current.json) records the latest verified public download for each browser and the current store versions.
-
-## Current channel status
-
-Checked on 2026-12-14 (Moscow). [Release record](../development/releases/1.3.0.md) · [Earlier verification](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/STORE_PUBLICATION_CHECKLIST.md)
-
-- [GitHub 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) is stable. Both public downloads matched the verified files.
-- [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) offers **1.3.0**, file **5398144**. Four permanent signed updates from 1.2.1 passed across restart. A separate Firefox update check downloaded and installed the same XPI in place. Both locales share six Russian screenshots with twelve localized captions and link to their corresponding GitHub gallery.
-- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) accepted **1.3.0** for automatic publication after review. The public listing and update service still offered [1.2.1](../development/releases/1.2.1.md) at the check. Verify the distributed CRX, both locales and artwork after approval.
-
-The remaining items are a procedure for each submission.
+[Current channel status](README.md#current-channel-status) · [Release metadata](../release-current.json) · [Release process](../development/RELEASE_PROCESS.md)
 
 ## Before any upload
 
@@ -38,7 +26,9 @@ The remaining items are a procedure for each submission.
 - [ ] Check deterministic rebuild evidence, archive root manifests, version,
   package allowlists, licenses, checksums and Firefox reviewer-source archive.
   Run the pinned Mozilla validator on the exact XPI as required by the release
-  process. No docs, screenshots, profiles, logs, tests or secrets in packages.
+  process. Exclude docs, screenshots and tests from installable packages.
+  The Firefox reviewer archive contains every tracked file, including tests and
+  public documentation. Exclude private material, logs and secrets from both.
 - [ ] Verify icons at packaged sizes and store-specific upload sizes. Confirm
   branding/publisher identity without implying affiliation with old upstream
   listings or claiming a verified homepage domain the publisher does not own.
@@ -59,12 +49,11 @@ The remaining items are a procedure for each submission.
 - [ ] Approve the [privacy notice](PRIVACY.md) against actual network/storage
   behavior. Distinguish local settings from proxy/source/check transmissions;
   preserve sensitive-export warnings and no-password/support-export claims.
-- [ ] After merge, verify the full [privacy notice](PRIVACY.md) on public main.
-  Confirm that the public Chrome privacy link still resolves to raw
-  `docs/release/PRIVACY.md`. Keep the older `docs/release/PRIVACY_1_0.md`
-  link serving the same notice. Check the AMO-hosted policy in Russian and
-  English separately from description links. Verify both public listings
-  without signing in after each approved dashboard change.
+- [ ] Verify the [privacy notice](PRIVACY.md) on public main. Follow the
+  actual privacy link in both Chrome listing locales and compare the
+  [raw policy](https://raw.githubusercontent.com/aVitomin/runet-censorship-bypass-revived/main/docs/release/PRIVACY.md)
+  to the maintained file. Check Mozilla’s hosted policy separately in both
+  languages. Verify both public listings signed out after dashboard changes.
 - [ ] Recheck repository, documentation, support, privacy and security links
   against the live listing and [current release metadata](../release-current.json). Verify support/private-report
   forms in the maintainer account; no report needs to be submitted as a test.
@@ -100,10 +89,10 @@ The remaining items are a procedure for each submission.
 
 ## Chrome Web Store — parallel channel
 
-- [ ] Review the current package’s PAC and proxy transport disclosures. The
-  [historical 1.0 reviewer notes](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/CHROME_REVIEWER_NOTES_1_0.md#pac-disclosure-and-publication-hold)
-  explain where Chromium evaluates downloaded PAC. Record any reviewer decision
-  against the exact submitted package.
+- [ ] Explain which sources supply PAC for Chromium to evaluate, when the
+  extension generates PAC from data, and what the selected proxy can see.
+  Check the [permission inventory](PERMISSIONS_AND_PRIVACY.md) and record
+  review decisions against the submitted package.
 - [ ] Use the authorized publisher account and correct extension identity.
   Upload the canonical Chromium ZIP with its manifest at archive root; record
   the exact artifact and checksum. Do not upload the source tree.
@@ -113,17 +102,17 @@ The remaining items are a procedure for each submission.
 - [ ] Complete the privacy dashboard: single purpose, every permission/host
   justification, user-data categories, remote PAC disclosure and Limited Use
   certifications. Publish the approved privacy policy URL first.
-- [ ] Upload the reviewed store icon, five 1280x800 screenshots and 440x280
-  promotional tile; verify current
-  [image requirements](https://developer.chrome.com/docs/webstore/images).
+- [ ] Check the [current image requirements](https://developer.chrome.com/docs/webstore/images).
+  Upload the reviewed icon and up to five 1280 × 800 screenshots per locale.
+  Check the shared 440 × 280 and 1400 × 560 promotional images when used.
 - [ ] Provide reviewer notes for the current package with its checksum, PAC disclosures
   and reproducible tests. Submit with authorization. Review results and smoke-test the accepted store package.
   Record the actual listing URL; do not invent one or link to a legacy package.
 
-## After approval and authorized publication
+## GitHub release
 
-- [ ] Confirm the approved store item/version is actually available in the
-  intended channel; signing, acceptance and public listing are distinct states.
+- [ ] Confirm the assets required for this release are ready. Verify each
+  store separately. Do not mark a pending update as available.
 - [ ] Create the approved version tag at the exact validated main SHA, following
   the release process. Do not move an existing published tag.
 - [ ] Create the GitHub release using that tag and canonical approved assets
@@ -132,32 +121,25 @@ The remaining items are a procedure for each submission.
   Upload installable packages only; keep SHA-256 values and exact filenames in a
   collapsed notes block, with checksum files retained in local/CI evidence.
   Download published assets again and verify contents/checksums before announcing.
-- [ ] Update `docs/release-current.json`, current-release README/user docs,
-  installation links and the final privacy policy coherently. This checklist
-  does not change them in advance. Re-run docs/link checks and require green CI.
-- [ ] Announce only confirmed capabilities and available channels, linking this
-  fork's actual release/store pages. Include known limitations and support links;
-  do not promise connectivity, anonymity, encryption or security protection.
-- [ ] Monitor support/review feedback without requesting secrets, raw browser
-  profiles or configuration exports in public issues.
 
 ## Release follow-through
 
-- [ ] Record public versions separately for Firefox, Chrome and manual downloads,
-  with the verification date. A publisher-reported pending review is not public availability.
-- [ ] Open both public listing locales. Read the actual screenshot pixels and
-  captions separately. Chrome has localized image sets. Firefox Add-ons uses
-  one Russian gallery with translated captions. Link to English UI screenshots
-  on GitHub in the English description. Check guide, support and privacy links.
-- [ ] For a signed Firefox update, compare the payload with the trusted artifact and
-  verify permanent update/restart with OFF, applied and pending settings preserved.
-  Test profiles must not overwrite browser proxy preferences during restart.
-- [ ] Update README, documentation index, installation, compatibility, release metadata
-  and existing release notes together. Refresh the dated checks in this document and in both store templates.
-  Preserve published tags and earlier assets.
-- [ ] When release communications are authorized, add one concise news comment with
-  verified channel status and reply to related implemented feature requests with
-  the version, instructions and remaining channel limitations. Check for duplicates
-  and record the published permalink in the handoff.
-- [ ] Keep unresolved channels or defects in the handoff with an explicit next step;
-  do not describe partial delivery as complete.
+- [ ] Check each public store version and actual download independently.
+  For Chrome, compare the distributed package with the submitted ZIP.
+  For Firefox, verify a signed update and restart over the preceding release,
+  preserving routing off, applied settings and pending changes. Do not reset
+  profile proxy preferences during restart.
+- [ ] Read the text inside each screenshot as well as its caption. Chrome
+  has localized sets. Firefox Add-ons uses one shared Russian gallery with
+  localized captions. Open the [English screenshots](../user/SCREENSHOTS.md#english)
+  from the English description. Check guide, support and privacy links.
+- [ ] Update the [current record](README.md), [metadata](../release-current.json),
+  installation instructions, README and existing release notes in place.
+  Before removing a path, check live inbound links from both stores, releases,
+  announcements and forms. Migrate those links first. Run the documentation
+  checks and require green CI. Preserve tags and download URLs.
+- [ ] Publish only the specific announcements or replies the maintainer
+  authorized. Check for duplicates and verify the resulting permalink.
+  Mention actual availability by channel. Keep unresolved channels explicit.
+- [ ] Keep feedback reports free of credentials, private URLs, browser profiles
+  and configuration exports. Record unresolved defects and the next check.

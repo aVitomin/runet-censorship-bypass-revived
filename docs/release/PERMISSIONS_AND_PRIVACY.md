@@ -5,7 +5,7 @@ This inventory covers the current desktop Chromium and Firefox manifests. Chromi
 Compare the tables with both packaged manifests when preparing a candidate.
 [Chromium manifest template](../../extension/src/chromium/manifest.tmpl.json) ·
 [Firefox manifest](../../extension/src/firefox/manifest.json) ·
-[Privacy notice](PRIVACY.md) · [Archived 1.0.2 inventory](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/v1.0.2/docs/release/PERMISSIONS_AND_PRIVACY_1_0.md)
+[Privacy notice](PRIVACY.md)
 
 ## API permissions — complete manifest inventory
 
@@ -13,7 +13,7 @@ Compare the tables with both packaged manifests when preparing a candidate.
 | --- | --- | --- | --- | --- |
 | `proxy` | Both | Apply or release the extension's browser routing configuration; Firefox also chooses per-request routes and guards inactive/unready routing. | Browser proxy ownership/settings; configured endpoints; Firefox destination/request information. | Does not supply a VPN service, read page bodies or upload browsing history to the developer. |
 | `storage` | Both | Keep settings, credentials, routing artifacts/references and restart/recovery state. | Local rules, proxy/source settings, credential records and operational metadata; Chromium also uses session request/auth bookkeeping. | No product cloud sync, website-cookie database access or developer backup upload. Not a claim of encrypted secret storage. |
-| `alarms` | Both | Restore scheduling after background restarts. Chromium refreshes PAC data and supervises relevant connection checks. Firefox checks the selected Anticensority or Antifilter dataset every 12 hours and can install validated changes when OFF or READY. | Schedule times, last-check/status records and an established Chromium health target. | No general activity timer or telemetry schedule. Data refresh does not enable routing or apply pending user settings. |
+| `alarms` | Both | Restore scheduling after background restarts. Chromium refreshes PAC data and supervises relevant connections. Firefox checks Antifilter when selected and otherwise Anticensority on a 12-hour schedule. Installation depends on source and state. | Schedule times, last check, status and a Chromium connection-check target. | Refresh does not enable routing or apply pending user edits. |
 | `notifications` | Both | Show localized attention/status notices and let the user open Options. | Fixed status/error categories and notification bookkeeping. | No advertising notifications, page-content collection or credential-bearing notification text. |
 | `webRequest` | Both | Bind request lifetimes to applied routing/auth settings, handle proxy challenges and clear retries/errors. After explicit Start, observe one normal tab in the optional Website resources page. | Browser request IDs, URLs/metadata, proxy challenger host/port and completion/error events. Firefox also requests response headers to recognize status 401 plus the `WWW-Authenticate` header name for bounded website-auth retries. | No request-body or request-header capture, page-content scraping or history database. The Firefox guard does not read or retain response-header values. Metadata access is still data handling. |
 | `dns` | Firefox only | Resolve a hostname when Antizapret needs an IP lookup for routing. | The configured DNS resolver can receive the hostname. | A required lookup that fails blocks the protected request. |
@@ -36,8 +36,8 @@ list the literal grants once per pattern, including overlaps.
 | Host permission | Target | Why present / user-visible purpose | Data accessed / sent | Not collected by this source fetch |
 | --- | --- | --- | --- | --- |
 | `<all_urls>` | Both | Route/authenticate user-selected normal web destinations. Firefox's request guard and proxy decisions require coverage; Chromium also supports user-chosen PAC hosts and connection checks. | Request metadata/destinations, current-site host, matching proxy challenges; permitted source/check requests. | No injected analytics or bulk page-content/history upload. Does not override browser restrictions on privileged pages. |
-| `https://p.thenewone.lol:8443/*` | Chromium | Primary built-in Antizapret PAC endpoint. | PAC download and ordinary connection metadata. | No upload of local rule lists or proxy passwords. |
-| `https://e.cen.rodeo:8443/*` | Chromium | First fallback for the built-in Antizapret PAC. | PAC body, cache validators and ordinary fetch/connection metadata visible to that server. | No upload of local rule lists or proxy-password records. |
+| `https://p.thenewone.lol:8443/*` | Chromium | Primary built-in Antizapret PAC endpoint. | Ordinary request metadata and possible cache validators. Chromium downloads the PAC. | The primary PAC URL rejects redirects. No upload of local rules or proxy passwords. |
+| `https://e.cen.rodeo:8443/*` | Chromium | First fallback for the built-in Antizapret PAC. | Ordinary connection metadata and possible cache validators when downloading PAC. | A redirect can contact another server before final URL validation. No upload of rules or proxy passwords. |
 | `https://antizapret.prostovpn.org/*` | Chromium | Built-in Antizapret fallback PAC host. | Same source-fetch data as above. | No upload of local rule lists or proxy-password records. |
 | `https://antizapret.prostovpn.org:8443/*` | Chromium | Alternate configured Antizapret endpoint. | Same source-fetch data as above. | No upload of local rule lists or proxy-password records. |
 | `https://antizapret.prostovpn.org:18443/*` | Chromium | Alternate configured Antizapret endpoint. | Same source-fetch data as above. | No upload of local rule lists or proxy-password records. |
@@ -94,11 +94,13 @@ the final submission still needs maintainer review against the exact package.
 - Support exports include the export time, environment, status and a summary of saved and verified active settings using fixed source identifiers and routing flags. They omit site rules, endpoints, credentials and raw network logs. Users review the report before sharing it.
 - Import itself performs no network activity. It does not imply that an already
   active browser stops its independent routing, source refresh or health checks.
-- Source servers and health-check targets receive ordinary network metadata.
-  Firefox periodically checks Anticensority or Antifilter and fetches Antizapret on request;
-  Chromium refreshes PAC sources and runs relevant automatic health checks.
-  Firefox's unconfigured signed channel is separate from its enabled HTTPS
-  data channel.
+- Source servers and connection-check targets receive ordinary network metadata.
+  Firefox uses the applied source while routing is on and the saved choice
+  while off. Scheduled checks use Antifilter for that source. Checks may
+  still contact Anticensority in manual and local Antizapret modes.
+  Firefox retrieves Antizapret rules on request. The unconfigured signature
+  channel is separate from the enabled HTTPS data channel. Chromium refreshes
+  PAC sources. Its browser PAC engine can make DNS queries.
 - Website cookies/credentials are omitted from connection-check fetches. Proxy
   authentication can still occur; Chromium redirects can contact other origins.
 - Local operational origins/endpoints exist; “no browsing-history service” is
@@ -107,9 +109,8 @@ the final submission still needs maintainer review against the exact package.
   analytics service. Chrome requires disclosure even for locally processed data:
   [User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/).
 
-The [historical feature inventory](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/release/FEATURE_INVENTORY_1_0.md#implementation-evidence) lists
-the implementation paths supporting these disclosures. Verify the final package
-and user-facing consent text together before submission.
+Before submission, check both packaged manifests, the actual request paths
+and the user-facing consent text against these disclosures.
 
 ## Optional data source and website resources
 

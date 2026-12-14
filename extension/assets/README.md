@@ -24,20 +24,16 @@ The Firefox reviewer source archive is separate from the installed XPI.
 
 ## Notice provenance
 
-### Retired Chromium compatibility assets
+### Emoji icon font
 
-#### Emoji icon font
-
-The former font and the
-[archived SVG authoring sources](../../docs/legacy/assets/icon-font-sources/)
-were introduced together in legacy commit
-`653d415bee3200364d396cc65b0b0896d85dbc6d`.
+The former font and its SVG authoring sources came from
+[the original import](https://github.com/anticensority/runet-censorship-bypass/tree/653d415bee3200364d396cc65b0b0896d85dbc6d/extensions/chromium/runet-censorship-bypass/assets).
 The [MIT text](licenses/EMOJI-MIT.txt) retains the copyright and permission
 notice published in the
 [upstream README](https://github.com/jslegers/emoji-icon-font/blob/master/README.md).
 That README also credits Icomoon, Wikimedia and Open Sans inputs.
 
-#### Chromium stylesheet and image
+### Chromium stylesheet and image
 
 The former stylesheet was adapted from Chromium's
 [extension.css](https://github.com/chromium/chromium/blob/58.0.3029.110/extensions/renderer/resources/extension.css).

@@ -60,6 +60,32 @@ test('documentation preflight checks a renamed guide and new files without stagi
   ]);
   write('report.md', '[guide](<new guide.md>#guide)');
   assert.deepEqual(findings(), baseline);
+  // The paths stay fixed when the release changes. Keep immutable historical references valid.
+  fs.mkdirSync(path.join(root, 'docs', 'user'), { recursive: true });
+  const repo = 'aVitomin/runet-censorship-bypass-revived';
+  const page = 'docs/user/SCREENSHOTS.md';
+  const web = `https://github.com/${repo}/blob/main/${page}`;
+  const raw = `https://raw.githubusercontent.com/${repo}/main/${page}`;
+  write(page, '# Screenshots 1.3.0\n## English');
+  write('report.md', `[English](${web}#english)\n${raw}\n[Old](https://github.com/${repo}/blob/v1.0.0/docs/old.md)`);
+  const current = findings();
+  assert.ok(current.every((line) => baseline.includes(line)));
+  write(page, '# Screenshots 2.0.0\n## English');
+  assert.deepEqual(findings(), current);
+  write(page, '# Screenshots');
+  assert.ok(findings().some((line) => line.includes('heading anchor does not exist')));
+  write('report.md', raw.replace('SCREENSHOTS', 'Screenshots'));
+  assert.ok(findings().some((line) => line.includes('incorrect filename case')));
+  write('report.md', web.replace('/main/', '/development/'));
+  assert.ok(findings().some((line) => line.includes('default branch is main')));
+  fs.mkdirSync(path.join(root, '.github'));
+  write('.github/links.yml', `url: ${raw.replace('SCREENSHOTS', 'GONE')}`);
+  const copies = ['docs/PRIVACY_1_0.md', 'docs/user/Guide.1.2.0.md', 'docs/legacy/README.md'];
+  fs.mkdirSync(path.join(root, 'docs', 'legacy'));
+  for (const copy of copies) write(copy, '# Duplicate');
+  const stale = findings();
+  assert.ok(stale.some((line) => line.includes('links.yml') && line.includes('GONE.md')));
+  assert.equal(stale.filter((line) => line.includes('stable documentation path')).length, copies.length);
   assert.deepEqual(git('ls-files', '--stage', '-z'), index);
 });
 

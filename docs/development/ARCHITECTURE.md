@@ -2,9 +2,8 @@
 
 Maintained `main` has separate Chromium and Firefox Manifest V3 runtimes and
 browser-neutral modules under `extension/src/shared`. Both targets use the
-`extension` npm root. MV2 is available only through Git history or the frozen
-development branch. See [Firefox architecture](FIREFOX_ARCHITECTURE.md) for its
-event page, proxy floor and recovery model.
+`extension` npm root. See [Firefox architecture](FIREFOX_ARCHITECTURE.md)
+for its event page, proxy floor and recovery model.
 
 <a id="общие-контракты-и-упаковка"></a>
 
@@ -20,8 +19,8 @@ Gulp defines consumers; the input directory alone does not establish ownership.
 
 | Input | Chromium | Firefox |
 | --- | --- | --- |
-| `src/shared` background modules | Configuration transfer, declarative datasets, streaming domain import, Antifilter and candidate storage | Same groups plus routing contract and provider dataset state; explicit allowlist |
-| `src/shared` UI | Themes, site resources and data freshness | Same modules and styles |
+| `src/shared` background modules | Routing contract, Antizapret parser, configuration transfer, declarative datasets, streaming domain import, Antifilter and candidate storage | Same groups plus provider dataset state, using an explicit allowlist |
+| `src/shared` UI | Theme, popup and setup styles, website resources and data freshness | Corresponding shared scripts and styles |
 | `src/assets/icons` | Shared product icons | Explicitly selected shared icons |
 
 Shared background files become `background/common`; UI files become
@@ -256,10 +255,11 @@ Candidate order is own proxies, local Tor, Tor Browser, WARP. Safe defaults enab
 provider proxies, restrict own proxies to own sites, and disable Direct replacement
 and `noDirect` without opt-in.
 
-Both popups use the packaged `shared/routing-contract.js` matcher to find
-enabled covering rules even when a public suffix update changes the suggested
-domain. Chromium checks both exceptions and rules. Within the winning action
-the closest pattern is displayed. Multiple matches require individual review
+Each background uses the packaged `background/common/routing-contract.js`
+matcher to identify enabled covering rules, even if a public suffix update
+changes the suggested domain. The popup reads that result from the background.
+Chromium checks both exceptions and rules. The closest pattern for the winning
+action is displayed. Multiple matches require individual review
 in Site rules. A differing pending Saved rule is displayed separately from
 Effective. Confirm the original wildcard before replacing or removing it.
 Changes retain disabled rows and unrelated patterns. A new domain rule
@@ -300,7 +300,7 @@ targets. Default is system. The preference lives only in extension-page
 pages through `storage` events. It is outside routing export, Saved/Effective and
 background RPC. Unavailable storage leaves a temporary theme and a save warning.
 
-Downloaded PAC stays data until handed to Chromium. Credentials remain local to
-auth and outside PAC/UI/logs. Diagnostics redact bodies, private URLs and reusable
-secrets. See [historical audits](../legacy/audits/) and the dated
-[performance audit](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/audits/PERFORMANCE_AUDIT.md). Use the current test matrix for release validation.
+Downloaded provider PAC stays data in the extension until handed to Chromium.
+Credentials are available to the matching authentication handler and stay out
+of generated PAC, ordinary status and logs. Diagnostics redact bodies, private
+URLs and reusable secrets. Use the [test matrix](TESTING.md) to check changes.
