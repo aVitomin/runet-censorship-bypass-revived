@@ -21,10 +21,11 @@ alone does not authorize installation, an upgrade or publication.
 - Inspect the complete lock delta: resolved URLs, integrity, lifecycle flags,
   transitive/optional additions and removals. Reject unexplained git/file/URL
   sources, registry/ownership changes and integrity churn.
-- The root's 168-hour baseline and reviewed exact-version exception apply.
-  Record an accepted early release in `scripts/reviewed-dependencies.json`,
-  bound to version/integrity/source/checks/rationale. Do not request another age
-  exception for an already authorized and satisfactorily reviewed update.
+- Apply the [review policy](../../../AGENTS.md#hard-supply-chain-invariants).
+  Record an early decision once for the exact archive. Check the source
+  commit, publication and review times, and every affected lock slot.
+  Reassess new advisories or use outside the reviewed scope. Do not request
+  a second age waiver for an approved and fully reviewed release.
 - For Actions, verify the full SHA against the official release and inspect the
   executable bundle/dependencies; minimize permissions and disable checkout
   credentials unless write access is required.
@@ -38,6 +39,8 @@ For package/lock changes, after review:
 
 ```powershell
 $Project = '.\extension'
+# Supply the verified target base. Without it the local verifier checks static inputs only.
+$env:SUPPLY_CHAIN_BASE_SHA = git rev-parse origin/main
 node .\scripts\verify-supply-chain.mjs
 node --test .\scripts\verify-supply-chain.test.mjs
 npm ci --prefix $Project --ignore-scripts

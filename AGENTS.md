@@ -84,13 +84,22 @@ Language cleanup must not rename stored keys, change stable APIs or alter behavi
 Use `$dependency-review` for package/lock, vendored code, dependency-manager,
 or GitHub Action changes. Prefer existing/platform APIs. Use only dependencies
 whose exact selected release has a satisfactory source and security review.
-Popularity and age are supporting signals, never approval by themselves.
-For a well-established package with verified source, maintainers, signatures,
-provenance and reviewed changes, a documented exact-version review may permit
-an update before 168 hours. Record applicable CI approvals in
-`scripts/reviewed-dependencies.json`, bound to the locked version and integrity.
-Unfamiliar or insufficiently reviewed releases retain the 168-hour baseline;
-waiting alone does not make them acceptable. Stop on unresolved risk.
+Review the whole lock delta before installation, including development tools,
+transitive and optional packages, and overrides. New names, ownership changes
+and broader uses require a fresh review regardless of age. Build tools run
+in CI and can affect both packages.
+
+A satisfactory review of an established package's exact release permits
+immediate use. For early adoption, record the version, integrity and evidence
+once in [the review list](scripts/reviewed-dependencies.json). Reuse it for
+unchanged bytes in the same scope. A different version, source, digest or
+use requires a new decision. Leave expired records in Git history.
+
+Without a matching review, CI uses a 168-hour fallback from registry
+publication. This does not delay Dependabot proposals. Age alone never proves
+safety. Stop on unresolved risk even after the time window. A bot proposal or
+a complete record cannot replace a maintainer's review of the evidence.
+
 Verify registry/source identity, license, ownership, lifecycle scripts,
 integrity, and the complete lock delta before installation. Reject unexplained non-registry sources or integrity/ownership
 changes. Pin Actions to verified full SHAs with least privilege and checkout

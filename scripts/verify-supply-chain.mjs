@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TOOLING_ROOT } from './repository-paths.mjs';
 
-export const MIN_VERSION_AGE_MS = 168 * 60 * 60 * 1000;
+const FALLBACK_HOURS = 168;
+export const MIN_VERSION_AGE_MS = FALLBACK_HOURS * 60 * 60 * 1000;
 export const AUTHORITATIVE_PACKAGE = TOOLING_ROOT;
 export const DEPENDENCY_REVIEWS_PATH = 'scripts/reviewed-dependencies.json';
 
@@ -355,8 +356,9 @@ async function registryPublicationTime(name, version) {
 
 // This record preserves a maintainer's exact-version review. It is not an
 // automatic reputation score or proof that the recorded review was sufficient.
-export function validateDependencyReviews(document, lockfile) {
-  const reviewed = new Set();
+export function validateDependencyReviews(document, lockfile, now = Date.now()) {
+  const reviewed = new Map();
+  const seen = new Set();
   if (document?.schemaVersion !== 1 || !Array.isArray(document.reviews)) {
     throw new SupplyChainVerificationError(['Dependency reviews must use schemaVersion 1 and a reviews array']);
   }
@@ -365,19 +367,23 @@ export function validateDependencyReviews(document, lockfile) {
   const selections = lockedSelections(lockfile);
   for (const entry of document.reviews) {
     const key = `${entry?.name}@${entry?.version}`;
+    const reviewedAt = Date.parse(entry?.reviewedAt);
     const matching = selections.filter(({name, version}) => name === entry?.name && version === entry?.version);
     if (!packageNamePattern.test(entry?.name ?? '') ||
-        !exactVersionPattern.test(entry?.version ?? '') || reviewed.has(key) ||
-        !matching.length || !integrityPattern.test(entry.integrity ?? '') ||
+        !exactVersionPattern.test(entry?.version ?? '') || seen.has(key) ||
+        !integrityPattern.test(entry.integrity ?? '') ||
         matching.some((selected) => selected.integrity !== entry.integrity ||
           selected.resolved !== registryTarball(entry.name, entry.version)) ||
         !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/commit\/[0-9a-f]{40}$/u.test(entry.source ?? '') ||
-        typeof entry.reviewedAt !== 'string' || !Number.isFinite(Date.parse(entry.reviewedAt)) ||
+        typeof entry.reviewedAt !== 'string' || !Number.isFinite(reviewedAt) || reviewedAt > now ||
+        (!matching.length && now - reviewedAt < MIN_VERSION_AGE_MS) ||
         typeof entry.reason !== 'string' || entry.reason.trim().length < 40 ||
         !Array.isArray(entry.checks) || !requiredChecks.every((check) => entry.checks.includes(check))) {
       throw new SupplyChainVerificationError([`Invalid or stale dependency review for ${key}; exact locked identity, source and complete review evidence are required`]);
     }
-    reviewed.add(key);
+    seen.add(key);
+    // A retired selection past the fallback window has no authority over a new release.
+    if (matching.length) reviewed.set(key, reviewedAt);
   }
   return reviewed;
 }
@@ -385,7 +391,7 @@ export function validateDependencyReviews(document, lockfile) {
 export async function verifyPublicationAges(selections, {
   reviewTime = new Date(),
   getPublicationTime = registryPublicationTime,
-  reviewedVersions = new Set(),
+  reviewedVersions = new Map(),
 } = {}) {
   const reviewTimestamp = reviewTime instanceof Date
     ? reviewTime.getTime()
@@ -410,14 +416,23 @@ export async function verifyPublicationAges(selections, {
     }
     const publicationTimestamp = Date.parse(publicationValue);
     const ageMilliseconds = reviewTimestamp - publicationTimestamp;
-    const reviewed = reviewedVersions.has(`${selection.name}@${selection.version}`);
+    const key = `${selection.name}@${selection.version}`;
+    const reviewedAt = reviewedVersions.get(key);
+    const reviewed = reviewedAt !== undefined;
     if (ageMilliseconds < 0) {
       errors.push(`${selection.name}@${selection.version}: publication timestamp is in the future`);
       continue;
     }
-    if (ageMilliseconds < MIN_VERSION_AGE_MS && !reviewed) {
-      const ageHours = Math.floor(ageMilliseconds / (60 * 60 * 1000));
-      errors.push(`${selection.name}@${selection.version}: selected version is ${ageHours} hours old; 168 full hours are required without a verified exact-version dependency review`);
+    if (reviewed && (!Number.isFinite(reviewedAt) ||
+        reviewedAt < publicationTimestamp || reviewedAt > reviewTimestamp)) {
+      errors.push(`${key}: review predates publication or is later than the verification time`);
+      continue;
+    }
+    if (!reviewed && ageMilliseconds < MIN_VERSION_AGE_MS) {
+      const eligible = new Date(publicationTimestamp + MIN_VERSION_AGE_MS).toISOString();
+      const hours = Math.floor(ageMilliseconds / (60 * 60 * 1000));
+      errors.push(`${key}: ${hours}h since publication. Record a verified exact-version review in ${DEPENDENCY_REVIEWS_PATH} ` +
+        `or retry at ${eligible} (${FALLBACK_HOURS} full hours)`);
       continue;
     }
     results.push({
@@ -559,8 +574,8 @@ async function main() {
   const reviewedVersions = fs.existsSync(reviewPath)
     ? validateDependencyReviews(JSON.parse(fs.readFileSync(reviewPath, 'utf8')),
       summary.documents.get(AUTHORITATIVE_PACKAGE).lockfile)
-    : new Set();
-  console.log(`Recorded exact-version dependency reviews: ${reviewedVersions.size}.`);
+    : new Map();
+  console.log(`Matching exact-version dependency reviews: ${reviewedVersions.size}.`);
 
   const baseSha = resolveDependencyReviewBase(process.env.GITHUB_EVENT_NAME, process.env.SUPPLY_CHAIN_BASE_SHA);
   if (baseSha) {
@@ -574,7 +589,10 @@ async function main() {
       console.log('Dependency age verification passed: no newly selected locked releases; registry was not queried.');
     } else {
       const ages = await verifyPublicationAges(changedSelections, {reviewedVersions});
-      console.log(`Dependency age verification passed for ${ages.length} newly selected locked release(s): ${ages.map((item) => `${item.name}@${item.version} (${item.ageHours}h)`).join(', ')}.`);
+      for (const item of ages) {
+        const pathTaken = item.reviewed ? 'exact review' : 'age fallback';
+        console.log(`${item.name}@${item.version}: ${pathTaken} (${item.ageHours}h since publication).`);
+      }
     }
   } else {
     console.log('Dependency age verification not requested: no local base SHA was supplied.');
