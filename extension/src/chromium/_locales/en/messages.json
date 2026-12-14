@@ -625,16 +625,16 @@
     "message": "An advanced routing setting needs attention. Open Settings for details."
   },
   "actionTitleLoading": {
-    "message": "Checking Firefox routing…"
+    "message": "Checking routing…"
   },
   "actionTitleExternal": {
     "message": "Proxy settings are controlled by another extension or browser policy. Open the extension for recovery steps."
   },
   "actionTitleApplying": {
-    "message": "Turning on Firefox routing…"
+    "message": "Applying routing settings…"
   },
   "actionTitleClearing": {
-    "message": "Turning off Firefox routing…"
+    "message": "Turning off routing…"
   },
   "actionTitleRefreshing": {
     "message": "Updating routing data…"
@@ -643,13 +643,13 @@
     "message": "Checking configured connection…"
   },
   "actionTitleOff": {
-    "message": "Routing off. Firefox uses its underlying proxy settings."
+    "message": "Routing is off. The browser uses its usual proxy settings."
   },
   "actionTitleStale": {
     "message": "Extension proxy is on — Saved settings are newer than active routing rules. Open the extension to apply."
   },
   "actionTitleError": {
-    "message": "Firefox routing needs attention. Open the extension for details."
+    "message": "Routing needs attention. Open the extension for details."
   },
   "actionTitleControlError": {
     "message": "Extension proxy state could not be confirmed. Open the extension to check again."

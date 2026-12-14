@@ -459,6 +459,10 @@ Mocha.describe('Chromium action presentation model', function() {
           Chai.expect(CATALOGS.ru[key].message).to.not.match(
               /\b(?:Extension proxy|Current site|Open the extension)\b/,
           );
+          for (const language of ['en', 'ru']) {
+            Chai.expect(CATALOGS[language][key].message, `${language} ${key}`)
+                .to.not.match(/firefox/i);
+          }
           Chai.expect(CATALOGS.en[key].message.length).to.be.at.most(140);
           Chai.expect(CATALOGS.ru[key].message.length).to.be.at.most(150);
         }
