@@ -347,6 +347,12 @@ h1, h2, h3, p, dl, dd, fieldset {
 }
 
 @media (forced-colors: active) {
+  .popup-header .settings-button:enabled {
+    background-color: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+
   .route-option input:checked + span { outline: 2px solid Highlight; outline-offset: -2px; }
   .route-option input:focus-visible + span { outline: 2px dashed CanvasText; outline-offset: 1px; }
   .site-card .pill::before, .popup-control-status .card-title::before { background: CanvasText; }

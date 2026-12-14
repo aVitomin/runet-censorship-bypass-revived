@@ -504,6 +504,12 @@ dd {
 }
 
 @media (forced-colors: active) {
+  .setup-actions button:not(.primary):enabled {
+    background-color: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+
   .options-nav a[aria-current="page"] {
     color: LinkText;
     outline: 1px solid LinkText;

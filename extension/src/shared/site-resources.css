@@ -107,6 +107,12 @@ label.resource-domain { cursor: pointer; }
 }
 
 @media (forced-colors: active) {
+  button.resource-quiet:enabled {
+    background-color: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+
   button.resource-primary:enabled { border-color: Highlight; }
   :is(button, input, summary, h1[tabindex], h2[tabindex]):focus-visible { outline-color: Highlight; }
 }
