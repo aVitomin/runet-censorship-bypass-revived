@@ -87,13 +87,21 @@ dependency baseline. That commit must match the release tag recorded in
 
 Moving or deduplicating the same locked release requires no lookup. A source
 or integrity change for an existing release fails the gate before age review.
-The default is 168 hours. Earlier updates require a maintainer-authored exact
-name/version/integrity review in `scripts/reviewed-dependencies.json`, schemaVersion
-1 with `reviews`, source commit/date/rationale and checks for source, maintainers,
-license, contents, code-diff, registry-signature, provenance, advisories and lock-delta.
-CI checks completeness and byte binding. Registry metadata failures remain
-blocking. Popularity and age
-alone never establish safety.
+The [review policy](../../AGENTS.md#hard-supply-chain-invariants) applies
+to every selection. GitHub reviews dependency changes before the time check.
+The fallback reports the first eligible UTC time for each unreviewed archive.
+A verified record for an exact release removes that wait. Set
+`SUPPLY_CHAIN_BASE_SHA` to the actual PR base to test a local delta.
+An unqualified local run checks static inputs only.
+
+For early adoption, add a review under schemaVersion 1 in the
+[review list](../../scripts/reviewed-dependencies.json) with exact name, version,
+integrity, source commit, review time, rationale and all required checks.
+Verify source and ownership, archive contents, code changes, license,
+registry signatures, provenance, advisories and the complete lock delta.
+The verifier checks metadata and byte binding. It cannot authenticate the
+reviewer or judge whether the analysis was sufficient. Missing or future
+publication times still block CI. Prune expired records when updating the list.
 
 A package-root move requires reviewed tooling/CI/build updates. Base comparison
 recognizes only paired Git manifest/lock renames from one root with unchanged

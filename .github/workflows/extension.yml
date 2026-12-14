@@ -49,16 +49,16 @@ jobs:
           ./scripts/verify-supply-chain.test.mjs
           ./scripts/required-checks.test.mjs
 
-      - name: Verify supply-chain policy
-        env:
-          SUPPLY_CHAIN_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}
-        run: node ./scripts/verify-supply-chain.mjs
-
       - name: Review dependency changes
         if: ${{ github.event_name == 'pull_request' }}
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           show-openssf-scorecard: false
+
+      - name: Verify supply-chain policy
+        env:
+          SUPPLY_CHAIN_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}
+        run: node ./scripts/verify-supply-chain.mjs
 
       - name: Install extension dependencies
         run: npm ci --prefix "$PROJECT" --ignore-scripts

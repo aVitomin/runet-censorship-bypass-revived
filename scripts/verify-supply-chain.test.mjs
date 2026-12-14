@@ -162,7 +162,7 @@ test('age-checks new transitive and override selections once per release', async
       lookups.push({ name, version });
       return '2026-08-26T11:00:00Z';
     },
-  }), /@scope\/transitive@4\.5\.6: selected version is 1 hours old/u);
+  }), /@scope\/transitive@4\.5\.6: 1h since publication.*retry at 2026-09-02T11:00:00\.000Z/u);
   assert.deepEqual(lookups, [
     { name: '@scope/transitive', version: '4.5.6' },
     { name: 'new-transitive', version: '1.0.0' },
@@ -331,7 +331,9 @@ test('rejects a selected version 167h59m59s old', async () => {
     ),
     (error) => {
       assert.ok(error instanceof SupplyChainVerificationError);
-      assert.match(error.message, /168 full hours are required/u);
+      assert.match(error.message, /168 full hours/u);
+      assert.match(error.message, /2026-08-26T12:00:01\.000Z/u);
+      assert.match(error.message, /reviewed-dependencies\.json/u);
       return true;
     },
   );
@@ -340,7 +342,7 @@ test('rejects a selected version 167h59m59s old', async () => {
 function reviewedRelease(overrides = {}) {
   return {name: 'safe-package', version: '1.2.3', integrity,
     source: `https://github.com/example/safe-package/commit/${'a'.repeat(40)}`,
-    reviewedAt: '2026-08-26T10:00:00Z',
+    reviewedAt: '2026-08-26T11:00:00Z',
     reason: 'Established package update with unchanged ownership and reviewed code, contents and provenance.',
     checks: ['source', 'maintainers', 'license', 'contents', 'code-diff',
       'registry-signature', 'provenance', 'advisories', 'lock-delta'], ...overrides};
@@ -363,8 +365,43 @@ test('review cannot authorize changed bytes, stale versions, duplicates or incom
     [reviewedRelease({checks: ['source']})],
     [reviewedRelease(), reviewedRelease()],
   ]) {
-    assertSupplyChainFailure(() => validateDependencyReviews({schemaVersion: 1, reviews}, packageDocuments().lockfile), /Invalid or stale dependency review/u);
+    assertSupplyChainFailure(() => validateDependencyReviews({schemaVersion: 1, reviews},
+      packageDocuments().lockfile, Date.parse('2026-08-26T12:00:00Z')), /Invalid or stale dependency review/u);
   }
+});
+
+test('a review must follow publication and cannot be future-dated', async () => {
+  const {lockfile} = packageDocuments();
+  const now = Date.parse('2026-08-26T12:00:00Z');
+  const review = (reviewedAt) => validateDependencyReviews({
+    schemaVersion: 1, reviews: [reviewedRelease({reviewedAt})],
+  }, lockfile, now);
+  assertSupplyChainFailure(() => review('2026-08-26T12:00:01Z'), /review/u);
+  const input = [{name: 'safe-package', version: '1.2.3'}];
+  const options = {reviewTime: new Date(now), getPublicationTime: async () => '2026-08-26T11:59:30Z'};
+  await assert.rejects(verifyPublicationAges(input, {
+    ...options, reviewedVersions: review('2026-08-26T11:59:29Z'),
+  }), /predates publication/u);
+  const [accepted] = await verifyPublicationAges(input, {
+    ...options, reviewedVersions: review('2026-08-26T11:59:45Z'),
+  });
+  assert.equal(accepted.ageHours, 0);
+  assert.equal(accepted.reviewed, true);
+});
+
+test('an old record for a removed version never authorizes its replacement', async () => {
+  const now = Date.parse('2026-08-26T12:00:00Z');
+  const record = reviewedRelease({version: '1.2.2', reviewedAt: '2026-08-19T12:00:00Z'});
+  const document = {schemaVersion: 1, reviews: [record]};
+  const {lockfile} = packageDocuments();
+  assertSupplyChainFailure(() => validateDependencyReviews(document, lockfile, now - 1), /stale/u);
+  const reviewedVersions = validateDependencyReviews(document, lockfile, now);
+  assert.equal(reviewedVersions.size, 0);
+  await assert.rejects(verifyPublicationAges([{name: 'safe-package', version: '1.2.3'}], {
+    reviewTime: new Date(now), reviewedVersions, getPublicationTime: async () => '2026-08-26T11:59:59Z',
+  }), /168 full hours/u);
+  const altered = {schemaVersion: 1, reviews: [{...record, version: '1.2.3', integrity: 'sha512-different='}]};
+  assertSupplyChainFailure(() => validateDependencyReviews(altered, lockfile, now), /exact locked identity/u);
 });
 
 test('a nested selection can use a review bound to every copy of the exact release', () => {
@@ -374,13 +411,14 @@ test('a nested selection can use a review bound to every copy of the exact relea
   lockfile.packages[nested] = lockfile.packages[top];
   delete lockfile.packages[top];
   const document = { schemaVersion: 1, reviews: [reviewedRelease()] };
-  assert.deepEqual(validateDependencyReviews(document, lockfile), new Set(['safe-package@1.2.3']));
+  assert.deepEqual(validateDependencyReviews(document, lockfile),
+    new Map([['safe-package@1.2.3', Date.parse('2026-08-26T11:00:00Z')]]));
   lockfile.packages[top] = { ...lockfile.packages[nested], integrity: 'sha512-different=' };
   assertSupplyChainFailure(() => validateDependencyReviews(document, lockfile), /Invalid or stale dependency review/u);
 });
 
 test('review does not bypass missing, failed or future registry metadata', async () => {
-  const reviewedVersions = new Set(['safe-package@1.2.3']);
+  const reviewedVersions = new Map([['safe-package@1.2.3', Date.parse('2026-08-26T11:00:00Z')]]);
   for (const getPublicationTime of [async () => undefined, async () => '2026-08-27T12:00:00Z', async () => { throw new Error('offline'); }]) {
     await assert.rejects(verifyPublicationAges([{name: 'safe-package', version: '1.2.3'}], {
       reviewedVersions, reviewTime: new Date('2026-08-26T12:00:00Z'), getPublicationTime,
