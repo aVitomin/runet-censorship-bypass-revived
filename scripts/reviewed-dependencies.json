@@ -38,6 +38,44 @@
         "advisories",
         "lock-delta"
       ]
+    },
+    {
+      "name": "eslint",
+      "version": "10.17.0",
+      "integrity": "sha512-R1P81bAAOJ6qFbOHejCVcrTNSYJkXGLeCbl5Uv6nCUmJwZ5VhCMp/69aFerVxFLe2hfD14vudMFsI9JeLmoMgQ==",
+      "source": "https://github.com/eslint/eslint/commit/730fb46b00b2ab6dc1b977b685972d8b6389950a",
+      "reviewedAt": "2026-12-14T01:17:41Z",
+      "reason": "Development-only lint update. All 423 files in the signed npm tarball match the upstream release commit. No npm build attestation was published. Reviewed the rule, scope, token indexing, config and suppression changes. The only published dependency range change is eslint-scope. Maintainers, repository and MIT license are unchanged, with no install hooks. The exact lock delta contains only development packages. No matching advisory in the OSV and GitHub checks.",
+      "checks": [
+        "source",
+        "maintainers",
+        "license",
+        "contents",
+        "code-diff",
+        "registry-signature",
+        "provenance",
+        "advisories",
+        "lock-delta"
+      ]
+    },
+    {
+      "name": "eslint-scope",
+      "version": "9.1.3",
+      "integrity": "sha512-2xcpwhZm063GTeitwFjQM9AXfCFCNVJVMbvCmNbFs1H+Q8RTx/VkH3HvfvDmDAvg3xiThSTqZ7XcTMsLsHfitQ==",
+      "source": "https://github.com/eslint/js/commit/74c5949121d1d4d8a711711edb6635d79c4b9eb7",
+      "reviewedAt": "2026-12-14T01:17:41Z",
+      "reason": "Development-only scope analysis used by ESLint. The npm registry signatures and build provenance verify. Fifteen source files match the upstream commit. Reviewed the generated CommonJS bundle against the source changes, including the port of the esrecurse visitor and reuse of visitor keys. This accounts for removal of esrecurse and its types. Same maintainers and BSD-2-Clause license, no install hooks or runtime delta. No matching advisory in the OSV and GitHub checks.",
+      "checks": [
+        "source",
+        "maintainers",
+        "license",
+        "contents",
+        "code-diff",
+        "registry-signature",
+        "provenance",
+        "advisories",
+        "lock-delta"
+      ]
     }
   ]
 }
