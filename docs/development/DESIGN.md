@@ -1,11 +1,44 @@
-# Chromium / Firefox UI parity
+# RCB interface design and browser differences
 
-This matrix describes maintained behavior, not proof of QA for every release.
-`PARITY` is a shared workflow; `EQUIVALENT` is comparable behavior through different
-implementations; `IMPLEMENTATION_DIFFERENCE` is a current UI choice; `MISSING` is a
-feature not exposed by the target. Deliberate routing differences are explicit below.
-Shared Save/Apply does not imply identical browser APIs, storage or recovery.
-See [Firefox architecture](FIREFOX_ARCHITECTURE.md) and [Installation](../user/INSTALLATION.md).
+Use the [published UI](../user/SCREENSHOTS.md) as the visual reference for
+the [current release](../release/README.md). Check the candidate separately.
+The [browser matrix](#popup-and-controls) describes implementation differences.
+A shared workflow does not imply identical browser APIs, storage or recovery.
+
+## Identity and layout
+
+- Show **RCB** first, with *Revived* in a secondary position on the same line.
+  Use the localized expansion below. Store titles keep the full localized name.
+  Reuse the [shield artwork](DEVELOPMENT.md#icons). The red cross and green
+  check identify the two routes in the brand. Display live routing status
+  separately in words.
+- Start from the [shared palette](../../extension/src/shared/ui-theme.css).
+  Use the canvas, surface, text, accent, success, warning and error variables.
+  In the light theme, canvas, text and accent are `#f4f6fa`, `#142035` and
+  `#1e54b7`. In dark mode they are `#10141d`, `#f0f4fc` and `#99bfff`.
+  Preserve the system theme and use a label or shape in addition to color.
+- Use the existing [Chromium](../../extension/src/chromium/pages/shared/ui-tokens.css)
+  and [Firefox](../../extension/src/firefox/pages/shared/ui-tokens.css) tokens.
+  Both use Segoe UI Variable Text with system fallbacks, 12 px captions,
+  14 px body and controls, 17 px headings and 20 px titles. The spacing
+  scale is 4, 8, 12, 16, 24 and 32 px. Default controls are 40 px high.
+- The [shared popup](../../extension/src/shared/popup-surface.css) is a single
+  column. Wrap long hosts. Keep the active rule, pending edits and next action
+  distinguishable at narrow widths. Use [shared setup styles](../../extension/src/shared/options-setup.css)
+  for first run. Preserve focus when status changes and make errors actionable.
+
+## Visual acceptance
+
+Compare the same state, language, viewport and scale before and after a change.
+Use the [visual runner](TESTING.md#visual-layout-matrix) first. Check light,
+dark and system themes, keyboard focus, 200% zoom, long hostnames and the
+loading, disabled, empty, pending and error states. Record clipping, horizontal
+overflow and any inaccessible controls. Verify real toolbar behavior separately.
+Never present fixture traffic or a status icon as proof of a real network route.
+
+The tables distinguish shared behavior (`PARITY`), comparable outcomes
+(`EQUIVALENT`), intentional differences and absent controls. See
+[Firefox architecture](FIREFOX_ARCHITECTURE.md) for its source and recovery model.
 
 ## Popup and controls
 
@@ -48,8 +81,7 @@ See [Firefox architecture](FIREFOX_ARCHITECTURE.md) and [Installation](../user/I
 | Direct policy | Shared `replaceDirectWithProxy` / `noDirect`, also in manual mode | PARITY |
 | Notifications | Fixed localized control-loss/recovery/health alerts, cooldown and Maintenance link | EQUIVALENT; routine events silent |
 | About/version | Package version, local executable assets only | PARITY |
-| EN/RU | Follows browser locale | PARITY |
-| Built-in language selector | No independent preference | IMPLEMENTATION_DIFFERENCE; technically possible, not implemented |
+| UI language | Firefox follows the browser locale | Both targets support English and Russian. Chromium also offers Auto, English and Russian in Settings. |
 
 ## Routing and implementation limits
 
@@ -69,8 +101,3 @@ See [Firefox architecture](FIREFOX_ARCHITECTURE.md) and [Installation](../user/I
   fail-closed guarantee.
 - Fixed HTTPS checks establish provenance/format, not author signature. A separate
   unconfigured signed-manifest endpoint/key does not disable the HTTPS channel.
-
-The [0.0.4.0 visual gate](https://github.com/aVitomin/runet-censorship-bypass-revived/blob/90a5deb5619f3ce1dcfa7c274056ade38c1f52a6/docs/development/qa/CROSS_BROWSER_0.0.4_UX.md) covers its historical package,
-popup states and seven Options sections in EN/RU at 100/125/150%. It does not prove
-later source controls, Tor scopes, origin auth or update/recovery behavior.
-Release QA always belongs to the exact selected package.

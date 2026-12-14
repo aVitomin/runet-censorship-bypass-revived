@@ -11,9 +11,10 @@ files in any response.
    application is recorded.
 2. Repeat with one valid chunk followed by a pause longer than 30 seconds.
    Confirm the same result and that a later normal refresh succeeds.
-3. Serve chunked valid PAC data just over 16 MiB without `Content-Length`, then
-   with a falsely small length. Confirm both stop at the byte boundary and do
-   not replace the last valid cached PAC.
+3. Stream valid chunked PAC data just over 16 MiB without `Content-Length`.
+   Confirm the byte cap keeps the last valid cached PAC. Use controlled response
+   doubles for a falsely small declared size. A browser can stop reading at the
+   declared length before the extension sees any surplus bytes.
 4. Serve a declared length over 16 MiB. Confirm rejection occurs before the
    body is transferred. Then serve bodies exactly at and one byte above the
    limit and confirm only the exact-limit body is accepted.
@@ -30,9 +31,10 @@ files in any response.
    provider. Confirm
    ordered fallback reaches the valid URL and the error/popup surfaces expose
    no PAC text, URL query or fragment, or response details.
-8. During a stalled download, terminate and restart the service worker. Confirm
-   no partial artifact appears, the previous applied PAC remains represented
-   correctly, and a new valid refresh works.
+8. During a stalled download, force the worker to stop and then restart it.
+   Confirm no partial artifact appears, the previous applied PAC remains
+   represented correctly and a fresh valid download succeeds. For a separate
+   idle-suspension check, detach DevTools first.
 
 For each rejection, inspect the service-worker console, extension storage,
 IndexedDB artifacts, proxy settings/activity, and popup/options status. Record

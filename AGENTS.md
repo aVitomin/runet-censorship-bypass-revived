@@ -43,21 +43,20 @@ because a generic skill mentions it. Keep task history out of durable rules.
 Write code comments, agent/skill instructions, contributor guides, PR templates
 and maintained developer documentation in English. Keep user-facing content in
 its intended language and update both supported UI locales when behavior changes.
-Preserve licenses, quoted evidence, historical release/audit records, Unicode test
-fixtures and persistent identifiers. Language cleanup must not rename stored keys
-or stable APIs, alter behavior, or rewrite published history.
+Preserve licenses, quoted evidence, tagged source, published artifacts,
+Unicode fixtures and persistent identifiers. Preserve older editions through Git.
+Language cleanup must not rename stored keys, change stable APIs or alter behavior.
 
 - The only npm root is `extension`
   (`$Project`). Run commands from the repository root in PowerShell and never
-  run root npm install/scripts. If dependencies are missing, use
-  `npm ci --prefix $Project`.
+  run root npm install/scripts. If a reviewed dependency install is needed,
+  use `npm ci --prefix $Project --ignore-scripts` as in CI.
 - Chromium (`extension/src/chromium`) and Firefox (`extension/src/firefox`)
   are equal supported Manifest V3 targets. Browser-neutral modules live in
   `extension/src/shared`; shared product assets are in `extension/src/assets`;
   repository-only build helpers/tests are in `extension/src/tooling`. Inspect
   consumers rather than inferring ownership from a browser source location.
-  MV2 is historical; use Git history or the frozen development branch rather
-  than rebuilding it on `main`.
+  MV2 is available through Git history. Do not rebuild it on `main`.
 - Use `chromium` and `firefox` for browser targets and new artifact names.
   Manifest V3 is shared technology, not a third target or a synonym for Chromium.
   Both targets share a release version; store publication dates may differ.
@@ -76,9 +75,9 @@ or stable APIs, alter behavior, or rewrite published history.
 - Build output, `dist`, `node_modules`, coverage, archives, profiles, logs,
   `.tmp`, and `.local` are generated/local-only. Do not broadly inspect
   minified vendor files or recreate the removed nested Options package.
-- Preserve unrelated work and `docs/legacy/**`. Prefer the smallest complete
-  change; avoid broad formatting and lockfile churn. Never commit, push,
-  publish, upload, tag, or release without separate authorization.
+- Preserve unrelated work, attribution and provenance. Avoid broad formatting
+  and lockfile churn. Never commit, push, publish, upload, tag or release without
+  separate authorization.
 
 ## Hard supply-chain invariants
 
@@ -187,14 +186,19 @@ before refactoring; size, age or a missing text reference alone does not prove
 code or an asset is unused. Preserve licenses, provenance and unrelated work.
 Keep instruction changes focused on durable rules, not a growing task history.
 
-Update current documentation when installation, behavior, browser support,
-privacy/security, developer commands, architecture, or release procedure
-changes. Use current fork links; upstream links are attribution/history. README
-describes the latest published release. For new untracked Markdown, ensure docs
-validation includes it without staging the real index.
-Use `docs/release-current.json` and release records for changing publication facts;
-engineering guides should link to them instead of repeating a mutable version or
-store status. Recheck developer navigation and module/package maps after changes.
+When behavior, privacy, installation or development steps change, update
+the existing page for that subject. Use the [documentation index](docs/README.md)
+and [release record](docs/release/README.md). README describes the latest
+published downloads. Verify changing channel facts against
+[release metadata](docs/release-current.json) and live services.
+
+Keep guide, policy, permissions and [screenshot](docs/user/SCREENSHOTS.md)
+addresses independent of the version. Do not add a per-release copy or an
+archive tree. For a historical citation, use a release or a commit that
+contains the exact old material. Before retiring a path, check and migrate
+links from the stores, release pages, announcements, forms and local tools.
+Verify the destinations and language anchors before removing the old path.
+The docs gate includes new, non-ignored files without staging.
 
 Before handoff, review the complete relevant diff, run the applicable final
 gate, and confirm no generated/profile/secret material is staged or packaged.

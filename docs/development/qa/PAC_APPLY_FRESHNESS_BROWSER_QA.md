@@ -16,13 +16,16 @@ page-visible errors or logs.
   A must finish as stale and make no proxy-settings write.
 - Pause at the same boundary and clear proxy settings. Clear must win and remain
   the final browser state.
-- Start a newer refresh while an older apply is paused, then finish them in both
-  orders. The newer cooked PAC must be the only final applied value.
+- Pause a manual Apply and trigger a scheduled refresh. Verify that refresh
+  waits for Apply to finish, then rechecks ownership, revision and Effective.
+  Repeat during Clear. Test concurrent internal preparation separately from
+  this serialized user workflow.
 - Pause an old `settings.set` callback, request a newer apply and then a clear in
   separate runs, and release the old callback. It must not record old success;
   the newer operation must remain final.
-- Let another test extension take proxy control at the final boundary. The PAC
-  write must be rejected with no silent success.
+- Transfer control to another test extension before the final live ownership
+  read. Expect rejection with no PAC write. Record later native changes
+  separately because the check and browser write are not atomic.
 - Repeat takeover while `settings.set` is pending. The post-callback live-control
   check must report lost control rather than an applied state, and a later apply
   must work after control is released.

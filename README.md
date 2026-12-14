@@ -11,16 +11,16 @@
 | Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.2.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
 | Firefox для компьютера | [Firefox Add-ons · 1.3.0](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) | [Подписанный Firefox XPI · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi) |
 
-На 13 декабря 2026 года (UTC) версия 1.3.0 проходит проверку в Chrome Web Store. Если вы установили расширение из магазина, дождитесь обновления в браузере. Распакованную сборку Chromium нужно обновлять вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0).
+На 14 декабря 2026 года (UTC) Chrome Web Store выдаёт 1.2.1. Версия 1.3.0 отправлена на проверку. Если вы установили расширение из магазина, дождитесь обновления в браузере. Распакованную сборку Chromium нужно обновлять вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0).
 
 По требованиям к API расширению нужен Chromium 108 или Firefox 140 и новее. Точные минимальные версии отдельно не запускали. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
 
 ## Быстрый старт
 
 1. Установите расширение и закрепите его значок. В Firefox [разрешите работу в приватных окнах](SUPPORT.md#firefox-private-windows), чтобы расширение могло управлять прокси в браузере.
-2. Откройте **Настройки → Обзор** через значок расширения и выберите источник правил. Онлайн-источник Antizapret в Chromium может использовать прокси провайдера. Для Antizapret в Firefox и Antifilter в обоих браузерах настройте своё прокси-подключение. [Как выбрать источник](docs/user/GUIDE.md#первый-запуск).
-3. Сохраните настройки. Проверьте все сохранённые изменения и нажмите **Применить**.
-4. Откройте сайт и нажмите значок расширения. Проверьте режим и область правила. Для одного хоста выберите **Только этот хост** в Chromium или **Точный хост** в Firefox. После применения обновите вкладку.
+2. Откройте **Настройки → Обзор**. [Выберите источник правил](docs/user/GUIDE.md#первый-запуск). В Chromium онлайн-источник Antizapret может использовать прокси провайдера. Для Antizapret в Firefox и Antifilter в обоих браузерах нужно своё подключение.
+3. Сохраните настройки, проверьте все ожидающие изменения и нажмите **Применить**.
+4. Откройте нужный сайт и нажмите значок расширения. Сверьте имя сайта и действующий режим. Если поменяли правило, примените его и обновите вкладку.
 
 ## Как пользоваться
 
@@ -30,7 +30,7 @@
 - **Через прокси** использует подходящее настроенное подключение.
 - **Напрямую** обходит прокси расширения для выбранного сайта.
 
-Сохраните изменения в настройках. Чтобы новые правила начали действовать, нажмите **Применить**.
+[Добавить свой прокси](docs/user/GUIDE.md#добавить-свой-прокси) · [Перенести настройки](docs/user/GUIDE.md#перенести-настройки-или-обратиться-за-помощью)
 
 ## Интерфейс
 
@@ -44,7 +44,7 @@
 
 Статус панели показывает, управляет ли расширение маршрутизацией. Доступность сайта зависит от выбранных правил, источника и подключения.
 
-[Сайт не открывается или загружается не полностью](SUPPORT.md#сначала-проверьте) · [Сообщить об ошибке](SUPPORT.md#сообщить-об-ошибке) · [Какие данные получает прокси](docs/release/PRIVACY.md) · [Сообщить об уязвимости приватно](SECURITY.md) · [Поддержать проект](DONATE.md)
+[Что проверить, если сайт не открывается](SUPPORT.md#сначала-проверьте) · [Сообщить об ошибке](SUPPORT.md#сообщить-об-ошибке) · [Приватность](docs/release/PRIVACY.md) · [Разрешения](docs/release/PERMISSIONS_AND_PRIVACY.md) · [Сообщить об уязвимости приватно](SECURITY.md) · [Поддержать проект](DONATE.md)
 
 <details>
 <summary>Контрольные суммы скачиваемых файлов</summary>
@@ -55,11 +55,9 @@
 </details>
 
 <details>
-<summary>Документация для разработки и старых версий</summary>
+<summary>Разработчикам</summary>
 
-[Документация](docs/README.md) · [Архив](docs/README.md#архив) · [Разработка](docs/development/DEVELOPMENT.md) · [Архитектура](docs/development/ARCHITECTURE.md) · [Тестирование](docs/development/TESTING.md) · [Выпуск](docs/development/RELEASE_PROCESS.md) · [Участие в проекте](CONTRIBUTING.md)
-
-Firefox 0.0.4.0 — [руководство](docs/user/USER_GUIDE.md), [решение проблем](docs/user/TROUBLESHOOTING.md), [приватность](docs/user/PRIVACY_AND_SECURITY.md). [Архив исходного проекта](docs/legacy/UPSTREAM_README.md).
+[Документация](docs/README.md) · [Разработка](docs/development/DEVELOPMENT.md) · [Архитектура](docs/development/ARCHITECTURE.md) · [Тестирование](docs/development/TESTING.md) · [Процесс выпуска](docs/development/RELEASE_PROCESS.md) · [Проверка текущей версии](docs/release/README.md) · [Участие в проекте](CONTRIBUTING.md)
 
 </details>
 
@@ -67,7 +65,7 @@ Firefox 0.0.4.0 — [руководство](docs/user/USER_GUIDE.md), [реше
 
 ## English
 
-**RCB** lets you use a proxy for one site in Chrome, Brave, Edge or Firefox. Open the site panel to choose **Auto**, **Proxy** or **Direct**. A rule can cover just the current host or the entire domain and its subdomains.
+**RCB** lets you use a proxy for selected sites in Chrome, Brave, Edge and Firefox. Choose **Auto**, **Proxy** or **Direct** in the site panel. A rule can cover just the current host or the entire domain and its subdomains.
 
 [Set a rule for one site](docs/user/GUIDE.md#site-rules-and-routing-data) · [Check a partially loaded page](docs/user/GUIDE.md#when-a-page-loads-only-partially) · [Help](SUPPORT.md#english) · [Project news](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105)
 
@@ -76,11 +74,11 @@ Firefox 0.0.4.0 — [руководство](docs/user/USER_GUIDE.md), [реше
 | Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.2.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
 | Desktop Firefox | [Firefox Add-ons · 1.3.0](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi) |
 
-On December 13, 2026 (UTC), Chrome Web Store listed 1.2.1 while 1.3.0 was under review. If you installed from a store, keep that installation and let the browser update it. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
+On December 14, 2026 (UTC), Chrome Web Store still offered 1.2.1. Version 1.3.0 was submitted for review. If you installed from a store, keep that installation and let the browser update it. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
 
 1. Install the extension and pin its icon. In Firefox, [allow it to run in private windows](SUPPORT.md#firefox-private-windows-en) so it can control the browser-wide proxy setting.
 2. Open **Settings → Overview** from the icon and choose a routing source. Online Antizapret in Chromium can use the provider's proxies. Antizapret in Firefox and Antifilter in both browsers require your own proxy connection. [Choose a source](docs/user/GUIDE.md#english-summary).
-3. Save your settings, review all saved changes and select **Apply**. Open the site and select the extension icon. Check the site mode and rule scope. To change just one host, choose **This host only** in Chromium or **Exact host** in Firefox. After applying the change, reload the tab.
+3. Save your settings, review all saved changes and select **Apply**. Open a site and check the hostname and active mode in the popup. After [changing a site rule](docs/user/GUIDE.md#site-rules-and-routing-data), apply it and reload the tab.
 
 [Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Report a bug](SUPPORT.md#report-a-bug) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability)
 

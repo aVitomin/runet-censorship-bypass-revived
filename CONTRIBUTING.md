@@ -28,9 +28,9 @@ local gates, regression coverage and required CI are mandatory.
 - Treat downloaded PAC as untrusted data, never executable extension code.
 - Keep real proxy credentials out of PAC, UI, logs, diagnostics and test fixtures.
 - Do not commit builds, browser profiles, logs, `.tmp`, `.local`, secrets or private
-  reports. Preserve licenses and historical records.
-- Update current docs alongside changes to installation, behavior, browser support,
-  privacy/security, commands, architecture or release procedure.
+  reports. Preserve licenses and attribution.
+- Update the existing guide when behavior changes. Follow the [documentation
+  rules](AGENTS.md#documentation-and-handoff) for stable URLs and historical references.
 
 MV2 is historical, not a supported `main` target. Chromium MV3 and Firefox MV3 have
 different shared-file allowlists; changes to common inputs/assets require both

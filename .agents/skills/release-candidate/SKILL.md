@@ -50,8 +50,8 @@ For listing and documentation follow-through, use
 `docs/release/STORE_PUBLICATION_CHECKLIST.md`. Read the language inside each
 screenshot separately from its caption. Inspect both public listing locales
 and verify any link to an alternate-language gallery. Check that the README
-links to the current gallery. Record the released version in the release record
-and the handoff. If release news is authorized, check the thread for duplicates
+links to `docs/user/SCREENSHOTS.md`. Update `docs/release/README.md` and
+the handoff in place. If release news is authorized, check the thread for duplicates
 and verify the published permalink before completing that step.
 
 Return version/SHA, artifact names/sizes/hashes, rebuild/linter/source results,

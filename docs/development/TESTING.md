@@ -51,9 +51,10 @@ git diff --cached --check
 
 The verifier reads Markdown present in the working tree, including non-ignored
 new files. It skips removed paths and checks links to them in the remaining
-documents. It validates relative links, images and anchors, rejecting
-machine paths and stale current-release/default-branch/install metadata. It does
-not require external sites to respond. Use `--audit-external` only for an intended
+documents. It checks file and anchor links, including this project's public
+main-branch URLs, and rejects versioned document copies, machine paths and
+stale release or installation metadata. It does not need external sites to
+respond. Use `--audit-external` only for an intended
 bounded live-link audit. No staging is needed. Git’s two whitespace checks cover
 unstaged and staged diffs respectively. New files enter the staged check after
 `git add`. Docs integrity and whitespace checks are required before every PR.
@@ -97,14 +98,9 @@ recognizes only paired Git manifest/lock renames from one root with unchanged
 package identity; partial/ambiguous moves block age review. Root discovery is not
 approval. Existing rename matching uses 40% similarity for script-heavy manifests.
 
-The recorded review of `actions/dependency-review-action` v5.0.0 pins signed commit
-`a1d282b36b6f3519aa1f3fc636f609c47dddb294`: GitHub `actions` ownership, MIT license,
-release 2026-05-08T20:23:50Z, reviewed 2026-08-26 (>2619 hours old). Its committed
-Node 24 bundle runs without installing source dependencies. The reviewed lock had
-753 entries, no non-registry sources or missing integrity; source build metadata
-for esbuild/optional fsevents is not run. Workflow permission is `contents: read`,
-custom license/severity policy is disabled, and Scorecard is advisory. This is
-historical exact-release evidence, not approval of future Action versions.
+For changes to an Action, verify the pinned commit, owner, source, bundled
+code, permissions and dependency review settings for that exact revision.
+Preserve the review evidence with the change.
 
 CI checks supply-chain policy before installing dependencies. All workflow
 installs use `npm ci --ignore-scripts`. Browser jobs wait for the policy job and
@@ -213,8 +209,9 @@ Build both packages, then pass the installed browsers to the screenshot runner:
 node ./scripts/cross-browser-visual-qa.mjs --chromium-bin '<Chrome executable>' --firefox-bin '<Firefox executable>'
 ```
 
-The runner captures eleven Chromium panel states, twelve Firefox panel states
-and seven Options sections per browser in English and Russian at device scales 100%, 125% and 150%. It checks
+The [visual runner](../../scripts/cross-browser-visual-qa.mjs) defines the
+popup states and Options sections. It captures both browsers in English and
+Russian at device scales of 100%, 125% and 150%. It checks
 horizontal overflow, clipped controls and required UI elements. Results go in
 a new run directory under `.local/cross-browser-visual-qa`.
 
@@ -268,8 +265,25 @@ deterministic tests.
 `firefox-lifecycle-smoke.js`, `firefox-proxy-control-smoke.js` and the auth smoke
 accept absolute `FIREFOX_PACKAGE_ROOT`, defaulting to `extension/build/firefox`.
 It does not modify the manifest. Marionette system access is confined to the
-launched process/profile, not installed Firefox. The optional
-[ESR/Linux procedure](qa/FIREFOX_ESR_153.md) is a scenario, not completed QA.
+launched process and profile.
+
+### Optional Firefox ESR check on Linux
+
+This procedure describes a separate test. Run it only when Linux coverage
+is in scope. Use a disposable profile and an isolated copy of the exact
+Firefox package. Obtain the intended official ESR build for that platform
+and verify the archive against the checksums in the matching
+[Mozilla release directory](https://archive.mozilla.org/pub/firefox/releases/).
+Keep installed browsers untouched.
+
+Set `FIREFOX_BIN` to the extracted executable and `FIREFOX_PACKAGE_ROOT` to
+the copied extension directory. Confirm the browser version and compare
+the copy with the build before testing. Clear any `FIREFOX_RELEASE_XPI`
+override for an unpacked run. Run `firefox-lifecycle-smoke.js`,
+`firefox-proxy-control-smoke.js` and both `firefox-auth-control-smoke.js` modes
+from `extension/src/firefox/test` without `--quick`. Record OS, browser,
+commit, package hash, exit codes, manual results and untested cases. A
+temporary installation cannot prove a signed upgrade across restart.
 
 ## Firefox data refresh
 

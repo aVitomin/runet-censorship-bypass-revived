@@ -30,8 +30,8 @@ USDT принимается в Ethereum (ERC-20) и TRON (TRC-20). Для каж
 Если кошелёк предлагает обычный комментарий, можно написать:
 «Поддержка Runet Censorship Bypass — Revived, форка Anticensority».
 Это необязательно. Не вставляйте эту фразу в поле платёжного memo/tag.
-Если сервис требует memo/tag, сначала уточните реквизиты у сопровождающего
-через [поддержку](SUPPORT.md). Не подставляйте произвольный текст.
+Если сервис требует memo/tag, отложите перевод до подтверждения этого поля
+получателем. Не подставляйте произвольный текст.
 
 ## English
 
@@ -50,9 +50,8 @@ These are Bybit deposit addresses. Before sending, check the
 Allow for the sender’s withdrawal fee.
 
 An optional ordinary comment can say “Support for Runet Censorship Bypass — Revived,
-an Anticensority fork”. Do not use that text as a payment memo/tag. If one is
-required by the sending service, contact the maintainer through
-[Support](SUPPORT.md#english) before transferring.
+an Anticensority fork”. Do not use that text as a payment memo or tag. If the
+service requires one, wait until the recipient confirms it before sending.
 
 [deposit-status]: https://www.bybit.com/en/announcement-info/deposit-withdraw/
 [deposit-faq]: https://www.bybit.com/en/help-center/article/Bybit-Deposit-FAQ

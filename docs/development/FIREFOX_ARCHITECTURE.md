@@ -6,13 +6,12 @@ and declarative datasets. It shares [contracts and packaging](ARCHITECTURE.md#sh
 with Chromium, not browser APIs, storage, recovery or profile state. Current
 packages are listed in [Installation](../user/INSTALLATION.md).
 
-A clean install remains `OFF`. The manifest requests `proxy`, `webRequest`,
-`webRequestBlocking`, `<all_urls>` and `alarms`. Network listeners register
-synchronously before asynchronous initialization. The 12-hour source-update alarm
-does not enable routing while OFF. See [Provider dataset](FIREFOX_PROVIDER_DATASET.md)
-for the packaged baseline, source formats and trust boundaries.
-The next Firefox build also requests `dns` for the
-[Antizapret source](FIREFOX_PROVIDER_DATASET.md#antizapret-in-the-next-firefox-build).
+A clean install remains `OFF`. The manifest requests `storage`, `alarms`,
+`proxy`, `dns`, `webRequest`, `webRequestBlocking` and `notifications`, with
+host access to `<all_urls>`. Network listeners register synchronously before
+asynchronous initialization. The 12-hour source update alarm keeps OFF off.
+See [provider data](FIREFOX_PROVIDER_DATASET.md) for format and verification,
+and [Antizapret](FIREFOX_PROVIDER_DATASET.md#antizapret) for DNS use.
 
 ## Routing semantics
 
@@ -41,7 +40,7 @@ own-sites-only, with Direct replacement and `noDirect` off.
 Tor has independent Proxy/onion/Direct-replacement scopes; WARP has Proxy and
 Direct-replacement scopes. Portable settings preserve representable scopes;
 Firefox DNS/timeout options remain transfer limitations. See the
-[parity matrix](FIREFOX_CHROMIUM_UI_PARITY.md) for UI differences.
+[design and browser matrix](DESIGN.md) for UI differences.
 
 ## Proxy floor and ownership
 
@@ -51,7 +50,7 @@ passthrough fields and `httpProxyAll: false`. Zero and low ports are invalid.
 Only proxy-control generates the port with `crypto.getRandomValues`; callers
 cannot choose the floor or assert ownership.
 
-The floor normally uses `proxyDNS: true`. Antizapret in the next build uses
+The floor normally uses `proxyDNS: true`. Antizapret uses
 `proxyDNS: false` for Firefox DNS and includes that value in ownership checks.
 An active source switch that changes this setting is a guarded transition.
 An unresolved transition or loss of the Antizapret floor keeps the session
@@ -105,10 +104,12 @@ It neither chooses a new port nor reinstalls the floor. Restore the verified
 dataset/index, routing factory and synchronous credential resolver, clear ephemeral
 maps and publish the session last.
 
-A missing/mismatched floor moves intent to OFF without overwriting foreign
-settings; the old exact cleanup identity can remain. Missing settings/dataset/
-credentials or private access leaves the session unavailable and exact floor
-fail-closed until Clear. Recovery uses durable ON's generation, never newer Saved.
+A confirmed missing or mismatched floor on an ordinary source moves intent to
+OFF without overwriting foreign settings. The cleanup identity can remain.
+Antizapret floor loss stays blocked until explicit Turn off. Missing settings,
+data, credentials or private access leave the session unavailable. Preserve
+any exact owned floor until the guarded cleanup path can release it. Recovery
+uses the generation recorded by durable ON, never a newer Saved revision.
 
 Apply from OFF validates exact runtime inputs first, requires READY, acquires and
 confirms the floor, persists strict ON, clears request/auth state and finally
@@ -120,9 +121,11 @@ session/clears ephemeral state, then releases only the exact floor. A failed
 release remains durable OFF for startup cleanup. Crashes before ON leave OFF plus
 cleanup identity; crashes after ON can recover only that exact session.
 
-Apply/Clear use event-page and activation-controller queues. Strict
-`firefox.activation.apply` accepts only optional numeric `expectedRevision`, not
-caller-supplied routing, credentials, dataset or floor. It waits for boot and
+Apply and Clear use the event-page and activation-controller queues.
+`firefox.activation.apply` accepts a no-input request or a nonnegative
+integer `expectedRevision` with an optional `expectedEffectiveId` (string or
+null). A stale revision or active identity rejects the operation. Callers
+cannot supply routing, credentials, a dataset or a floor. Apply waits for boot and
 accepts clean OFF or active READY. An active replacement prepares while the old
 session serves requests, then rechecks Saved, private access and ownership.
 Durable ON is the commit point; one synchronous session assignment switches
@@ -220,11 +223,11 @@ and Clear. Unrecognized ID formats remain subject to the existing table limit.
 Firefox never executes downloaded PAC/JavaScript. Validated immutable SHA-256
 artifacts and small pointers live in Firefox IndexedDB; parsed indexes are
 event-page memory. Active → previous-LKG → packaged-baseline fallback validates
-exact bytes. Artifact/pointer writes are transactional. Unauthenticated remote
-data cannot activate. Fixed HTTPS data is `REMOTE_HTTPS_VALIDATED`, not signed or
-author-authenticated. Exact formats/bounds are in [Provider dataset](FIREFOX_PROVIDER_DATASET.md).
+exact bytes. Artifact and pointer writes are transactional. Unverified data
+cannot activate. `REMOTE_HTTPS_VALIDATED` records fixed-source validation
+without an author signature. See [provider data](FIREFOX_PROVIDER_DATASET.md).
 
-The fixed updater allows at most three manual redirects between two pinned HTTPS
+The Anticensority updater allows at most three manual redirects between two pinned HTTPS
 URLs, revalidates final URLs and rejects userinfo/query/fragment. It omits credentials
 and referrer, bounds source/normalized bytes and validates static JSON, local hashes
 and source time (including 24-hour future skew), without PAC execution. A separate
@@ -304,4 +307,4 @@ URLs, endpoints, credentials, authRef, dataset hashes and floor identity.
 
 Build/test commands are in [Testing](TESTING.md). A local build is not signing,
 store submission or QA of a selected release artifact. Use
-[release metadata](../release-current.json) and dated release records for publication.
+[release metadata](../release-current.json) and the [current record](../release/README.md) for published results.

@@ -40,7 +40,7 @@ For package/lock changes, after review:
 $Project = '.\extension'
 node .\scripts\verify-supply-chain.mjs
 node --test .\scripts\verify-supply-chain.test.mjs
-npm ci --prefix $Project
+npm ci --prefix $Project --ignore-scripts
 npm --prefix $Project run audit:prod
 npm audit --prefix $Project
 npm audit signatures --prefix $Project

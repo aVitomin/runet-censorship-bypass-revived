@@ -1,9 +1,9 @@
 # Domain-source validation and Antifilter integration
 
 The offline tools evaluate UTF-8 domain lists such as Antifilter's
-[`domains.lst`](https://antifilter.download/list/domains.lst). The packaged
-adapter and download API are described below. Antifilter is selectable in
-development builds; none of this work changes the published 1.0.1 release.
+[`domains.lst`](https://antifilter.download/list/domains.lst). Both browser
+targets support Antifilter as an optional source. See [runtime integration](#runtime-integration)
+for the download, consent and activation paths.
 
 ## Offline preflight
 
@@ -89,9 +89,8 @@ or deployable configuration. No downloaded JavaScript is evaluated.
 Portable lookup and diagnostic PAC timings both use Node/V8. They do not prove
 Firefox/SpiderMonkey performance or Chrome PAC-engine limits. Memory fields are
 GC-affected Node heap snapshots and whole-process maximum RSS, including source
-analysis, not browser memory or isolated retained lookup memory. Browser startup,
-memory budgets, full-source validation policy and atomic installation still
-require separate integration work before a release.
+analysis. Measure browser startup, memory and installation separately with
+the actual browser and dataset.
 
 ## Streaming import and quarantine policy
 
@@ -106,8 +105,8 @@ coalesced fetch chunks are decoded through views of at most 1 MiB. A browser may
 still deliver a large incoming byte buffer; the source cap bounds that buffer.
 The offline command stores sorting runs in temporary files and removes only the directory it created. The browser uses the [shared candidate store](../../extension/src/shared/domain-candidate-store.js).
 
-The default `STRICT` mode still blocks any rejected row. The separate
-`QUARANTINE_INVALID_V1` research mode must be selected explicitly and requires:
+The library defaults to `STRICT`, which blocks any rejected row. The research
+CLI and both browser adapters explicitly use `QUARANTINE_INVALID_V1`. Its limits are
 
 - At most 100 rejected rows and at most 0.01% of all rows rejected.
 - At least 1,500,000 unique valid domains for this Antifilter-specific policy.
@@ -122,11 +121,10 @@ and reasons remain in the result, and matching stays `EXACT_HOST`.
 Both modes return **inactive** results; this policy is not author authentication,
 freshness proof or permission to install a provider. The research command opts
 into quarantine and returns exit `0` for `PREPARED_INACTIVE`, `2` for a blocked
-candidate and `1` for failure. The packaged loader adds source identity, receipts, timestamp checks and isolated
-candidate staging. Effective promotion and UI consent remain separate integration
-work. The legacy Firefox schema and selected browser routing remain unchanged.
-
-Missing run data blocks the merge. Verify background lifecycle and proxy behavior separately in each browser.
+candidate and `1` for failure. The packaged loader adds source identity,
+receipts, timestamp checks and isolated candidate staging. Validating data
+alone does not authorize or activate a route. Verify consent, activation,
+background lifecycle and proxy behavior in each browser.
 
 ## Checks
 
@@ -146,7 +144,7 @@ Downloader tests cover transport bounds, receipt validation, continuity,
 cancellation and deadlines with controlled transport/import doubles. Full-source
 import and durable transactions require separate native-browser checks.
 
-## Runtime adapter (development integration)
+## Runtime integration
 
 `src/shared/domain-block-codec.js` is the package-owned implementation used by
 both browsers and the offline tools. Dataset envelope **schema 2** is restricted
@@ -163,9 +161,8 @@ This adapter does not choose proxies or widen the scope of own proxies. The
 existing PAC cooker remains responsible for user rules, precedence and the
 final 16 MiB limit. JavaScript from the source is never executed in the extension.
 
-Development builds expose an optional Antifilter source. It is not part of the
-published 1.0.1 release, and no downloaded baseline is bundled. Permissions and
-release versions are unchanged. Do not advertise it as a released feature.
+Antifilter data is downloaded separately. A fresh install has no bundled
+Antifilter list.
 
 The source supplies exact host membership, not proxies. A separate
 `useProxyRulesForAntifilter` consent flag authorizes the enabled Proxy-rule chain:
@@ -216,8 +213,8 @@ and no larger than 64 MiB. The 120-second preparation deadline covers network,
 hashing and import; caller cancellation is supported. Existing candidates are
 not invalidated merely because their source has aged.
 
-`STRICT` is the default. The caller must explicitly select
-`QUARANTINE_INVALID_V1` to allow its bounded exclusions. Both download modes
+Both browser controllers select `QUARANTINE_INVALID_V1` for bounded exclusions.
+The library default remains `STRICT`. Both download modes
 require at least 1.5 million unique rules and retain at least 90% of the previous
 candidate's count. Receipts distinguish source date from check time and bind the
 exact source hash, source size, policy, exclusion counts and compact artifact.

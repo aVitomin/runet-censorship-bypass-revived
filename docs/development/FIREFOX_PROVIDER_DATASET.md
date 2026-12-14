@@ -154,11 +154,11 @@ The bootstrap performs no external request: its only reads use
 settings or activate routing. Remote checks are separate manual or scheduled
 operations; only the signed-manifest configuration remains disabled.
 
-The Firefox settings control plane can save the user-routing portion of the
-configuration while `OFF` or active `READY`. Save does not change Effective;
-explicit Apply promotes the exact Saved revision. The strict source choice is
-`anticensority` or `manual`; omitted legacy values retain Anticensority. Arbitrary
-provider keys, artifact identities, candidates and trust are not RPC input.
+Firefox can save user routing settings while `OFF` or active `READY`. Save
+does not change Effective. Apply promotes the exact Saved revision.
+The source IDs are `anticensority`, `manual`, `antifilter` and
+`antizapret-local`. Older settings with no source default to Anticensority.
+RPC callers cannot supply arbitrary keys, artifact identities, candidates or trust.
 Selecting manual writes its package-owned policy identity to Saved only; it does
 not stage or promote a provider artifact. The manual runtime needs no dataset
 read or index, but bootstrap may still attempt to validate the provider cache.
@@ -213,16 +213,10 @@ A later observation of identical selected routing content is `UNCHANGED`; it
 may advance the date floor but does not overwrite or relabel packaged bytes.
 An old artifact that is no longer selected cannot be replayed as a fresh update.
 
-IndexedDB version 2 retains compact SHA-256 history independently of large
-artifact bodies. After serialized provider changes, collection preserves every
-active, previous-LKG, packaged-baseline and staged pointer, plus Saved, retained
-Effective and durable ON identities. Unresolved promotion/settings journals or
-unproven references defer collection. History insertion and body deletion share
-one transaction, so removing an orphan cannot make a known HTTPS artifact new
-again. History grows by one hash per distinct artifact; this bounds body storage,
-not the number of historical hashes. Collection does not run on the toolbar
-startup path or require dataset storage for manual Apply/Clear. A collection
-failure leaves the committed provider operation successful.
+IndexedDB keeps compact hash history independently of the large bodies.
+An old artifact cannot pass as a fresh download after collection. See
+[provider updates and storage](FIREFOX_ARCHITECTURE.md#provider-updates-and-storage)
+for pointer retention and transaction boundaries.
 
 Changed comments/source hashes alone do not force a new routing generation.
 There is no age-based expiry: a valid unchanged source may still be old.
@@ -236,17 +230,14 @@ ownership permits it and neither Saved nor Effective selects manual;
 blocked/external-owner or manual-source cases retain the candidate for later.
 The separate no-input install RPC can apply that exact staged candidate.
 
-OFF installation updates dataset selection for the next explicit Apply and never
-acquires proxy control. Active installation prepares the replacement with
-Effective user settings and credentials, rechecks private access, ownership and
-candidate identity, then replaces the generation without Clear or an OFF interval.
-Pending Saved changes stay pending. Signed journal versions 1/2 remain readable;
-HTTPS versions 3/4 add the exact channel and source receipt. OFF recovery resolves
-the cross-store selection; active recovery uses durable ON as the commit decision.
-Ambiguity blocks recovery rather than selecting latest Saved. See
-[active installation and recovery](FIREFOX_ARCHITECTURE.md) for the transaction.
+A staged installation while OFF prepares data for the next Apply. Active
+installation uses the applied user configuration and preserves pending
+changes. Journal versions 1 and 2 cover the signed channel. Versions 3 and 4
+also record the HTTPS channel and source receipt. See
+[activation and recovery](FIREFOX_ARCHITECTURE.md#durable-activation-and-recovery)
+for commit decisions.
 
-## Antizapret in the next Firefox build
+## Antizapret
 
 Antizapret (`antizapret-local`) has a manual preparation path. **Download
 Antizapret rules** fetches the exact official HTTPS PAC URL
@@ -291,9 +282,8 @@ The common verifier also understands envelope schema 2 for `antifilter` only:
 `REVERSED_DOMAIN_BLOCKS_V1`, exact hosts, at most 2,000,000 rules and 16 MiB.
 Its lookup feeds the existing dataset runtime and routing/request guard. Legacy
 schema 1, the packaged Anticensority baseline and its trust/update channel remain
-unchanged. Development builds offer Antifilter with a separate download step
-and explicit permission to use configured proxy connections; it is not included
-in published 1.0.1. See [domain source integration](DOMAIN_SOURCE_PREFLIGHT.md#runtime-adapter-development-integration)
+unchanged. Antifilter has a separate download step and requires permission
+to use configured proxy connections. See [runtime integration](DOMAIN_SOURCE_PREFLIGHT.md#runtime-integration)
 for source selection, routing and refresh behavior.
 
 The runtime store can stage Antifilter's first HTTPS candidate without creating

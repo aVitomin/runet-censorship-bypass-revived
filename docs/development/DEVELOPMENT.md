@@ -8,7 +8,7 @@ The only npm root is `extension`; there is no root npm package.
 
 ## Setup
 
-Use Git, Node.js 22 with compatible npm, and a browser with the required MV3 APIs.
+Use Git, Node.js 22.13 or later in the Node 22 line, compatible npm and a browser with the required MV3 APIs.
 Examples use PowerShell from the repository root; npm scripts also run on Ubuntu
 in CI. Browser requirements and actual QA are separate in
 [Compatibility](BROWSER_COMPATIBILITY.md).
@@ -50,11 +50,14 @@ AGENTS and CI remain authoritative. See [Testing](TESTING.md) for details.
 | Chromium UI | `extension/src/chromium/pages/popup`, `pages/options` |
 | Chromium manifest | `extension/src/chromium/manifest.tmpl.json` |
 | Firefox runtime | `extension/src/firefox` |
+| Firefox entry point | `extension/src/firefox/background/event-page.js` |
+| Firefox UI | `extension/src/firefox/pages/popup`, `pages/options` |
 | Shared modules/assets | `extension/src/shared`, `extension/src/assets` |
 | Repository-only helpers/tests | `extension/src/tooling` |
 | Version/template values | `extension/src/templates-data.js` |
 | Packaging authority | `extension/gulpfile.js` |
 | Unpacked outputs | `extension/build/chromium`, `extension/build/firefox` |
+| Release outputs | `extension/dist/chromium-release`, `extension/dist/firefox-release` |
 
 Both builds clean only their own output and do not depend on build order. Inspect
 actual consumers and package trees when shared input changes. Chromium copies
@@ -73,15 +76,23 @@ package identity; see the supply-chain gate in [Testing](TESTING.md).
 
 ## Load an unpacked build
 
+### Chromium
+
 1. Run `npm --prefix $Project run build:chromium`.
 2. Open `chrome://extensions` or `brave://extensions` and enable Developer mode.
 3. Use Load unpacked and select `extension/build/chromium`.
 4. Rebuild and Reload after source changes.
 
-Use a disposable profile without personal history, bookmarks or unrelated proxy
-extensions. Do not commit profiles, NetLog, `build`, `dist` or `.tmp`.
-See [Firefox release build](FIREFOX_RELEASE_BUILD.md) for Firefox packaging and
-the distinction between temporary and signed installation.
+### Firefox
+
+1. Run `npm --prefix $Project run build:firefox`.
+2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**
+   and select `extension/build/firefox/manifest.json`.
+3. Rebuild and reload the temporary add-on after changes. See the [Firefox
+   release build](FIREFOX_RELEASE_BUILD.md) for permanent signed installation.
+
+Use a disposable profile for both targets. Keep personal history and unrelated
+proxy extensions out of it. Do not commit profiles, NetLog, `build`, `dist` or `.tmp`.
 
 Optional local service hints belong in ignored `.local/qa/environment.json`.
 They are not automatically consumed by tests. Recheck timestamps, process and
@@ -91,9 +102,10 @@ executable.
 
 ## Localization and UI
 
-Update both `en/messages.json` and `ru/messages.json` under each affected target's
-`_locales`. Keep keys/placeholders aligned; inspect both locales and run the
-affected final gate. Use text-safe DOM APIs for stored values.
+Follow the [interface design and browser matrix](DESIGN.md). Update both
+`en/messages.json` and `ru/messages.json` under each affected target's
+`_locales`. Align keys and placeholders, inspect both languages and run
+the affected gate. Use text-safe DOM APIs for stored values.
 
 Popup refresh uses the selected source updater. With protection active, it updates
 Effective source data without applying pending Saved or Draft; while OFF it may

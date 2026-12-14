@@ -12,42 +12,31 @@ import {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const releaseMetadataPath = 'docs/release-current.json';
-const expectedCoreDocs = [
-  'README.md',
-  'AGENTS.md',
-  'CONTRIBUTING.md',
-  'SECURITY.md',
-  'docs/README.md',
-  'docs/user/INSTALLATION.md',
-  'docs/user/GUIDE.md',
-  'docs/user/USER_GUIDE.md',
-  'docs/user/TROUBLESHOOTING.md',
-  'docs/user/PRIVACY_AND_SECURITY.md',
-  'docs/development/DEVELOPMENT.md',
-  'docs/development/ARCHITECTURE.md',
-  'docs/development/TESTING.md',
-  'docs/development/RELEASE_PROCESS.md',
-  'docs/legacy/UPSTREAM_README.md',
-  'docs/maintainers/DOCUMENTATION_MAP.md',
-  '.github/workflows/extension.yml',
-  releaseMetadataPath,
-  'scripts/verify-docs.mjs',
-  'scripts/verify-docs-parser.mjs',
-];
 const expectedReadmeNavigation = [
   'docs/README.md',
   'docs/user/INSTALLATION.md',
   'docs/user/GUIDE.md',
+  'docs/user/SCREENSHOTS.md',
   'docs/release/PRIVACY.md',
-  'docs/user/TROUBLESHOOTING.md',
-  'docs/user/PRIVACY_AND_SECURITY.md',
+  'docs/release/PERMISSIONS_AND_PRIVACY.md',
+  'docs/release/README.md',
   'docs/development/DEVELOPMENT.md',
   'docs/development/ARCHITECTURE.md',
   'docs/development/TESTING.md',
   'docs/development/RELEASE_PROCESS.md',
-  'docs/legacy/UPSTREAM_README.md',
+  'SUPPORT.md',
   'CONTRIBUTING.md',
   'SECURITY.md',
+];
+const expectedCoreDocs = [
+  ...expectedReadmeNavigation,
+  'README.md',
+  'AGENTS.md',
+  'docs/development/DESIGN.md',
+  '.github/workflows/extension.yml',
+  releaseMetadataPath,
+  'scripts/verify-docs.mjs',
+  'scripts/verify-docs-parser.mjs',
 ];
 
 const errors = [];
@@ -232,7 +221,7 @@ function decodeTarget(target) {
   }
 }
 
-function checkLocalTarget(file, line, rawTarget, image) {
+function checkLocalTarget(file, line, rawTarget, image, fromRoot = false) {
   const decoded = decodeTarget(rawTarget.trim());
   const hashIndex = decoded.indexOf('#');
   const queryIndex = decoded.indexOf('?');
@@ -244,7 +233,7 @@ function checkLocalTarget(file, line, rawTarget, image) {
   if (/^[a-z][a-z0-9+.-]*:/iu.test(pathname) || pathname.startsWith('//')) {
     return;
   }
-  relativeLinksScanned += 1;
+  if (!fromRoot) relativeLinksScanned += 1;
   if (image) {
     localImagesScanned += 1;
   }
@@ -255,7 +244,7 @@ function checkLocalTarget(file, line, rawTarget, image) {
 
   const sourceAbsolutePath = path.join(repoRoot, file);
   const targetAbsolutePath = pathname
-    ? path.resolve(path.dirname(sourceAbsolutePath), pathname)
+    ? path.resolve(fromRoot ? repoRoot : path.dirname(sourceAbsolutePath), pathname)
     : sourceAbsolutePath;
   const targetRelativePath = path.relative(repoRoot, targetAbsolutePath);
   if (targetRelativePath.startsWith(`..${path.sep}`) || path.isAbsolute(targetRelativePath)) {
@@ -280,10 +269,13 @@ function checkLocalTarget(file, line, rawTarget, image) {
   }
 }
 
+function checkProjectUrl(file, link) {
+  // Resolve public main links against the proposed tree. Pinned evidence belongs to its own commit.
+  const match = link.target.match(/^https?:\/\/(?:github\.com\/aVitomin\/runet-censorship-bypass-revived\/(?:blob|tree|raw)|raw\.githubusercontent\.com\/aVitomin\/runet-censorship-bypass-revived)\/(?:refs\/heads\/)?main\/(.+)$/iu);
+  if (match) checkLocalTarget(file, link.line, match[1], link.image, true);
+}
+
 function checkCurrentDocPolicies(file, text) {
-  if (file.startsWith('docs/legacy/')) {
-    return;
-  }
   const lines = text.split(/\r?\n/u);
   lines.forEach((line, index) => {
     const policyWindow = `${line} ${lines[index + 1] ?? ''}`;
@@ -305,7 +297,7 @@ function checkCurrentDocPolicies(file, text) {
       addError(file, index + 1, upstreamRelease[0], 'current installation/release links must not point to upstream MV2 releases');
     }
 
-    const developmentDefault = line.match(/(?:github\.com\/aVitomin\/runet-censorship-bypass\/(?:blob|tree)\/development|default\s+branch[^\n]*development|ветк\p{L}*\s+по\s+умолчанию[^\n]*development)/iu);
+    const developmentDefault = line.match(/(?:(?:github\.com|raw\.githubusercontent\.com)\/aVitomin\/runet-censorship-bypass(?:-revived)?\/(?:(?:blob|tree|raw)\/)?(?:refs\/heads\/)?development(?:[\/#?]|$)|default\s+branch[^\n]*development|ветк\p{L}*\s+по\s+умолчанию[^\n]*development)/iu);
     if (developmentDefault) {
       addError(file, index + 1, developmentDefault[0], 'the current default branch is main, not development');
     }
@@ -385,19 +377,16 @@ async function auditExternalLinks(urls) {
 
 for (const requiredPath of expectedCoreDocs) {
   const absolutePath = path.join(repoRoot, requiredPath);
-  if (!fs.existsSync(absolutePath)) {
-    addError(requiredPath, 1, requiredPath, 'expected core documentation file is missing');
+  if (!exactCaseExists(absolutePath).exactCase || !fs.lstatSync(absolutePath, { throwIfNoEntry: false })?.isFile()) {
+    addError(requiredPath, 1, requiredPath, 'expected core documentation file is missing or misnamed');
   }
 }
 
-// Chrome Web Store still serves the previous raw URL directly.
-const privacyPath = 'docs/release/PRIVACY.md';
-const submittedPrivacyPath = 'docs/release/PRIVACY_1_0.md';
-const currentPolicy = path.join(repoRoot, privacyPath);
-const submittedPolicy = path.join(repoRoot, submittedPrivacyPath);
-if (!fs.existsSync(currentPolicy) || !fs.existsSync(submittedPolicy) ||
-    !fs.readFileSync(currentPolicy).equals(fs.readFileSync(submittedPolicy))) {
-  addError(submittedPrivacyPath, 1, privacyPath, 'Published raw privacy notice differs from the current policy');
+// A release updates an existing page. Keep older editions in Git.
+for (const file of worktreeFiles(['docs'])) {
+  if (/(?:^|\/)(?:legacy|old|archive|history|releases)(?:\/|$)|(?:^|[\/_.-])v?\d+(?:[_.-]\d+)+(?:\/|\.md$)|[_-]\d+\.md$/iu.test(file)) {
+    addError(file, 1, file, 'use a stable documentation path without an archive or version suffix');
+  }
 }
 
 const markdownFiles = worktreeFiles(['*.md']);
@@ -410,6 +399,7 @@ for (const file of markdownFiles) {
     }
     if (/^https?:\/\//iu.test(link.target)) {
       externalUrls.add(link.target);
+      checkProjectUrl(file, link);
       continue;
     }
     checkLocalTarget(file, link.line, link.target, link.image);
@@ -419,7 +409,9 @@ for (const file of markdownFiles) {
 const additionalPolicyFiles = worktreeFiles(['.github', releaseMetadataPath])
   .filter((file) => !markdownFiles.includes(file));
 for (const file of additionalPolicyFiles) {
-  checkCurrentDocPolicies(file, fs.readFileSync(path.join(repoRoot, file), 'utf8'));
+  const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+  checkCurrentDocPolicies(file, text);
+  for (const link of extractLinks(text)) checkProjectUrl(file, link);
 }
 
 const readmePath = path.join(repoRoot, 'README.md');
