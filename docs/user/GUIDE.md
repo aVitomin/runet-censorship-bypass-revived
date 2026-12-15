@@ -4,10 +4,9 @@
 
 [Первый запуск](#первый-запуск) · [Свой прокси](#добавить-свой-прокси) · [Правило для сайта](#выбрать-маршрут-сайта) · [Страница загрузилась частично](#если-сайт-загружается-не-полностью) · [Перенос настроек](#перенести-настройки-или-обратиться-за-помощью)
 
-В панели версии 1.3.0 вы увидите **RCB** — сокращение от Runet Censorship Bypass.
-*Revived* обозначает возрождённую версию проекта. В версии 1.2.1 названия некоторых
-кнопок отличаются. Если для сайта уже есть несколько правил, проверьте
-их в настройках перед сменой режима.
+**RCB** — сокращение от Runet Censorship Bypass. *Revived* означает, что проект возрождён.
+Если названия кнопок отличаются, [проверьте версию расширения](INSTALLATION.md#обновить-расширение).
+Если для сайта уже есть несколько правил, проверьте их в настройках перед сменой режима.
 
 ## Первый запуск
 
@@ -171,8 +170,7 @@ Firefox не принимает такой шаблон при импорте. �
 
 Если основная страница открывается, но не видны изображения, видео или другие
 элементы, откройте панель расширения в этой обычной вкладке и нажмите
-**Ресурсы сайта** внизу панели. В 1.2.1 сначала раскройте **Подробности**
-в Chromium или **Диагностика и сведения** в Firefox.
+**Ресурсы сайта** внизу панели.
 
 1. Нажмите **Начать сбор**, затем **Перезагрузить исходную вкладку**. Повторите
    действие, при котором пропадает содержимое, и нажмите **Остановить и посмотреть**.
@@ -181,15 +179,12 @@ Firefox не принимает такой шаблон при импорте. �
    появиться хост, на который перенаправлен ресурс. Если на другой хост
    перенаправилась сама страница, начните новый сбор с конечной страницы.
 3. По числу ошибок видно, запросы к каким доменам стоит проверить. Причину и маршрут
-   проверяйте отдельно. Если ресурсу нужен прокси, включите в разделе
-   **Прокси-подключения** (**Прокси-соединения** в Firefox 1.2.1) подключение
-   для правил **Через прокси** и сохраните настройки. Вернитесь в **Ресурсы
-   сайта**. Если доступна кнопка **Проверить ещё раз**, нажмите её. В 1.2.1
-   снова запустите и остановите сбор.
+   проверяйте отдельно. Если ресурсу нужен прокси, откройте **Прокси-подключения**,
+   включите нужное подключение для правил **Через прокси** и сохраните настройки.
+   Вернитесь в **Ресурсы сайта**. Если доступна кнопка **Проверить ещё раз**, нажмите её.
 4. Если для хоста уже показано правило **Напрямую** или **Через прокси**,
    откройте **Правила сайтов** и проверьте, какая точная запись или шаблон
-   охватывает хост. В 1.2.1 правило **Через прокси** в результатах подписано
-   как **Прокси**. Для строки с правилом выбор недоступен. Если флажок доступен,
+   охватывает хост. Для строки с правилом выбор недоступен. Если флажок доступен,
    отметьте нужный хост и нажмите **Сохранить выбранные правила**. Для CDN
    выбирайте только нужный хост. В настройках проверьте все сохранённые
    изменения и нажмите **Применить**. После применения точное правило влияет
@@ -223,8 +218,8 @@ Firefox не принимает такой шаблон при импорте. �
 
 [Chromium](#chromium-1) · [Firefox](#firefox-1) · [Add a proxy](#add-your-own-proxy) · [Site rules](#site-rules-and-routing-data) · [Partial page loads](#when-a-page-loads-only-partially) · [Transfer settings](#transfer-settings-or-get-help)
 
-In the 1.3.0 panel, **RCB** stands for Runet Censorship Bypass.
-*Revived* identifies this edition. Some labels differ in 1.2.1.
+In the panel, **RCB** stands for Runet Censorship Bypass. *Revived* identifies
+this edition. If the labels look different, [check your extension version](INSTALLATION.md#english-summary).
 If several rules already match a site, review them in Settings before
 changing its mode.
 
@@ -311,7 +306,7 @@ the rules, import a fresh file.
 For another trusted PAC in Chromium, open **Routing source → Custom sources →
 Add custom source**. Enter a name and a trusted HTTPS URL. For a local test,
 you can enter an HTTP URL on `127.0.0.1` if you already serve the file there.
-Choose **Save and select** (**Save and use** in 1.2.1), then **Apply**.
+Choose **Save and select**, then **Apply**.
 Chromium runs the downloaded PAC to make routing decisions. Only use sources you trust.
 
 
@@ -378,8 +373,7 @@ and the last successful check describe different events.
 
 If the main page opens but images, video or other elements are missing, open
 the extension popup in that regular tab. Select **Website resources** at
-the bottom of the panel. In 1.2.1, expand **Details** in Chromium or
-**Diagnostics and details** in Firefox first.
+the bottom of the panel.
 
 1. Select **Start capture**, then **Reload source tab**. Reproduce the missing
    content and select **Stop and review**.
@@ -391,7 +385,6 @@ the bottom of the panel. In 1.2.1, expand **Details** in Chromium or
    route separately. If a resource needs a proxy, enable a connection for
    **Proxy** rules under **Proxy connections** and save your settings. Return
    to **Website resources**. If **Review again** is available, select it.
-   In 1.2.1, start and stop a new capture.
 4. If the row already shows a **Direct** or **Proxy** rule, open **Site rules**
    to check which exact rule or wildcard covers the host. Selection is
    unavailable for that row. If the checkbox is available, select the host and
