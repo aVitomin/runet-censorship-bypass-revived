@@ -17,7 +17,7 @@
 
 ## For developers
 
-- [Contributing](../CONTRIBUTING.md) · [Development and repository map](development/DEVELOPMENT.md) · [Interface design](development/DESIGN.md)
+- [Contributing](../CONTRIBUTING.md) · [Development and repository map](development/DEVELOPMENT.md) · [Interface design](development/DESIGN.md) · [Artwork by destination](development/DESIGN.md#artwork-by-destination)
 - [Chromium and shared code](development/ARCHITECTURE.md) · [Firefox](development/FIREFOX_ARCHITECTURE.md) · [Provider preflight](development/DOMAIN_SOURCE_PREFLIGHT.md) · [Website resources](development/SITE_RESOURCES.md)
 - [Testing](development/TESTING.md) · [Browser compatibility and QA](development/BROWSER_COMPATIBILITY.md) · [Security](../SECURITY.md)
 - [Release process](development/RELEASE_PROCESS.md) · [Current release and store materials](release/README.md) · [Channel metadata](release-current.json)

@@ -407,7 +407,15 @@ for (const file of markdownFiles) {
   documentLinks.set(file, new Set());
   const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
   checkCurrentDocPolicies(file, text);
-  for (const link of extractLinks(text)) {
+  const links = extractLinks(text);
+  if (file === 'README.md') {
+    // A reference in the design guide alone does not put the banner on the homepage.
+    const header = 'docs/assets/rcb-header.png';
+    if (!links.some((link) => link.image && link.target === header)) {
+      addError(file, 1, header, 'embed the current README banner at its stable path');
+    }
+  }
+  for (const link of links) {
     if (link.image) {
       imagesScanned += 1;
     }
