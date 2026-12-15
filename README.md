@@ -8,10 +8,10 @@
 
 | Браузер | Из магазина | Вручную с GitHub |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.2.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
 | Firefox для компьютера | [Firefox Add-ons · 1.3.0](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) | [Подписанный Firefox XPI · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi) |
 
-На 14 декабря 2026 года (UTC) Chrome Web Store выдаёт 1.2.1. Версия 1.3.0 отправлена на проверку. Если вы установили расширение из магазина, дождитесь обновления в браузере. Распакованную сборку Chromium нужно обновлять вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0).
+Если расширение установлено из магазина, оставьте его в браузере. При включённом автообновлении новая версия установится сама. Распакованную сборку Chromium обновляйте вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0).
 
 По требованиям к API расширению нужен Chromium 108 или Firefox 140 и новее. Точные минимальные версии отдельно не запускали. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
 
@@ -71,10 +71,10 @@
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.2.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
 | Desktop Firefox | [Firefox Add-ons · 1.3.0](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi) |
 
-On December 14, 2026 (UTC), Chrome Web Store still offered 1.2.1. Version 1.3.0 was submitted for review. If you installed from a store, keep that installation and let the browser update it. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
+If you installed from a store, leave the extension in place. Your browser updates it when automatic updates are enabled. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
 
 1. Install the extension and pin its icon. In Firefox, [allow it to run in private windows](SUPPORT.md#firefox-private-windows-en) so it can control the browser-wide proxy setting.
 2. Open **Settings → Overview** from the icon and choose a routing source. Online Antizapret in Chromium can use the provider's proxies. Antizapret in Firefox and Antifilter in both browsers require your own proxy connection. [Choose a source](docs/user/GUIDE.md#english-summary).

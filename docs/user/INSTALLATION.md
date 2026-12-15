@@ -2,13 +2,13 @@
 
 [English](#english-summary) · [Из магазина](#установить-из-магазина) · [Вручную для Chromium](#ручная-установка-chromium-zip) · [Вручную для Firefox](#ручная-установка-firefox-подписанный-xpi) · [Обновление](#обновить-расширение)
 
-На 14 декабря 2026 года (UTC) Chrome Web Store выдаёт 1.2.1. Обновление 1.3.0 отправлено на проверку. Если у вас установлена версия из магазина, дождитесь её обновления. Для ручной установки с GitHub доступны **Chromium ZIP 1.3.0** и **подписанный Firefox XPI 1.3.0**.
+Версия **1.3.0** доступна в обоих магазинах. Если расширение уже установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.3.0** и **подписанный Firefox XPI 1.3.0**.
 
 ## Установить из магазина
 
 | Браузер | Версия | Где установить |
 | --- | --- | --- |
-| Chrome, Brave и совместимые Chromium-браузеры | **1.2.1** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
+| Chrome, Brave и совместимые Chromium-браузеры | **1.3.0** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
 | Firefox **140+** | **1.3.0** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
 
 1. Откройте магазин в нужном браузере, нажмите кнопку установки и подтвердите разрешения.
@@ -99,8 +99,10 @@ ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
 ### Установка из магазина
 
 Браузер получает новые одобренные версии через обновление расширений, если
-автообновления разрешены. После обновления проверьте версию, настройки и состояние
-маршрутизации.
+автообновления разрешены. Удалять расширение или устанавливать вторую копию не нужно.
+В Chrome откройте карточку расширения на странице `chrome://extensions`.
+В Firefox откройте `about:addons` и выберите расширение. Проверьте версию,
+настройки и состояние маршрутизации.
 
 Для ручного обновления Firefox с 1.2.1 до 1.3.0 установите [подписанный XPI](#ручная-установка-firefox-подписанный-xpi) поверх текущей версии в том же профиле. Удалять расширение не нужно. После перезапуска проверьте версию и сохранённые изменения.
 
@@ -138,10 +140,14 @@ ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
 
 ## English summary
 
-Install **Chromium 1.2.1** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.3.0** from
+Install **Chromium 1.3.0** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.3.0** from
 [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/). Firefox requires **140+** and private-window
-permission for browser-wide proxy control. On December 14, 2026 (UTC), the submitted 1.3.0 update was not yet available in Chrome Web Store. Store installations receive approved
-updates through the browser when automatic updates are enabled.
+permission for browser-wide proxy control.
+
+Leave your store installation in place. The browser updates it when automatic updates
+are enabled. In Chrome, open `chrome://extensions` and select **Details** on the
+extension card. In Firefox, select the extension in `about:addons`. Check the version,
+your settings and the routing status.
 
 In Chrome, default access works for ordinary tabs. Turn on **Allow in Incognito**
 to open the extension panel in a private window. File URL access is separate.
