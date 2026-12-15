@@ -100,8 +100,23 @@ decision for the exact submitted package.
 
 ## Images and submission
 
-Use the [current interface](../user/SCREENSHOTS.md#english) to check the language and controls in each candidate screenshot. Place the localized expansion below **RCB** and the smaller *Revived* label. Match screenshots to the listing language.
+Use [the artwork guide](../development/DESIGN.md#artwork-by-destination) for
+the identity. Maintain these distinct slots for the existing item.
 
-Chrome shares the 440×280 and 1400×560 promotional images across languages. Use the shield-only pair for a shared audience. Keep the localized variants for language-specific materials. Confirm the [image guidance](https://developer.chrome.com/docs/webstore/images) before upload. See the
-[Chrome Web Store listing guidance](https://developer.chrome.com/docs/webstore/cws-dashboard-listing/)
-and [submission checklist](STORE_PUBLICATION_CHECKLIST.md).
+| Slot | Audience and task | Required readback |
+| --- | --- | --- |
+| Store icon | Both languages. Use the approved shield at 128 × 128. | Inspect the mark against the release on light and dark backgrounds. |
+| Small promotional tile | One shared 440 × 280 image. The primary audience is Russian-speaking. Use the shield and «Прокси для отдельных сайтов». | Check legibility at half size. Expect the Russian phrase in English results too. Inspect signed-out search by item ID. |
+| Marquee image | One shared 1400 × 560 illustration with no text. Show the stopped upper path and the lower route through the shield. | Verify the dashboard thumbnail. Record actual carousel placement only if observed. |
+| Localized screenshots | Five 1280 × 800 images per language. Use the corresponding Chromium interface and language throughout. | Confirm the first image, order, readable controls and all five thumbnails in each locale. Do not mix in a global set. |
+
+Lead with the per-site proxy example and actual panel. Follow with source setup,
+overlapping rules, saved versus active settings, then Website resources. A
+pending Proxy rule does not predict the final route if a Direct rule still
+matches. Keep the text and the pictured controls consistent.
+
+Compare the proposed files with the [image requirements](https://developer.chrome.com/docs/webstore/images)
+and [placement guidance](https://developer.chrome.com/docs/webstore/best-listing).
+Use the [listing editor](https://developer.chrome.com/docs/webstore/cws-dashboard-listing/)
+and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md#listing-only-changes).
+A shared promotional tile and a localized gallery cover have different uses.

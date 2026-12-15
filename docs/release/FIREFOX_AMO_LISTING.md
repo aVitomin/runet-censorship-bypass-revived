@@ -63,11 +63,18 @@ Firefox screenshots in English — https://github.com/aVitomin/runet-censorship-
 
 ## Gallery captions
 
-Use the same six Russian screenshots in both locales. The English listing links to [the English UI](../user/SCREENSHOTS.md#english).
+Firefox Add-ons uses one [shared gallery](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/).
+Keep six 1280 × 800 Russian screenshots in the order below and translate each
+caption. The English listing links to [the English UI](../user/SCREENSHOTS.md#english).
+The opener pairs the routing illustration with the actual Firefox panel. Keep
+the host scope, connection check and private-window prerequisite legible.
+Use a real Firefox view for each task. A standalone Chrome promotion cannot
+replace it. Check the [saved listing](STORE_PUBLICATION_CHECKLIST.md#listing-only-changes)
+and inspect both the full images and the thumbnails after publication.
 
 | № | Русская подпись | English caption |
 | --- | --- | --- |
-| 1 | Для домена и его поддоменов выбран режим «Через прокси». | Site panel in Russian. Proxy is selected for the domain and its subdomains. |
+| 1 | Для example.com и его поддоменов выбран режим «Через прокси». Для этого нужно настроить подключение. | Firefox panel in Russian. Proxy is selected for example.com and its subdomains. This requires a configured proxy connection. |
 | 2 | Первый запуск. Выберите источник правил и нажмите «Продолжить». | First run in Russian. Choose a source and select «Продолжить» to review the next step. |
 | 3 | Если подходят оба правила, у «Напрямую» приоритет. Проверьте записи в разделе «Правила сайтов». | Site panel in Russian. Direct takes priority over Proxy. Review overlapping rules in «Правила сайтов». |
 | 4 | Для `*.example.com` действует «Напрямую». Для sub.example.com сохранено «Через прокси». Проверьте изменения перед применением. | Pending change in Russian. Direct is active for `*.example.com`. Proxy is saved for sub.example.com. Review all changes before applying them. |

@@ -7,8 +7,9 @@ A shared workflow does not imply identical browser APIs, storage or recovery.
 
 ## Identity and layout
 
-- Show **RCB** first, with *Revived* in a secondary position on the same line.
-  Use the localized expansion below. Store titles keep the full localized name.
+- In the panel and in full wordmarks, set **RCB** first, *Revived* smaller on
+  the same line and the localized project name below. Keep the full
+  localized extension name in browser and store titles.
   Reuse the [shield artwork](DEVELOPMENT.md#icons). The red cross and green
   check identify the two routes in the brand. Display live routing status
   separately in words.
@@ -26,6 +27,27 @@ A shared workflow does not imply identical browser APIs, storage or recovery.
   column. Wrap long hosts. Keep the active rule, pending edits and next action
   distinguishable at narrow widths. Use [shared setup styles](../../extension/src/shared/options-setup.css)
   for first run. Preserve focus when status changes and make errors actionable.
+
+## Artwork by destination
+
+Start with the existing [shield](DEVELOPMENT.md#icons) and the actual controls
+for the browser being shown. The illustration shows a blocked path ending
+at a red cross and a second path passing through the shield to one globe.
+Keep the gap after the cross and the arrowheads on the successful route so
+the distinction survives grayscale. This is a concept illustration. It does
+not report a live connection, guarantee access or equate Direct with failure.
+
+| Destination | Content | Check before replacing |
+| --- | --- | --- |
+| [README header](../assets/rcb-header.png) | Russian wordmark on the left, routing illustration on the right, 1600 × 402 | Keep the stable file path and meaningful alt text. Check the rendered README at phone width. |
+| [GitHub social preview](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview) | Independent 1280 × 640 composition under 1 MB. Russian first, English name below, both desktop browser families. | Check a 320 px preview. Update the repository setting separately and verify the image returned to link readers. |
+| [Chrome artwork](../release/CHROME_WEB_STORE_LISTING.md#images-and-submission) | Localized UI examples plus two shared promotions | Confirm each destination in the saved draft and in the store preview. |
+| [Firefox gallery](../release/FIREFOX_AMO_LISTING.md#gallery-captions) | One shared sequence, real Firefox controls and localized captions | Check both language pages and their links to the [UI examples](../user/SCREENSHOTS.md#english). |
+| Support and social posts | Choose the browser, language and example that answer the reader's question | Open the linked step. Distinguish an illustration, a controlled example and a verified live result. |
+
+Keep only referenced documentation images in `docs/assets`. The store uploads,
+working files, analytics and social exports stay outside Git. Updating a store
+image does not require changing the toolbar icons, a package or a version.
 
 ## Visual acceptance
 
