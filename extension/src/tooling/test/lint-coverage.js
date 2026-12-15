@@ -12,14 +12,23 @@ describe('Lint source coverage', function() {
   const eslint = new ESLint({cwd: project});
   const shared = 'src/shared';
 
-  it('includes shared files in aggregate and both target commands exactly once', function() {
+  it('passes whole source directories to ESLint without shell-dependent glob expansion', function() {
 
-    for (const command of ['lint', 'lint:chromium', 'lint:firefox']) {
-      const args = packageJson.scripts[command].split(/\s+/);
-      Assert.equal(args.filter((arg) => arg === './' + shared + '/**/*.js').length, 1);
+    const groups = {
+      chromium: ['src/chromium', shared],
+      firefox: ['src/firefox', shared],
+      tooling: ['src/tooling', 'scripts', 'gulpfile.js', 'build-cleanup.js'],
+    };
+    for (const target of [...Object.keys(groups), 'all']) {
+      const command = target === 'all' ? 'lint' : 'lint:' + target;
+      const [program, ...args] = packageJson.scripts[command].split(/\s+/);
+      Assert.equal(program, 'eslint');
+      const required = target === 'all' ? Object.values(groups).flat() : groups[target];
+      for (const file of new Set(required)) {
+        const covered = args.filter((arg) => ('./' + file + '/').startsWith(arg + '/'));
+        Assert.equal(covered.length, 1, command + ' must cover ' + file + ' exactly once');
+      }
     }
-    Assert.ok(packageJson.scripts['lint:chromium'].includes('./src/chromium/**/*.js'));
-    Assert.ok(packageJson.scripts['lint:firefox'].includes('./src/firefox/**/*.js'));
 
   });
 
@@ -41,11 +50,26 @@ describe('Lint source coverage', function() {
 
   });
 
+  it('checks top-level build scripts, packaging and nested tooling with Node globals', async function() {
+
+    for (const relative of ['gulpfile.js', 'build-cleanup.js', 'scripts/package-chromium-release.js',
+      'src/tooling/package-source.js', 'src/tooling/test/lint-coverage.js']) {
+      const filePath = Path.join(project, relative);
+      const [result] = await eslint.lintText(
+          "'use strict';\nmodule.exports = unknownBuildBinding();\n", {filePath},
+      );
+      Assert.deepEqual(result.messages.map((entry) => entry.ruleId), ['no-undef'], relative);
+    }
+
+  });
+
   it('preserves browser runtime and test rule coverage', async function() {
 
     for (const relative of [
       'src/chromium/background/service-worker.js',
       'src/firefox/background/event-page.js',
+      'src/chromium/pages/options/index.js',
+      'src/firefox/pages/options/index.js',
       'src/chromium/test/saved-effective.js',
       'src/firefox/test/saved-effective.test.js',
     ]) {

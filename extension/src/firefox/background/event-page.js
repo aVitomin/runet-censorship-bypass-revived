@@ -151,6 +151,7 @@
   const availableSources = new Set();
   const promotionControllers = new Map();
   const updateControllers = new Map();
+  const providerRefreshes = new Map();
   // Historical display metadata only: never a trust/availability/routing cache.
   // Settings, activation and recovery still verify artifacts on every read.
   const verifiedSourceDates = new Map();
@@ -379,10 +380,12 @@
     proxySettings: browser.proxy.settings,
     settingsController: routingSettingsController,
     siteController: {
-      get: (tabUrl) => siteControlApi.targetFromUrl(tabUrl).controllable ?
-        siteController.get(tabUrl) : null,
+      get: (tabUrl, verified) => siteControlApi.targetFromUrl(tabUrl).controllable ?
+        siteController.get(tabUrl, verified) : null,
     },
     activationSnapshot: () => activationController.snapshot(),
+    getEffectiveId: async () => effectiveConfigurationId(
+        await productConfigApi.readEffectiveRecords(browser.storage.local)),
     fetch: root.fetch.bind(root),
     AbortController: root.AbortController,
     getMessage: (key) => browser.i18n.getMessage(key),
@@ -399,9 +402,25 @@
       sha256,
       activationSnapshot: () => activationController.snapshot(),
       providerKey,
+      allowRulist: allowCurrentRulist,
       replacePrepared: (prepared) => activationController.replacePrepared(prepared),
     }));
   }
+  async function allowCurrentRulist() {
+    // Do not load a multi-million-host artifact just to find no saved grant.
+    // The small record can only deny. Approval still requires a verified snapshot.
+    const key = productConfigApi.SETTINGS_COMMIT_STORAGE_KEY;
+    const commit = (await browser.storage.local.get(key))[key];
+    if (!commit || !commit.settings || !commit.settings.flags ||
+        commit.settings.flags.useRulistFallback !== true) return false;
+    const {saved, effective} = await settingsController.getConfigurationSnapshot();
+    // Pending consent must never authorize the active source. A pending
+    // revocation can already stop further backup downloads and installations.
+    return saved.settings.source === 'antifilter' && saved.settings.flags.useRulistFallback === true &&
+      (!effective || effective.settings.source === 'antifilter' &&
+        effective.settings.flags.useRulistFallback === true);
+  }
+
   async function selectedSource() {
     try {
       const identity = await readRoutingIdentity();
@@ -519,7 +538,28 @@
       updateControllers.get(await selectedSource())[method](...args);
   }
 
-  async function checkRoutingSource(source) {
+  // Firefox can suspend an event page after 30s even with a pending RPC
+  // (Mozilla bug 2088964). A bounded read of our existing alarm keeps only
+  // the current transfer and its verification alive. Never create an alarm,
+  // change its deadline, or continue activity after the operation settles.
+  async function runProviderTask(operation) {
+    let timer;
+    let remaining = 12;
+    const schedule = () => {
+      timer = root.setTimeout(() => {
+        browser.alarms.get(providerUpdateControlApi.ALARM_NAME).catch(() => undefined);
+        if (--remaining > 0) schedule();
+      }, 15000);
+    };
+    if (browser.alarms && browser.alarms.get) schedule();
+    try {
+      return await operation();
+    } finally {
+      root.clearTimeout(timer);
+    }
+  }
+
+  async function checkRoutingSource(source, useRulistFallback) {
     if (source === 'manual') return {code: 'manual'};
     if (source === 'antizapret-local') {
       try {
@@ -534,7 +574,7 @@
       const store = root.rucbDomainCandidateStore.createStore({sha256});
       try {
         result = await root.rucbAntifilterSource.createUpdater({store, sha256})
-            .check({mode: 'QUARANTINE_INVALID_V1'});
+            .check({mode: 'QUARANTINE_INVALID_V1', useRulistFallback});
       } finally {
         store.close();
       }
@@ -543,8 +583,15 @@
         fetchImpl: root.fetch.bind(root), sha256, store: createProductionDatasetStore(),
       }).check();
     }
-    if (result.ok) return {code: 'ready'};
+    if (result.ok) {
+      return {code: 'ready', fallback: result.fallback === true,
+        notModified: result.notModified === true, sourceUpdatedAt: result.sourceUpdatedAt};
+    }
     const {code, httpStatus} = result;
+    if (source === 'antifilter') {
+      const problem = root.rucbAntifilterSource.problem(code);
+      if (problem) return {code: problem.toLowerCase()};
+    }
     if (Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599) return {code: 'http', httpStatus};
     if (code.includes('TIMEOUT')) return {code: 'timeout'};
     if (code.includes('BUSY')) return {code: 'busy'};
@@ -552,19 +599,30 @@
     return {code: 'invalid'};
   }
 
-  async function prepareAntifilter() {
+  async function prepareAntifilter(useRulistFallback) {
     const controller = updateControllers.get('antifilter');
-    const checked = await controller.check();
+    const checked = await controller.check(useRulistFallback);
     if (!checked.ok) return errorResponse(safeProviderUpdateErrorCode(checked));
+    // The updater already uses the control queue for staging. Only serialize
+    // publication after checking, so the queue never waits for itself.
+    return enqueueRpcControlOperation(() => finishAntifilterPreparation(useRulistFallback));
+  }
+
+  async function finishAntifilterPreparation(useRulistFallback) {
     const store = createProductionDatasetStore();
-    // Only bootstrap a previously empty provider namespace. This changes no
-    // Saved revision, Effective generation or browser proxy settings. Subsequent
-    // data replacements use the normal crash-safe promotion controller.
-    const prepared = await root.rucbFirefoxAntifilterUpdater.publishFirstCandidate(store);
+    // Replacing an unselected, previously prepared backup cannot alter
+    // routing. Bound replacements always use the normal promotion journal.
+    const prepared = await root.rucbFirefoxAntifilterUpdater.publishFirstCandidate(
+        store, useRulistFallback, async () => {
+          const {saved, effective} = await settingsController.getConfigurationSnapshot();
+          return saved.settings.source !== 'antifilter' &&
+            (!effective || effective.settings.source !== 'antifilter');
+        });
     if (!prepared.ok) return errorResponse(prepared.code);
     await collectUnusedProviderDatasets();
     invalidateOptionsStatus();
-    return {ok: true, result: {status: 'PREPARED'}};
+    return {ok: true, result: prepared.fallback ?
+      {status: 'PREPARED', fallback: true} : {status: 'PREPARED'}};
   }
   const bootId = root.crypto && typeof root.crypto.randomUUID === 'function' ?
     root.crypto.randomUUID() :
@@ -812,14 +870,16 @@
     try {
       const snapshot = await settingsController.getConfigurationSnapshot();
       const {saved, effective} = snapshot;
-      const [capabilities, operational, providerUpdate, configuration] = await Promise.all([
+      const providerKey = await selectedSource();
+      const [capabilities, operational, update, configuration] = await Promise.all([
         capabilitiesStatus(saved),
         operationalController.publicStatus(effective || saved),
-        providerUpdateController.publicStatus(),
+        updateControllers.get(providerKey).publicStatus(),
         configurationStatus(snapshot),
       ]);
-      // Only existing public projections cross the RPC boundary. In particular,
-      // diagnostics describe Effective while the editor displays Saved.
+      // Name the same built-in source that produced the status. The editor
+      // can already show a different Saved choice.
+      const providerUpdate = Object.assign({}, update, {providerKey});
       return {ok: true, result: {capabilities, settings: saved,
         operational, providerUpdate, configuration}};
     } catch (_error) {
@@ -855,7 +915,11 @@
       // Expose only this host's differing Saved match alongside Effective.
       const savedRoute = configuration.pending && pendingSiteRoute(snapshot, message.tabUrl);
       routingData.active = configuration.active;
-      const result = {capabilities, site, operational, configuration, routingData};
+      const health = operationalController.healthForSite(message.tabUrl,
+          configuration.active && site.route && site.route.mode === 'PROXY' ?
+            configuration.effectiveId : null);
+      const result = {capabilities, site, configuration, routingData,
+        operational: Object.assign({}, operational, {health})};
       if (site.target.controllable) {
         // A site edit validates candidates against the exact Saved revision.
         const proxyCandidateAvailable =
@@ -882,8 +946,10 @@
     const source = (snapshot.effective || snapshot.saved).settings.source;
     const controller = updateControllers.get(source);
     const update = controller ? await controller.publicStatus() : null;
+    const backup = source === 'antifilter' && update && update.currentDatasetVersion &&
+      update.currentDatasetVersion.startsWith('rulist-');
     return {
-      source,
+      source: backup ? 'rulist' : source,
       sourceUpdatedAt: update ? update.sourceUpdatedAt : null,
       lastCheckedAt: update ? update.lastSuccessfulCheckAt : null,
       canCheck: Boolean(controller && await controller.updateConfigured()),
@@ -897,7 +963,12 @@
     const before = await popupRoutingDataMetadata();
     if (!before.canCheck) return {ok: true, result: {status: 'UNAVAILABLE'}};
     const checked = await checkForProviderUpdate();
-    if (!checked || checked.ok !== true) return {ok: true, result: {status: 'FAILED'}};
+    if (!checked || checked.ok !== true) {
+      const code = checked && checked.error && checked.error.code;
+      const issue = before.source === 'antifilter' || before.source === 'rulist' ?
+        root.rucbAntifilterSource.problem(code) : null;
+      return {ok: true, result: {status: issue || 'FAILED'}};
+    }
     const status = checked.result.status;
     // Promotion is already serialized with Save/Apply/Clear by the existing
     // update path. A successful fetch alone is not an installed active update.
@@ -1143,11 +1214,23 @@
   }
 
   async function checkForProviderUpdate() {
+    // Options, popup and alarms may overlap. Share the installation as well
+    // as the fetch, without joining a different provider after a source switch.
+    const source = await selectedSource();
+    if (!providerRefreshes.has(source)) {
+      const work = runProviderTask(() => checkAndInstallProviderUpdate(source))
+          .finally(() => providerRefreshes.delete(source));
+      providerRefreshes.set(source, work);
+    }
+    return providerRefreshes.get(source);
+  }
+
+  async function checkAndInstallProviderUpdate(source) {
 
     try {
-      const source = await selectedSource();
       const controller = updateControllers.get(source);
-      const checked = await controller.check();
+      const allowed = source === 'antifilter' && await allowCurrentRulist();
+      const checked = await controller.check(allowed, allowCurrentRulist);
       if (!checked || checked.ok !== true) {
         return errorResponse(safeProviderUpdateErrorCode(checked));
       }
@@ -1169,7 +1252,7 @@
     // A source switch, blocked runtime or external owner can leave the
     // validated candidate staged for later.
     let resultStatus = checked.status;
-    if ((checked.status === 'STAGED' || update.updateAvailable) &&
+    if (!checked.revalidated && (checked.status === 'STAGED' || update.updateAvailable) &&
         await selectedSource() === source && await controller.updateConfigured()) {
       const current = activationController.snapshot();
       const canInstall = current && (
@@ -1314,12 +1397,14 @@
       ));
     }
     if (type === 'firefox.provider.source.check') {
-      if (Object.keys(message).length !== 2 ||
+      const optIn = message.source === 'antifilter' && message.useRulistFallback === true;
+      if (Object.keys(message).length !== (optIn ? 3 : 2) ||
           !['manual', 'anticensority', 'antifilter', 'antizapret-local'].includes(message.source)) {
         return errorResponse('INVALID_RPC_REQUEST');
       }
       try {
-        return {ok: true, result: await checkRoutingSource(message.source)};
+        return {ok: true, result: await runProviderTask(() =>
+          checkRoutingSource(message.source, optIn))};
       } catch (_error) {
         return errorResponse('SOURCE_CHECK_FAILED');
       }
@@ -1419,11 +1504,14 @@
       if (!exactRpcRequest(message, type)) {
         return errorResponse('INVALID_RPC_REQUEST');
       }
-      return enqueueRpcControlOperation(installStagedProviderDataset);
+      return runProviderTask(() => enqueueRpcControlOperation(installStagedProviderDataset));
     }
     if (type === 'firefox.antifilter.prepare') {
-      if (!exactRpcRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
-      return enqueueRpcControlOperation(prepareAntifilter);
+      const optIn = message.useRulistFallback === true;
+      if (Object.keys(message).length !== (optIn ? 2 : 1)) {
+        return errorResponse('INVALID_RPC_REQUEST');
+      }
+      return runProviderTask(() => prepareAntifilter(optIn));
     }
     if (type === 'firefox.provider.update.get') {
       if (!exactRpcRequest(message, type)) {
@@ -1547,7 +1635,7 @@
 
   operationalController.showLoading().catch(() => undefined);
 
-  const initialization = (async () => {
+  const initialization = runProviderTask(async () => {
 
     providerBootstrapState = await providerBootstrap.initialize();
     const promotionRecovery = await datasetPromotionController.initialize();
@@ -1560,7 +1648,7 @@
     await operationalController.reconcileStartupAttention();
     return activation;
 
-  })();
+  });
 
   root.rucbFirefoxRuntime = Object.freeze({
     bootId,

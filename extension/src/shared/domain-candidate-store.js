@@ -8,6 +8,7 @@
   else root.rucbDomainCandidateStore = api;
 })(typeof globalThis === 'object' ? globalThis : this, function(Source, root) {
   const DATABASE_NAME = 'rucb-antifilter-candidate-v1';
+  const {runRecords, pageRecords} = Source.LIMITS;
   const LEASE_MS = 180000;
   const TRANSACTION_MS = 30000;
   const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -141,14 +142,14 @@
         id, floor,
         async writeRun(run, values) {
           if (!Number.isSafeInteger(run) || run < 0 || !Array.isArray(values) ||
-              !values.length || values.length > 8192 || values.some(value =>
+              !values.length || values.length > runRecords || values.some(value =>
                 typeof value !== 'string' || value.length > 253 || !value.length)) {
             throw error('ANTIFILTER_SCRATCH_INVALID');
           }
           await withJob(id, ['scratch'], 'readwrite', tx => {
             const scratch = tx.objectStore('scratch');
-            for (let offset = 0; offset < values.length; offset += 128) {
-              scratch.put(values.slice(offset, offset + 128), [run, offset / 128]);
+            for (let offset = 0; offset < values.length; offset += pageRecords) {
+              scratch.put(values.slice(offset, offset + pageRecords), [run, offset / pageRecords]);
             }
           });
         },
@@ -160,7 +161,7 @@
                 guard(event => result(event.target.result));
             });
             if (values === undefined) return;
-            if (!Array.isArray(values) || !values.length || values.length > 128) {
+            if (!Array.isArray(values) || !values.length || values.length > pageRecords) {
               throw error('ANTIFILTER_SCRATCH_INVALID');
             }
             for (const value of values) yield value;

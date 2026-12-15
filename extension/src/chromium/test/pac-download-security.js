@@ -155,6 +155,34 @@ Mocha.describe('Chromium PAC metadata privacy', function() {
 
 });
 
+function builtinSample(key) {
+  const declaration = 'function FindProxyForURL(url, host) {\n  return "DIRECT";\n}';
+  if (key === 'Антизапрет') {
+    return [
+      '// ProstoVPN.AntiZapret PAC-host File',
+      'domains = {"test":{3:3}};',
+      'var d_ipaddr = "1".split(" ");',
+      'var special = [["192.0.2.0", "255.255.255.0"]];',
+      'var domains_lzp = "bad";',
+      'var mask_lzp = "!==";',
+      'var patterns = {\'!A\': \'foo\'};',
+      'var patterns = {\'AA\': \'!\'};',
+      '  fbtw = ["known.test"];',
+      'if (/\\.(co)\\.[^.]+$/.test(host)) {}',
+      declaration,
+    ].join('\n');
+  }
+  const source = global.rucbAnticensoritySource;
+  return [
+    '// Updated: 2025-11-11 08:10:04 +0000',
+    `const CUSTOM_PROXIES = '${source.EXPECTED_CUSTOM_PROXIES.join('; ')}';`,
+    `const TOR_PROXIES = '${source.EXPECTED_TOR_PROXIES.join('; ')}';`,
+    'const inputs = {"IPS":{},"HOSTNAMES":{"12":"beta.example"},"MASKED_SUBNETS":[]};',
+    'const maskedAddrMaskAddrPairs = inputs.MASKED_SUBNETS;',
+    declaration,
+  ].join('\n');
+}
+
 function createCustomProvider(urls) {
 
   return {
@@ -363,8 +391,10 @@ async function withFakeTimers(callback) {
   const originalSetTimeout = global.setTimeout;
   const originalClearTimeout = global.clearTimeout;
   const timers = new Map();
+  const delays = [];
   let nextTimerId = 1;
-  global.setTimeout = (handler) => {
+  global.setTimeout = (handler, delay) => {
+    delays.push(delay);
     const timerId = nextTimerId++;
     timers.set(timerId, handler);
     return timerId;
@@ -372,6 +402,7 @@ async function withFakeTimers(callback) {
   global.clearTimeout = (timerId) => timers.delete(timerId);
   try {
     return await callback({
+      delays,
       fireAll() {
 
         const pending = Array.from(timers.values());
@@ -586,10 +617,11 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
   Mocha.it('checks the documented Antizapret address without redirects or credentials', async function() {
     const provider = global.mv3Providers.getProviderByKey('Антизапрет');
     const url = provider.urls[0];
+    provider.urls = [url];
     Chai.expect(url).to.equal('https://p.thenewone.lol:8443/proxy.pac');
     const refused = createResponse(url, {status: 403});
     const changedAddress = createResponse('https://redirect.example/proxy.pac');
-    const success = createResponse(url);
+    const success = createResponse(url, {body: builtinSample(provider.key)});
     await withResponses([refused, changedAddress, success], async function(calls) {
       const denied = await global.mv3PacDownload.checkPac(provider);
       Chai.expect(denied.httpStatus).to.equal(403);
@@ -1681,6 +1713,119 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
 
       });
 
+  for (const key of ['Антизапрет', 'Антицензорити']) {
+    Mocha.it('checks the same validated fixed fallback as refresh for ' + key, async function() {
+      const provider = global.mv3Providers.getProviderByKey(key);
+      const [primary, backup] = provider.urls;
+      const body = builtinSample(key);
+      for (const checking of [true, false]) {
+        const initial = createResponse(primary, {status: 403});
+        await withResponses([initial, createResponse(backup, {body})],
+            async function(calls) {
+              const result = await (checking ? global.mv3PacDownload.checkPac(provider) :
+                global.mv3PacDownload.downloadPac(provider));
+              Chai.expect(result.ok).to.equal(true);
+              Chai.expect(result.url).to.equal(backup);
+              Chai.expect(calls.map((c) => c.url)).to.deep.equal([primary, backup]);
+              for (const c of calls) {
+                Chai.expect(c.options).to.include({
+                  redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+                });
+              }
+              if (key === 'Антицензорити') {
+                Chai.expect(result.sourceUpdatedAt).to.equal(Date.parse('2025-11-11T08:10:04Z'));
+                Chai.expect(result.lastModified).to.equal(null);
+              }
+            });
+      }
+    });
+
+    Mocha.it('rejects a fixed PAC with a marker only, incomplete data or a changed URL for ' + key,
+        async function() {
+          const provider = global.mv3Providers.getProviderByKey(key);
+          const url = provider.urls[1];
+          const subset = Object.assign({}, provider, {urls: [url]});
+          const body = builtinSample(key);
+          for (const response of [
+            createResponse('https://different.example/file.pac', {body}),
+            Object.assign(createResponse(url, {body}), {redirected: true}),
+            createResponse(url, {status: 206, body}),
+            createResponse(url, {body, headers: {'Content-Length': String(body.length + 1)}}),
+            createResponse(url, {body: '// FindProxyForURL'}),
+            createResponse(url, {body: body.replace('function FindProxyForURL',
+                '// function FindProxyForURL')}),
+            createResponse(url, {body: body.slice(0, -1)}),
+            createResponse(url, {body: body.replace('  return "DIRECT";\n}',
+                '  if (host) {\n    return "DIRECT";\n  }')}),
+            createResponse(url, {body: body.replace(/^(domains|const inputs) = /m, 'invalid = ')}),
+          ]) {
+            await withResponses([response], async () => {
+              const result = await global.mv3PacDownload.downloadPac(subset);
+              Chai.expect(result.ok).to.equal(false);
+              Chai.expect(result).not.to.have.property('rawPacData');
+            });
+          }
+        });
+  }
+
+  Mocha.it('rejects invalid Anticensority data dates', async function() {
+    const provider = global.mv3Providers.getProviderByKey('Антицензорити');
+    const url = provider.urls[0];
+    for (const date of ['2025-02-29', '2999-12-01']) {
+      const body = builtinSample(provider.key).replace('2025-11-11', date);
+      await withResponses([createResponse(url, {body})], async () => {
+        const result = await global.mv3PacDownload.downloadPac(
+            Object.assign({}, provider, {urls: [url]}));
+        Chai.expect(result.error.code).to.equal('PAC_INVALID');
+      });
+    }
+  });
+
+  Mocha.it('bounds idle mirrors and the total download time',
+      async function() {
+        const az = global.mv3Providers.getProviderByKey('Антизапрет');
+        const ac = global.mv3Providers.getProviderByKey('Антицензорити');
+        for (const [provider, index, idle] of [[az, 0, 5000], [az, 2, 2000], [ac, 0, 5000]]) {
+          const first = provider.urls[index];
+          const next = provider.urls[index + 1];
+          const pac = builtinSample(provider.key);
+          const gate = createReadGate(encodeText(pac.slice(8)));
+          const short = Object.assign({}, provider, {urls: [first, next]});
+          await withFakeTimers(async (clock) => {
+            await withResponses([
+              createResponse(first, {
+                stream: createControlledBody([encodeText(pac.slice(0, 8)), gate]),
+              }),
+              createResponse(next, {body: pac}),
+            ], async (calls) => {
+              const pending = global.mv3PacDownload.downloadPac(short);
+              await gate.started;
+              Chai.expect(clock.delays.slice(-1)).to.deep.equal([idle]);
+              Chai.expect(clock.pendingCount()).to.equal(1);
+              clock.fireAll();
+              const result = await pending;
+              Chai.expect(calls[0].options.signal.aborted).to.equal(true);
+              Chai.expect(result.url).to.equal(next);
+              Chai.expect(clock.pendingCount()).to.equal(0);
+            });
+          });
+        }
+        await withResponses([], async (calls) => {
+          const expired = await global.mv3PacDownload.downloadPac(az, null, Date.now() - 1);
+          Chai.expect(expired.error.code).to.equal('PAC_TIMEOUT');
+          Chai.expect(calls).to.have.length(0);
+        });
+      });
+
+  Mocha.it('checks only the first custom address on failure', async function() {
+    const addresses = ['https://custom.example/a', 'https://private.example/b'];
+    await withResponses([createResponse(addresses[0], {status: 403})], async (calls) => {
+      const result = await global.mv3PacDownload.checkPac(createCustomProvider(addresses));
+      Chai.expect(result.httpStatus).to.equal(403);
+      Chai.expect(calls.map((call) => call.url)).to.deep.equal([addresses[0]]);
+    });
+  });
+
   Mocha.it('keeps built-in fallback order under redirect validation',
       async function() {
 
@@ -1690,7 +1835,7 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
           createResponse('http://external.example/proxy.pac', {
             tracker: firstTracker,
           }),
-          createResponse('https://fallback.example/proxy.pac'),
+          createResponse(provider.urls[1], {body: builtinSample(provider.key)}),
         ], async function(calls) {
           const result = await global.mv3PacDownload.downloadPac(provider);
 

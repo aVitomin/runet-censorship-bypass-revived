@@ -202,6 +202,61 @@ function fixture(options = {}) {
 
 describe('Firefox production provider update control', function() {
 
+  it('reports revalidation without changing the source timestamp', async function() {
+    const current = {providerKey: 'antifilter', datasetVersion: 'local',
+      artifactSha256: 'a'.repeat(64)};
+    const test = fixture({providerKey: 'antifilter', current, sourceUpdatedAt: 700,
+      sourceUpdateEnabled: true, updateResult: {ok: true, status: 'UNCHANGED', revalidated: true},
+      trust: {enabled: false, manifestUrl: null, providerKey: 'antifilter', trustedPublicKeys: {}}});
+    await test.controller.initialize();
+    Assert.deepStrictEqual(await test.controller.check(),
+        {ok: true, status: 'UNCHANGED', revalidated: true});
+    const result = await test.controller.publicStatus();
+    Assert.equal(result.sourceUpdatedAt, 700);
+    Assert.equal(result.lastSuccessfulCheckAt, 1000);
+  });
+
+  it('does not share a backup request with a primary-only check or leak response details', async function() {
+    const gate = deferred();
+    const test = fixture({providerKey: 'antifilter', sourceUpdateEnabled: true,
+      trust: {enabled: false, manifestUrl: null, providerKey: 'antifilter', trustedPublicKeys: {}},
+      updateGate: gate.promise, updateResult: {ok: false, code: 'ANTIFILTER_BACKUP_OLDER', detail: 'untrusted'}});
+    await test.controller.initialize();
+    const confirm = async () => true;
+    const task = test.controller.check(true, confirm);
+    Assert.equal((await test.controller.check()).ok, false);
+    gate.resolve();
+    Assert.deepStrictEqual(await task, {ok: false, code: 'ANTIFILTER_BACKUP_OLDER'});
+    Assert.equal((await test.controller.publicStatus()).errorCategory, 'OLDER');
+    Assert.deepStrictEqual(test.sourceRequests,
+        [[{useRulistFallback: true, confirmRulist: confirm}]]);
+  });
+
+  it('reports the Antifilter capacity error without exposing source details', async function() {
+    const test = fixture({providerKey: 'antifilter', sourceUpdateEnabled: true,
+      trust: {enabled: false, manifestUrl: null, providerKey: 'antifilter', trustedPublicKeys: {}},
+      updateResult: {ok: false, code: 'ANTIFILTER_CAPACITY_EXCEEDED', message: 'untrusted'}});
+    await test.controller.initialize();
+    Assert.deepStrictEqual(await test.controller.check(),
+        {ok: false, code: 'ANTIFILTER_CAPACITY_EXCEEDED'});
+    Assert.equal((await test.controller.publicStatus()).errorCategory, 'CAPACITY_EXCEEDED');
+  });
+
+  it('keeps Antifilter failures tied to the operation before selection', async function() {
+    for (const [cause, code] of [
+      ['ANTIFILTER_TIMEOUT', 'ANTIFILTER_NETWORK_FAILED'],
+      ['ANTIFILTER_HTTP_REJECTED', 'ANTIFILTER_NETWORK_FAILED'],
+      ['ANTIFILTER_QUALITY_REJECTED', 'ANTIFILTER_DATA_REJECTED'],
+      ['SOURCE_STORAGE_FAILED', 'ANTIFILTER_PREPARATION_FAILED'],
+    ]) {
+      const test = fixture({providerKey: 'antifilter', sourceUpdateEnabled: true,
+        trust: {enabled: false, manifestUrl: null, providerKey: 'antifilter', trustedPublicKeys: {}},
+        updateResult: {ok: false, code: cause, detail: 'untrusted'}});
+      await test.controller.initialize();
+      Assert.deepStrictEqual(await test.controller.check(), {ok: false, code});
+    }
+  });
+
   it('tracks Antifilter independently and accepts full source-bound dataset versions', async function() {
     const current = {providerKey: 'antifilter', datasetVersion: 'source-20261029000000000-' + 'a'.repeat(64),
       artifactSha256: 'b'.repeat(64)};
@@ -474,6 +529,27 @@ describe('Firefox production provider update control', function() {
         Assert.strictEqual(status.errorCategory, 'UPDATE_INTERRUPTED');
 
       });
+
+  it('preserves a newer in-flight check when the previous candidate is installed', async function() {
+
+    const gate = deferred();
+    const installed = identity('v2', 'b');
+    const test = fixture({staged: installed, updateGate: gate.promise});
+    await test.controller.initialize();
+    const checking = test.controller.check();
+    await new Promise((resolve) => setImmediate(resolve));
+    Assert.strictEqual(test.fetches, 1);
+    test.setCurrent(installed);
+    test.setStaged(null);
+    await test.controller.markInstalled();
+    const restarted = fixture({current: installed, storage: test.persisted.values});
+    gate.resolve();
+    await checking;
+    const status = await restarted.controller.initialize();
+    Assert.strictEqual(status.currentDatasetVersion, 'v2');
+    Assert.strictEqual(status.errorCategory, 'UPDATE_INTERRUPTED');
+
+  });
 
   it('marks a completed promotion without retaining staged identity',
       async function() {

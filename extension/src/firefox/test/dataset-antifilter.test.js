@@ -27,6 +27,15 @@ function fixture(payload, day, sourceHash) {
     artifactSha256: sha256(artifactBytes), routeTableVersion: 1}};
 }
 
+function backupOf(original) {
+  const sha = 'e'.repeat(40);
+  const sourceUrl = 'https://raw.githubusercontent.com/bol-van/rulist/' + sha + '/reestr_hostname.txt';
+  const source = Object.assign({}, original.source, {sourceId: Source.RULIST_ID, sourceUrl});
+  const envelope = Object.assign({}, original.envelope, {datasetVersion: 'rulist-' + sha,
+    sourceRevisions: [{sourceId: Source.RULIST_ID, revision: 'sha256=' + source.sourceSha256}]});
+  return {source, envelope, artifactBytes: original.artifactBytes};
+}
+
 function promotion(staged, currentDatasetIdentity = null) {
   return {providerKey: 'antifilter', channel: 'HTTPS', currentDatasetIdentity,
     stagedArtifactSha256: staged.verification.dataset.identity.artifactSha256,
@@ -93,6 +102,56 @@ describe('Firefox independent Antifilter source lifecycle', function() {
     Assert.equal((await store.loadVerifications('anticensority')).active, null);
   });
 
+  it('persists Rulist provenance and requires explicit approval in both browser adapters', async function() {
+    const backend = memoryBackend();
+    const store = Store.createStore({backend, sha256});
+    const backup = backupOf(first);
+    const staged = await store.stageHttpsCandidate(backup);
+    Assert.equal(staged.status, 'STAGED');
+    Assert.equal((await Antifilter.publishFirstCandidate(store)).code, 'ANTIFILTER_BACKUP_DISABLED');
+    Assert.equal((await store.loadVerifications('antifilter')).active, null);
+    Assert.equal((await Antifilter.publishFirstCandidate(store, true)).fallback, true);
+    const loaded = await Store.createStore({backend, sha256}).loadVerifications('antifilter');
+    Assert.deepEqual(loaded.active.source, backup.source);
+    Assert.equal(loaded.active.dataset.identity.datasetVersion, backup.envelope.datasetVersion);
+    const primary = await store.stageHttpsCandidate(second);
+    Assert.equal(primary.status, 'STAGED');
+    const request = promotion(primary, loaded.active.dataset.identity);
+    Assert.equal((await store.promoteStagedExact(request)).status, 'PROMOTED');
+    Assert.deepEqual((await store.loadVerifications('antifilter')).active.source, second.source);
+
+    const {loadBackgroundModules} = require('../../chromium/test/background-modules');
+    loadBackgroundModules();
+    const verified = await Source.verifyCandidate({envelope: backup.envelope,
+      artifactBytes: backup.artifactBytes, receipt: backup.source}, sha256);
+    const rawPacData = Source.serializeCandidate(verified);
+    const pacMods = {useProxyRulesForAntifilter: true,
+      localTor: {enabled: true, useForProxyRules: true}};
+    const cook = () => global.mv3PacCook.cookPac({rawPacData, provider: {key: 'antifilter'},
+      sourceRawPacSha256: sha256(rawPacData), pacMods});
+    Assert.equal((await cook()).error.code, 'ANTIFILTER_BACKUP_DISABLED');
+    const hash = await global.mv3PacCook.hashPacMods(pacMods);
+    pacMods.useRulistFallback = true;
+    Assert.equal((await cook()).ok, true);
+    Assert.equal(await global.mv3PacCook.hashPacMods(pacMods), hash);
+  });
+
+  it('can return to a prepared primary before the first Save without changing a bound list', async function() {
+    const backup = backupOf(first);
+    const store = Store.createStore({backend: memoryBackend(), sha256});
+    await store.stageHttpsCandidate(backup);
+    await Antifilter.publishFirstCandidate(store, true);
+    await store.stageHttpsCandidate(second);
+    const bound = await Antifilter.publishFirstCandidate(store, false, async () => false);
+    Assert.equal(bound.fallback, true);
+    Assert.equal((await store.loadStaged('antifilter')).status, 'STAGED');
+    const unbound = await Antifilter.publishFirstCandidate(store, false, async () => true);
+    Assert.equal(unbound.fallback, false);
+    const loaded = await store.loadVerifications('antifilter');
+    Assert.deepEqual(loaded.active.source, second.source);
+    Assert.deepEqual(loaded.previousLkg.source, backup.source);
+  });
+
   it('matches every persisted Antifilter receipt field rather than only the old PAC receipt', function() {
     const pointers = {httpsState: {sequence: 1, artifactSha256: first.envelope.artifactSha256,
       source: first.source}};
@@ -149,7 +208,8 @@ describe('Firefox independent Antifilter source lifecycle', function() {
     const store = Store.createStore({backend: memoryBackend(), sha256});
     const initial = await store.stageHttpsCandidate(first);
     await store.promoteStagedExact(promotion(initial));
-    await store.stageHttpsCandidate(second);
+    const backup = backupOf(second);
+    await store.stageHttpsCandidate(backup);
     const settings = Settings.createDefaultSettings();
     settings.source = 'antifilter';
     settings.flags.useProxyRulesForAntifilter = true;
@@ -174,10 +234,17 @@ describe('Firefox independent Antifilter source lifecycle', function() {
     }, async remove(key) {
       delete values[key];
     }};
+    let allowed = false;
     const controller = Promotion.createController({storageArea, datasetStore: store, sha256,
+      allowRulist: async () => allowed,
       providerKey: 'antifilter', activationSnapshot: () => ({active: false, durableIntent: 'OFF', runtimeState: 'OFF'})});
+    Assert.equal((await controller.install()).status, 'DEFERRED');
+    Assert.equal(journal, undefined);
+    Assert.deepEqual(values[Config.CONFIG_STORAGE_KEY], config);
+    allowed = true;
     Assert.equal((await controller.install()).status, 'INSTALLED');
-    Assert.deepEqual(journal.source, second.source);
+    Assert.deepEqual(journal.source, backup.source);
+    allowed = false;
     Assert.equal(values[Config.CONFIG_STORAGE_KEY].datasetIdentity.artifactSha256,
         second.envelope.artifactSha256);
     Assert.deepEqual(values[Config.CONFIG_STORAGE_KEY].routingDescriptor, config.routingDescriptor);

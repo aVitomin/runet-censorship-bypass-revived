@@ -110,8 +110,16 @@ function checkCaptureInputs(packageRoot, executable) {
 
 }
 
+// The existing active case used to duplicate Auto. Exercise a recent
+// successful check and an older file without fetching or bundling a list.
 function fixtureSource(target) {
 
+  const backup = JSON.stringify({
+    source: 'rulist',
+    sourceUpdatedAt: Date.now() - 15 * 86400000,
+    lastCheckedAt: Date.now() - 2 * 86400000,
+    active: true, canCheck: true, updating: false,
+  });
   if (target === 'chromium') {
     return `'use strict';
 (function() {
@@ -192,6 +200,14 @@ function fixtureSource(target) {
     },
     warnings: []
   };
+  if (name === 'active') {
+    state.routingData = ${backup};
+    state.providers = [{key: 'antifilter', label: 'Antifilter', type: 'builtIn', readOnly: true}];
+    state.selectedProvider = 'antifilter';
+    state.selectedProviderLabel = 'Antifilter';
+    state.autoUpdate.rulist = true;
+    state.autoUpdate.lastSuccessfulUpdateAt = state.routingData.lastCheckedAt;
+  }
   window.mv3Rpc = Object.freeze(Object.assign({}, original, {
     async callBackground(method, params) {
       if (method === 'getPopupState') return state;
@@ -204,8 +220,8 @@ function fixtureSource(target) {
   const defaultSettings = JSON.stringify(FirefoxSettings.createDefaultSettings());
   return `'use strict';
 (function() {
-  const settings = ${defaultSettings};
   function stateFor(sender) {
+    const settings = ${defaultSettings};
     const query = new URL(sender && sender.url || 'moz-extension://qa/').searchParams;
     const name = query.get('qaState') || 'off';
     const ready = ['auto', 'proxy', 'direct', 'overlap', 'saved-site', 'active', 'health-warning', 'pending'].includes(name);
@@ -276,6 +292,7 @@ function fixtureSource(target) {
     };
     const providerUpdate = {
       schemaVersion: 1,
+      providerKey: 'anticensority',
       trustConfigured: false,
       updateConfigured: false,
       updateChannel: 'NONE',
@@ -300,11 +317,27 @@ function fixtureSource(target) {
       source: 'anticensority', sourceUpdatedAt: 1700000000000,
       lastCheckedAt: null, canCheck: true, updating: false, active: ready
     };
+    if (name === 'active') {
+      Object.assign(routingData, ${backup});
+      settings.source = 'antifilter';
+      settings.flags.useProxyRulesForAntifilter = true;
+      settings.flags.useRulistFallback = true;
+      settings.localTor.useForProxyRules = true;
+      capabilities.providerUpdateConfigured = true;
+      operational.diagnostics.datasetVersion = 'rulist-' + 'e'.repeat(40);
+      Object.assign(providerUpdate, {
+        providerKey: 'antifilter', updateConfigured: true, updateChannel: 'HTTPS',
+        currentDatasetVersion: operational.diagnostics.datasetVersion, automaticChecksEnabled: true,
+        sourceUpdatedAt: routingData.sourceUpdatedAt, lastCheckStatus: 'UNCHANGED',
+        lastCheckAt: routingData.lastCheckedAt, lastSuccessfulCheckAt: routingData.lastCheckedAt,
+        status: 'UP_TO_DATE'
+      });
+    }
     const savedRoute = name === 'saved-site' ? {mode:'PROXY', scope:'HOST', pattern:'sub.example.com'} : null;
-    return {capabilities, operational, providerUpdate, site, configuration, routingData, recovery, savedRoute};
+    return {capabilities, settings, operational, providerUpdate, site, configuration, routingData, recovery, savedRoute};
   }
   browser.runtime.onMessage.addListener((message, sender) => {
-    const {capabilities, operational, providerUpdate, site, configuration, routingData, recovery, savedRoute} =
+    const {capabilities, settings, operational, providerUpdate, site, configuration, routingData, recovery, savedRoute} =
       stateFor(sender);
     let result;
     if (message.type === 'firefox.popup.get') {
@@ -353,6 +386,17 @@ function makeInstrumentedCopy(source, target, temporaryRoots) {
       html.replace(match, `<script src="qa-fixture.js"></script>\n    ${match}`),
   );
   return copy;
+
+}
+
+function revealBackup() {
+
+  const source = document.querySelector('.routing-data-source');
+  if (!source || !source.textContent.includes('Rulist')) return false;
+  source.closest('details').open = true;
+  const warning = document.querySelector('.routing-data-warning');
+  return Boolean(warning && warning.textContent.includes('14') &&
+    warning.getBoundingClientRect().width > 0);
 
 }
 
@@ -465,6 +509,7 @@ async function captureChromium(options, report, temporaryRoots) {
             await page.click('input[name="site-mode"][value="direct"]');
             await page.waitForSelector('.site-pending');
           }
+          if (state === 'active') Assert.ok(await page.evaluate(revealBackup));
           const audit = await auditPage(page, 'popup');
           const name = screenshotName([
             'chromium', 'popup', locale, state, `${scale}x`,
@@ -747,6 +792,9 @@ async function captureFirefoxSession(
             client,
             'return document.querySelector(".site-card .pending-note") !== null;',
         );
+      }
+      if (state === 'active') {
+        Assert.ok(await firefoxExecute(client, `return (${revealBackup.toString()})();`));
       }
       const audit = await firefoxAudit(client, 'popup');
       const name = screenshotName([

@@ -86,6 +86,7 @@
       checkedAt: null,
       candidateType: null,
       targetOrigin: null,
+      effectiveId: null,
     };
 
   }
@@ -140,6 +141,9 @@
       CANDIDATE_TYPES.includes(value.candidateType) ?
       value.candidateType : null;
     result.targetOrigin = normalizeOrigin(value.targetOrigin);
+    if (typeof value.effectiveId === 'string' && /^[a-f0-9]{64}$/.test(value.effectiveId)) {
+      result.effectiveId = value.effectiveId;
+    }
     if (result.status === 'UNKNOWN') {
       result.code = null;
       result.checkedAt = null;
@@ -369,7 +373,7 @@
         typeof storageArea.set !== 'function' || !settingsController ||
         typeof settingsController.get !== 'function' || !siteController ||
         typeof siteController.get !== 'function' ||
-        typeof activationSnapshot !== 'function' ||
+        typeof activationSnapshot !== 'function' || typeof options.getEffectiveId !== 'function' ||
         typeof fetchFn !== 'function' ||
         typeof AbortControllerClass !== 'function' || !runtimeApi ||
         typeof runtimeApi.getManifest !== 'function' || !proxySettings ||
@@ -589,11 +593,11 @@
 
     }
 
-    function toolbarNeedsSite() {
+    function toolbarNeedsSite(health) {
 
       return deriveToolbarPresentation({
         activation: activationSnapshot(),
-        health: state.health,
+        health,
         operation: activeOperation && activeOperation.kind,
       }, message).kind === 'UNAVAILABLE';
 
@@ -670,7 +674,10 @@
       // loading, busy and error indicators must not load a dataset just to
       // discard it. Live control is still read below before publishing.
       let site = null;
-      if (toolbarNeedsSite() && tab && typeof tab.url === 'string') {
+      const health = state.health.status === 'ERROR' && tab &&
+        normalizeOrigin(tab.url) === state.health.targetOrigin ?
+        healthForSite(tab.url, await options.getEffectiveId().catch(() => null)) : null;
+      if (toolbarNeedsSite(health) && tab && typeof tab.url === 'string') {
         site = await readToolbarSite(tab.id, tab.url, requestId,
             siteReadGeneration, tabUpdate);
       }
@@ -681,7 +688,7 @@
       const value = deriveToolbarPresentation({
         activation: activationSnapshot(),
         controlLevel: level,
-        health: state.health,
+        health,
         operation: activeOperation && activeOperation.kind,
         site,
       }, message);
@@ -705,7 +712,7 @@
       const value = deriveToolbarPresentation({
         activation: activationSnapshot(),
         controlLevel: await controlLevel(),
-        health: state.health,
+        health: null,
         operation: activeOperation && activeOperation.kind,
         site: null,
       }, message);
@@ -810,74 +817,62 @@
 
     }
 
+    function healthForSite(tabUrl, effectiveId) {
+
+      const origin = normalizeOrigin(tabUrl);
+      const health = state.health;
+      return publicHealth(origin && origin === health.targetOrigin &&
+        effectiveId && effectiveId === health.effectiveId ? health : defaultHealth());
+
+    }
+
+    async function liveHealthId() {
+
+      const [id, control, access] = await Promise.all([
+        options.getEffectiveId().catch(() => null), controlLevel(), privateAccess(),
+      ]);
+      const active = activationSnapshot() || {};
+      return control === 'controlled_by_this_extension' && access === 'GRANTED' &&
+        active.runtimeState === 'READY' && active.active && active.durableIntent === 'ON' ? id : null;
+
+    }
+
     async function checkHealthNow(tabUrl) {
 
       await initialize();
-      const activation = activationSnapshot() || {};
-      if (activation.runtimeState !== 'READY' || activation.active !== true ||
-          activation.durableIntent !== 'ON') {
-        return saveHealth(Object.assign(defaultHealth(), {
-          status: 'INCONCLUSIVE',
-          code: 'HEALTH_NOT_ACTIVE',
-          checkedAt: now(),
-          targetOrigin: state.health.targetOrigin,
-        }));
-      }
-      const targetOrigin = normalizeOrigin(tabUrl) ||
-        state.health.targetOrigin;
-      if (!targetOrigin) {
-        return saveHealth(Object.assign(defaultHealth(), {
-          status: 'INCONCLUSIVE',
-          code: 'HEALTH_TARGET_REQUIRED',
-          checkedAt: now(),
-        }));
-      }
+      // Only a Maintenance request that omits its target may repeat the last check.
+      const targetOrigin = tabUrl === undefined ?
+        state.health.targetOrigin : normalizeOrigin(tabUrl);
+      const inconclusive = (code) => saveHealth(Object.assign(defaultHealth(), {
+        status: 'INCONCLUSIVE', code, checkedAt: now(), targetOrigin,
+      }));
+      const effectiveId = await liveHealthId();
+      if (!effectiveId) return inconclusive('HEALTH_NOT_ACTIVE');
+      if (!targetOrigin) return inconclusive('HEALTH_TARGET_REQUIRED');
       let site;
       let settings;
       try {
-        [site, settings] = await Promise.all([
-          siteController.get(targetOrigin),
-          settingsController.get(),
-        ]);
+        settings = await settingsController.get();
+        site = await siteController.get(targetOrigin, settings);
       } catch (_error) {
-        return saveHealth(Object.assign(defaultHealth(), {
-          status: 'INCONCLUSIVE',
-          code: 'HEALTH_CHECK_SUPERSEDED',
-          checkedAt: now(),
-          targetOrigin,
-        }));
+        return inconclusive('HEALTH_CHECK_SUPERSEDED');
       }
-      if (!site.target.controllable || !site.route ||
-          site.route.mode !== 'PROXY') {
-        return saveHealth(Object.assign(defaultHealth(), {
-          status: 'INCONCLUSIVE',
-          code: 'HEALTH_PROXY_RULE_REQUIRED',
-          checkedAt: now(),
-          targetOrigin,
-        }));
+      if (!site || !site.target.controllable || !site.route || site.route.mode !== 'PROXY') {
+        return inconclusive('HEALTH_PROXY_RULE_REQUIRED');
       }
-      const summary = proxySummary(settings.settings);
-      if (!summary.candidateType || summary.enabledCount < 1) {
-        return saveHealth(Object.assign(defaultHealth(), {
-          status: 'INCONCLUSIVE',
-          code: 'HEALTH_PROXY_CANDIDATE_UNAVAILABLE',
-          checkedAt: now(),
-          targetOrigin,
-        }));
-      }
-      const startedAt = now();
+      const {candidateType, enabledCount} = proxySummary(settings.settings);
+      if (!candidateType || enabledCount < 1) return inconclusive('HEALTH_PROXY_CANDIDATE_UNAVAILABLE');
+      const outcome = (status, code) => ({
+        status, code, targetOrigin, effectiveId, candidateType, checkedAt: now(),
+      });
       await saveState(Object.assign({}, state, {
-        health: {
-          status: 'INCONCLUSIVE',
-          code: 'HEALTH_CHECK_INTERRUPTED',
-          checkedAt: startedAt,
-          candidateType: summary.candidateType,
-          targetOrigin,
-        },
+        health: outcome('INCONCLUSIVE', 'HEALTH_CHECK_INTERRUPTED'),
       }));
       await restoreToolbar();
+      if (await liveHealthId() !== effectiveId) return inconclusive('HEALTH_CHECK_SUPERSEDED');
       const controller = new AbortControllerClass();
       const timeoutId = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+      let code = null;
       try {
         const response = await fetchFn(targetOrigin, {
           cache: 'no-store',
@@ -888,51 +883,18 @@
           referrerPolicy: 'no-referrer',
           signal: controller.signal,
         });
-        if (response && response.body &&
-            typeof response.body.cancel === 'function') {
+        if (response && response.body && typeof response.body.cancel === 'function') {
           Promise.resolve(response.body.cancel()).catch(() => undefined);
         }
-        const latest = activationSnapshot() || {};
-        if (latest.runtimeState !== 'READY' || latest.active !== true) {
-          return saveHealth(Object.assign(defaultHealth(), {
-            status: 'INCONCLUSIVE',
-            code: 'HEALTH_CHECK_SUPERSEDED',
-            checkedAt: now(),
-            candidateType: summary.candidateType,
-            targetOrigin,
-          }));
-        }
-        return saveHealth({
-          status: 'OK',
-          code: null,
-          checkedAt: now(),
-          candidateType: summary.candidateType,
-          targetOrigin,
-        });
       } catch (error) {
-        const latest = activationSnapshot() || {};
-        if (latest.runtimeState !== 'READY' || latest.active !== true) {
-          return saveHealth(Object.assign(defaultHealth(), {
-            status: 'INCONCLUSIVE',
-            code: 'HEALTH_CHECK_SUPERSEDED',
-            checkedAt: now(),
-            candidateType: summary.candidateType,
-            targetOrigin,
-          }));
-        }
-        const health = await saveHealth({
-          status: 'ERROR',
-          code: error && error.name === 'AbortError' ?
-            'HEALTH_CHECK_TIMEOUT' : 'HEALTH_CHECK_FAILED',
-          checkedAt: now(),
-          candidateType: summary.candidateType,
-          targetOrigin,
-        });
-        await notificationNow('HEALTH_FAILURE');
-        return health;
+        code = error && error.name === 'AbortError' ? 'HEALTH_CHECK_TIMEOUT' : 'HEALTH_CHECK_FAILED';
       } finally {
         clearTimeout(timeoutId);
       }
+      if (await liveHealthId() !== effectiveId) return inconclusive('HEALTH_CHECK_SUPERSEDED');
+      const result = await saveHealth(outcome(code ? 'ERROR' : 'OK', code));
+      if (code && await liveHealthId() === effectiveId) await notificationNow('HEALTH_FAILURE');
+      return result;
 
     }
 
@@ -1015,6 +977,7 @@
       endOperation,
       handleControlChange,
       handleNotificationClicked,
+      healthForSite,
       initialize,
       notify,
       publicStatus,

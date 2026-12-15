@@ -30,6 +30,10 @@
     ['about', 'optionsAbout'],
   ]);
   const HASH_ALIASES = Object.freeze({
+    'proxy-rulist': Object.freeze({
+      section: 'proxy-methods',
+      focusId: 'proxy-rulist',
+    }),
     'proxy-source-consent': Object.freeze({
       section: 'proxy-methods',
       focusId: 'proxy-source-consent',
@@ -157,6 +161,8 @@
   function getSafeError(error, context) {
 
     const code = error && error.code || '';
+    const issue = window.rucbRoutingDataStatus.issueKey(code);
+    if (issue) return t(issue);
     if (code === 'ANTIFILTER_PROXY_REQUIRED' || code === 'DOMAIN_PROVIDER_PROXY_REQUIRED') {
       return t('antifilterProxyRequired');
     }
@@ -323,13 +329,15 @@
       draft.savedRevision = savedRevision();
     }
     const record = () => {
+      const wasDirty = draft.dirty;
       const current = serializeForm(form);
       draft.values = current;
       draft.dirty = JSON.stringify(current) !== JSON.stringify(draft.baseline);
       if (!draft.dirty) {
         draft.conflict = false;
       }
-      updateDraftPresentation();
+      // Keep every edit, but don't replace focused controls on each keystroke.
+      if (draft.dirty !== wasDirty) updateDraftPresentation();
     };
     form.addEventListener('input', record);
     form.addEventListener('change', record);
@@ -536,6 +544,23 @@
           snapshot,
       );
       state.snapshot = snapshot;
+      const config = snapshot.configuration || {};
+      if (state.message && state.message.effectiveId &&
+          (!config.active || config.pending || config.effectiveId !== state.message.effectiveId)) {
+        state.message = null;
+      }
+      if (options.appliedRevision !== undefined) {
+        const changed = config.savedRevision !== options.appliedRevision || config.pending;
+        const confirmed = !changed && config.active && config.effectiveId &&
+          !config.blocked && !config.applying;
+        state.message = confirmed ?
+          {text: t('optionsConfigurationApplied'), tone: 'success', effectiveId: config.effectiveId} :
+          {text: t(changed ? 'unifiedPopupConflict' : 'unifiedUnproven'), tone: 'warning'};
+        if (confirmed && options.fromSetup) {
+          state.setupStep = 'verify';
+          state.setupSiteResult = null;
+        }
+      }
       updateSetupEligibility();
       if (options.message) {
         state.message = {
@@ -581,6 +606,7 @@
       base ? base.savedRevision : savedRevision() : options.expectedRevision;
     state.pending.add(key);
     state.lastErrorCode = null;
+    state.lastErrorContext = null;
     if (button) {
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
@@ -606,6 +632,7 @@
       return result;
     } catch (error) {
       state.lastErrorCode = error && error.code;
+      state.lastErrorContext = options.context;
       const message = getSafeError(error, options.context);
       setMessage(
           message,
@@ -721,10 +748,29 @@
     if (select) {
       select.value = next;
     }
+    if (next === 'proxy-methods') {
+      const saved = state.snapshot.state;
+      // Do not hide a prior grant, an active source or the wizard target.
+      for (const id of ['proxy-source-consent', 'proxy-rulist']) {
+        const input = root.querySelector('#' + id);
+        input.parentNode.hidden = target.focusId !== id && !input.checked &&
+          !saved.pacMods[input.name] && saved.currentPacProviderKey !== 'antifilter' &&
+          !(saved.proxyApply && saved.proxyApply.providerKey === 'antifilter');
+      }
+    }
     const actionBar = root.querySelector('#global-action-bar');
     if (actionBar && state.snapshot) {
-      actionBar.replaceChildren();
-      renderGlobalActionBarContents(actionBar);
+      // Keep a single set of revision-checked controls. A source radio should
+      // lead to the next action before diagnostics, custom sources or imports.
+      const choice = next === 'routing-sources' && root.querySelector('.source-choice.selected');
+      const parent = choice ? choice.parentNode : root.querySelector('.options-main');
+      if (actionBar.parentNode !== parent) {
+        parent.insertBefore(actionBar, choice ? choice.nextSibling : null);
+      }
+      if (moveFocus) {
+        actionBar.replaceChildren();
+        renderGlobalActionBarContents(actionBar);
+      }
     }
     if (target.openDisclosure) {
       state.openDisclosures.add(target.openDisclosure);
@@ -1342,29 +1388,35 @@
   function renderSetupVerification(card) {
 
     const result = state.setupSiteResult;
-    appendText(card, 'p', t(result || 'optionsSetupSiteUnchecked'), 'ui-pill');
-    appendText(card, 'p', t('optionsSetupVerifyHelp'), 'section-description');
-    if (result === 'optionsSetupSiteFailed') {
-      appendText(card, 'p', t('optionsSetupSiteFailureHelp'), 'section-description');
+    const manual = getDurableProxyApply().providerKey === 'onlyOwnSites' &&
+      !(state.snapshot.configuration || {}).pending;
+    const help = window.rucbRoutingDataStatus.setupGuidance({
+      result, manual, hasProxy: getProxyCandidateCount() > 0,
+      hasProxyRule: manual && getSiteRules().some((rule) =>
+        rule.enabled !== false && rule.action === 'PROXY'),
+    });
+    const status = {opened: 'optionsSetupSiteOpened', failed: 'optionsSetupSiteFailed',
+      partial: 'setupSitePartial'};
+    appendText(card, 'p', t(status[result] || 'optionsSetupSiteUnchecked'), 'ui-pill')
+        .setAttribute('role', 'status');
+    if (!result || help) {
+      appendText(card, 'p', t(help || 'optionsSetupVerifyHelp'), 'section-description');
     }
     const actions = append(card, 'div', 'setup-actions');
-    if (result === 'optionsSetupSiteFailed') {
-      const review = createButton(actions, t('optionsSetupConfigureProxies'), 'primary');
-      review.onclick = () => navigateTo('proxy-methods');
+    const connections = help === 'setupManualConnectionHelp';
+    if (connections || help === 'optionsSetupSiteFailureHelp') {
+      const review = createButton(actions,
+          t(connections ? 'optionsSetupConfigureProxies' : 'optionsNavSiteRules'), 'primary');
+      review.onclick = () => navigateTo(connections ? 'proxy-methods' : 'site-rules');
     }
-    if (result !== 'optionsSetupSiteOpened') {
-      const opened = createButton(actions, t('optionsSetupMarkOpened'),
-          result ? 'quiet' : 'primary');
-      opened.onclick = () => {
-        state.setupSiteResult = 'optionsSetupSiteOpened';
-        state.setupSiteEffectiveId = getSetupEffectiveId();
-        focusSetup();
-      };
-    }
-    if (!result) {
-      const failed = createButton(actions, t('optionsSetupMarkFailed'), 'quiet');
-      failed.onclick = () => {
-        state.setupSiteResult = 'optionsSetupSiteFailed';
+    if (result === 'opened') return;
+    for (const [value, key] of [['opened', 'optionsSetupMarkOpened'],
+      ['failed', 'optionsSetupMarkFailed'], ['partial', 'setupPartialAction']]) {
+      if (value === result) continue;
+      const button = createButton(actions, t(key), !result && !connections &&
+        value === 'opened' ? 'primary' : 'quiet');
+      button.onclick = () => {
+        state.setupSiteResult = value;
         state.setupSiteEffectiveId = getSetupEffectiveId();
         focusSetup();
       };
@@ -1390,8 +1442,13 @@
 
   function renderSetupSource(card, provider) {
 
-    const help = appendText(card, 'p', t('optionsSetupSourceHelp'), 'section-description');
+    const intro = append(card, 'div', 'setup-choice-intro');
+    const help = appendText(intro, 'p', t('optionsSetupSourceHelp'), 'section-description');
     help.id = 'options-setup-source-help';
+    const connections = append(intro, 'details', 'setup-connection-help');
+    appendText(connections, 'summary', t('setupConnectionTitle'));
+    appendText(connections, 'p', t('setupConnectionHelp'), 'section-description');
+    const sourceProxies = state.snapshot.state.pacMods.usePacScriptProxies !== false;
     const list = append(card, 'fieldset', 'source-choice-group setup-choice-list');
     list.setAttribute('aria-describedby', help.id);
     appendText(list, 'legend', t('optionsChooseAutomaticSource'), 'ui-sr-only');
@@ -1409,14 +1466,15 @@
       radio.dataset.focusKey = `setup-source-${entry.key}`;
       radio.checked = Boolean(choice && choice.key === entry.key);
       const content = append(label, 'div', 'source-choice-content setup-choice-copy');
-      appendText(content, 'strong', getProviderLabel(entry));
-      const help = {
-        Антизапрет: 'optionsSetupSourceAntizapret',
+      const hint = entry.type === 'builtIn' && {
+        Антизапрет: sourceProxies ? 'optionsSetupSourceAntizapret' : 'setupSourceProxiesOff',
         Антицензорити: 'optionsSetupSourceAnticensority',
         antifilter: 'optionsSetupSourceAntifilter',
         onlyOwnSites: 'optionsSetupSourceManual',
       }[entry.key];
-      appendText(content, 'p', help ? t(help) : getProviderDescription(entry), 'item-meta');
+      const title = entry.key === 'onlyOwnSites' ? t('setupTaskManual') : getProviderLabel(entry);
+      appendText(content, 'strong', title);
+      appendText(content, 'p', hint ? t(hint) : getProviderDescription(entry), 'item-meta');
       radio.onchange = () => {
         if (!radio.checked) return;
         state.setupSource = entry.key;
@@ -1476,6 +1534,17 @@
 
   }
 
+  function configureProxyAction(parent, requirement) {
+
+    const button = createButton(parent, t('optionsSetupConfigureProxies'), 'primary');
+    button.onclick = () => navigateTo({
+      consent: 'proxy-source-consent',
+      sourceProxies: 'proxy-source-enabled',
+    }[requirement] || 'proxy-methods');
+    return button;
+
+  }
+
   function renderSetupReview(card, provider, view, action) {
 
     const mods = state.snapshot.state.pacMods;
@@ -1509,14 +1578,10 @@
         if (state.activeSection === 'overview') focusSetup();
       };
     } else if (action !== 'apply') {
-      const configure = createButton(actions, t('optionsSetupConfigureProxies'), 'primary');
+      const configure = configureProxyAction(actions, action);
       configure.setAttribute('aria-describedby', status.id);
-      configure.onclick = () => navigateTo({
-        consent: 'proxy-source-consent',
-        sourceProxies: 'proxy-source-enabled',
-      }[action] || 'proxy-methods');
     } else {
-      const apply = createButton(actions, t(state.lastErrorCode ?
+      const apply = createButton(actions, t(state.lastErrorContext === 'apply' ?
         'popupRetry' : 'optionsApplyConfiguration'), 'primary', t('optionsApplyingConfiguration'));
       apply.dataset.setupApplyAction = 'true';
       apply.dataset.focusKey = 'setup-apply';
@@ -1525,8 +1590,10 @@
       apply.onclick = () => applyConfiguration(apply, true);
     }
     if (provider.key === 'onlyOwnSites') {
-      const rules = createButton(actions, t('optionsNavSiteRules'), 'quiet');
-      rules.onclick = () => navigateTo('site-rules');
+      const connect = !getProxyCandidateCount();
+      const link = createButton(actions,
+          t(connect ? 'optionsSetupConfigureProxies' : 'optionsNavSiteRules'), 'quiet');
+      link.onclick = () => navigateTo(connect ? 'proxy-methods' : 'site-rules');
     }
     const back = createButton(actions, t('optionsSetupBack'), 'quiet');
     back.onclick = () => {
@@ -1550,14 +1617,17 @@
     if (state.pending.has('configuration:apply') || view.kind === 'applying') {
       return t('optionsSetupApplying');
     }
+    const applyError = state.lastErrorContext === 'apply' && state.lastErrorCode;
+    const issue = window.rucbRoutingDataStatus.issueKey(applyError);
+    if (provider.key === 'antifilter' && issue) return t(issue);
     if (provider.key === 'Антизапрет' &&
-        ['PAC_DOWNLOAD_FAILED', 'PAC_TIMEOUT'].includes(state.lastErrorCode)) {
+        ['PAC_DOWNLOAD_FAILED', 'PAC_TIMEOUT'].includes(applyError)) {
       return t('optionsSetupAntizapretUnavailable');
     }
-    if (['PAC_DOWNLOAD_FAILED', 'PAC_TIMEOUT', 'PAC_INVALID'].includes(state.lastErrorCode)) {
+    if (['PAC_DOWNLOAD_FAILED', 'PAC_TIMEOUT', 'PAC_INVALID'].includes(applyError)) {
       return t('optionsSetupSourceUnavailable');
     }
-    if (view.kind === 'error' || state.message && state.message.tone === 'error') {
+    if (view.kind === 'error' || state.lastErrorContext === 'apply') {
       return t('optionsSetupApplyError');
     }
     if (hasDirtyDrafts()) return t('optionsSetupSaveChangesFirst');
@@ -1612,11 +1682,6 @@
       }
     });
     updateMessageBanner();
-    const bar = root.querySelector('#global-action-bar');
-    if (bar) {
-      bar.replaceChildren();
-      renderGlobalActionBarContents(bar);
-    }
 
   }
 
@@ -1646,11 +1711,6 @@
     const list = append(builtInCard, 'fieldset', 'source-choice-group');
     appendText(list, 'legend', t('optionsChooseAutomaticSource'));
     builtIn.forEach((provider) => renderProviderChoice(list, provider));
-    const nativeHelp = append(builtInCard, 'p', 'field-help');
-    const nativeLink = appendText(nativeHelp, 'a', t('optionsAntizapretNativeSetup'));
-    nativeLink.href = 'https://antizapret.prostovpn.org/';
-    nativeLink.target = '_blank';
-    nativeLink.rel = 'noopener noreferrer';
     const customCard = append(section, 'div', 'settings-card ui-card');
     const customHeader = append(customCard, 'div', 'card-header');
     appendText(customHeader, 'h3', t('optionsCustomProviders'));
@@ -1666,28 +1726,28 @@
     }
     renderAddProviderEditor(customCard);
 
-    const checkCard = append(section, 'div', 'settings-card ui-card');
+    const selectedProvider = getSelectedProvider();
+    const checkParent = selectedProvider && selectedProvider.type === 'custom' ?
+      customCard : builtInCard;
+    const checkCard = append(checkParent, 'div', 'source-check-actions');
     const check = createButton(checkCard, t('sourceCheckButton'));
-    const status = appendText(checkCard, 'p', '', 'field-help');
+    if (selectedProvider && selectedProvider.key === 'antifilter') {
+      const reserve = createButton(checkCard, t('rulistSettings'), 'quiet');
+      reserve.onclick = () => navigateTo('proxy-rulist');
+    }
+    if (selectedProvider && selectedProvider.urlCount > 1) {
+      appendText(checkCard, 'p', t(selectedProvider.type === 'custom' ?
+        'sourceCheckPrimaryHelp' : 'sourceCheckMirrorsHelp'), 'field-help');
+    }
+    const status = appendText(checkCard, 'p', '', 'source-check-response');
     status.setAttribute('role', 'status');
-    check.onclick = async () => {
-      const selected = getSelectedProvider();
-      if (!selected) {
-        status.textContent = t('sourceCheck_unavailable');
-        return;
-      }
-      check.disabled = true;
-      status.textContent = t('sourceCheckChecking');
-      try {
-        const result = await rpc.callBackground('checkRoutingSource', {providerKey: selected.key});
-        status.textContent = t(`sourceCheck_${result.code}`,
-            result.code === 'http' ? [String(result.httpStatus)] : []);
-      } catch (_error) {
-        status.textContent = t('sourceCheck_failed');
-      } finally {
-        check.disabled = false;
-      }
-    };
+    window.rucbRoutingDataStatus.bindSourceCheck(check, status, {
+      t,
+      selected: () => state.snapshot.state.currentPacProviderKey,
+      check: (providerKey) => rpc.callBackground('checkRoutingSource', {providerKey}),
+    });
+    window.rucbRoutingDataStatus.appendAntizapretSetup(
+        builtInCard, window.rucbAntizapretPac.SOURCE_URL, t);
     const importCard = append(section, 'div', 'settings-card ui-card');
     appendText(importCard, 'h3', t('optionsLocalAntizapretTitle'));
     appendText(importCard, 'p', t('optionsLocalAntizapretHelp'), 'field-help');
@@ -1727,6 +1787,7 @@
     const input = append(choice, 'input', 'source-choice-input');
     input.type = 'radio';
     input.name = 'automatic-routing-source';
+    input.dataset.focusKey = `source-choice-${provider.key}`;
     input.value = provider.key;
     input.checked = selected;
     input.disabled = provider.enabled === false;
@@ -1753,6 +1814,7 @@
 
   async function selectProvider(providerKey, button, onSaved) {
 
+    const keepFocus = button.type === 'radio' && document.activeElement === button;
     const result = await runOperation(
         'select-provider',
         button,
@@ -1762,10 +1824,17 @@
     if (result) {
       if (onSaved) onSaved();
       await refresh({
-        message: t(getSetupProxyRequirement(providerKey) ?
-          'optionsSetupSourceSaved' : 'optionsRoutingSourceSaved'),
+        message: t(onSaved ? 'optionsSetupSourceSaved' : 'optionsRoutingSourceSaved'),
         tone: 'success',
       });
+      if (state.activeSection === 'routing-sources' &&
+          state.snapshot.state.currentPacProviderKey === providerKey) {
+        if (keepFocus && (!document.activeElement || document.activeElement === document.body ||
+            document.activeElement === button)) {
+          restoreFocus({stableKey: button.dataset.focusKey});
+        }
+        revealConfigurationActions();
+      }
       return;
     }
     root.querySelectorAll('input[name="automatic-routing-source"]')
@@ -2986,6 +3055,8 @@
 
     appendCheckbox(block, 'useProxyRulesForAntifilter', t('antifilterProxyConsent'),
         pacMods.useProxyRulesForAntifilter === true, t('antifilterProxyHelp')).id = 'proxy-source-consent';
+    appendCheckbox(block, 'useRulistFallback', t('rulistConsent'),
+        pacMods.useRulistFallback === true, t('rulistHelp')).id = 'proxy-rulist';
 
   }
 
@@ -3773,6 +3844,7 @@
       torBrowser,
       usePacScriptProxies: getChecked(form, 'usePacScriptProxies'),
       useProxyRulesForAntifilter: getChecked(form, 'useProxyRulesForAntifilter'),
+      useRulistFallback: getChecked(form, 'useRulistFallback'),
       ownProxiesOnlyForOwnSites: getChecked(
           form,
           'ownProxiesOnlyForOwnSites',
@@ -3800,6 +3872,7 @@
         message: t('optionsProxyMethodsSavedApplyRequired'),
         tone: 'success',
       });
+      if (state.activeSection === 'proxy-methods') revealConfigurationActions();
     }
 
   }
@@ -3827,6 +3900,8 @@
 
   function providerUpdateErrorKey(code) {
 
+    const issue = window.rucbRoutingDataStatus.issueKey(code);
+    if (issue) return issue;
     if (['PROVIDER_NOT_SELECTED', 'PROVIDER_NOT_FOUND'].includes(code)) {
       return 'optionsUpdateRequiresSource';
     }
@@ -3834,6 +3909,16 @@
       'PAC_INVALID_UTF8', 'PAC_TOO_LARGE'].includes(code)) return 'providerLifecycleInvalid';
     if (['PAC_SOURCE_URL_REJECTED', 'PAC_RESPONSE_URL_REJECTED'].includes(code)) {
       return 'providerLifecycleVerificationFailed';
+    }
+    const timeout = ['PAC_TIMEOUT', 'ANTIFILTER_TIMEOUT'].includes(code);
+    const failed = ['PAC_DOWNLOAD_FAILED', 'ANTIFILTER_FETCH_FAILED', 'ANTIFILTER_HTTP_REJECTED'];
+    if (timeout || failed.includes(code)) {
+      const {state: saved, configuration} = state.snapshot;
+      if (configuration && configuration.active && saved.proxyApply &&
+          saved.proxyApply.providerKey !== saved.currentPacProviderKey) {
+        return 'providerLifecycleOtherSource';
+      }
+      return timeout ? 'providerLifecycleTimeout' : 'providerLifecycleDownloadFailed';
     }
     if (code === 'PAC_COOK_FAILED') return 'providerLifecyclePreparationFailed';
     return 'providerLifecycleFailedHelp';
@@ -3858,13 +3943,19 @@
     const download = stored.pacDownload || {};
     const preparation = stored.pacCook || {};
     const view = {providerKey, label: 'providerLifecycleUnknown', help: 'providerLifecycleUnknownHelp'};
-    if (!providerKey) {
-      view.help = 'optionsUpdateRequiresSource';
+    if (!providerKey || providerKey === 'antizapret-local' || providerKey === 'onlyOwnSites') {
+      view.help = providerKey === 'antizapret-local' ? 'optionsLocalAntizapretUpdate' :
+        providerKey ? 'sourceCheck_manual' : 'optionsUpdateRequiresSource';
+      view.localOnly = true;
       return view;
     }
     if (localError || periodic.status === 'error' && sameResult) {
       view.label = 'providerLifecycleFailed';
       view.help = providerUpdateErrorKey(localError || periodic.lastFailureCode);
+      const details = sameResult && result.error && result.error.details;
+      const status = details && details.httpStatus;
+      if (['providerLifecycleDownloadFailed', 'providerLifecycleOtherSource'].includes(view.help) &&
+          Number.isInteger(status) && status >= 400 && status <= 599) view.httpStatus = status;
     } else if (periodic.status === 'running' || state.pending.has('updates:run')) {
       // Only display phases that the existing operation records actually expose.
       view.label = applied.status === 'applying' ? 'providerLifecycleApplying' :
@@ -3908,21 +3999,36 @@
     const applied = state.snapshot.state.proxyApply || {};
     const matching = view.providerKey && result.providerKey === view.providerKey;
     card.replaceChildren();
-    const status = appendText(card, 'p', t(view.label), 'status-banner');
+    const label = view.httpStatus ? `${t(view.label)} · HTTP ${view.httpStatus}` : t(view.label);
+    const status = appendText(card, 'p', label, 'status-banner');
     status.dataset.providerStatus = 'true';
     appendText(card, 'p', t(view.help), 'field-help');
     const facts = append(card, 'dl', 'technical-list');
-    appendDefinition(facts, t('providerLifecycleName'), getProviderLabel(
-        getProviders().find((provider) => provider.key === view.providerKey),
-    ));
-    // Sources do not provide a portable version number. Never substitute a hash.
-    appendDefinition(facts, t('providerLifecycleVersion'), t('providerLifecycleUnknown'));
-    appendDefinition(facts, t('providerLifecycleLastCheck'), matching ?
-      formatTime(periodic.lastAttemptAt) : t('providerLifecycleUnknown'));
+    const {autoUpdate} = state.snapshot.reliability || {};
+    const source = view.providerKey === 'antifilter' && autoUpdate && autoUpdate.rulist ?
+      'rulist' : view.providerKey;
+    appendDefinition(facts, t('providerLifecycleName'), source === 'rulist' ?
+      t('routingDataSource_rulist') : getProviderLabel(
+          getProviders().find((provider) => provider.key === view.providerKey)));
+    const sourceUpdatedAt = autoUpdate && autoUpdate.sourceUpdatedAt;
+    appendDefinition(facts, t('routingDataSourceDate'), sourceUpdatedAt ?
+      formatTime(sourceUpdatedAt) : t('providerLifecycleUnknown'));
+    const data = window.rucbRoutingDataStatus;
+    if (data.freshness({source, sourceUpdatedAt}) === 'OLD') {
+      appendText(card, 'p', t(data.ageKey(source)), 'field-help');
+    }
+    if (view.providerKey === 'antifilter') {
+      appendDefinition(facts, t('routingDataLastCheck'), autoUpdate && autoUpdate.lastSuccessfulUpdateAt ?
+        formatTime(autoUpdate.lastSuccessfulUpdateAt) : t('providerLifecycleUnknown'));
+    }
+    if (view.providerKey !== 'antifilter' || matching && periodic.status === 'error') {
+      appendDefinition(facts, t('providerLifecycleLastCheck'), matching ?
+        formatTime(periodic.lastAttemptAt) : t('providerLifecycleUnknown'));
+    }
     appendDefinition(facts, t('providerLifecycleLastApplied'),
         applied.providerKey === view.providerKey ? formatTime(applied.appliedAt) : t('providerLifecycleUnknown'));
     root.querySelectorAll('[data-provider-update]').forEach((button) => {
-      button.disabled = state.pending.size > 0 || periodic.status === 'running' || !view.providerKey;
+      button.disabled = state.pending.size > 0 || periodic.status === 'running' || Boolean(view.localOnly);
     });
 
   }
@@ -4152,7 +4258,9 @@
     const messages = {
       ok: t('popupProxyCheckSucceeded'),
       error: getLocalizedProxyHealthError(result.proxyHealth || {}),
-      inconclusive: t('popupProxyCheckInconclusive'),
+      inconclusive: t(result.code === 'PROXY_CHECK_NOT_APPLIED' ? 'popupProxyCheckNotApplied' :
+        result.code === 'PROXY_CHECK_REQUIRES_PROXY_RULE' ? 'optionsHealthCheckNeedsProxyRuleHelp' :
+          'popupProxyCheckInconclusive'),
       checking: t('popupProxyHealthChecking'),
     };
     await refresh({
@@ -4673,6 +4781,10 @@
         'https://github.com/aVitomin/runet-censorship-bypass-revived/releases',
       ],
       [
+        'optionsSupportLink',
+        transferUi.supportPage(document.documentElement.lang),
+      ],
+      [
         'optionsReportIssue',
         'https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new/choose',
       ],
@@ -4694,12 +4806,18 @@
 
   }
 
+  function revealConfigurationActions() {
+
+    const bar = root.querySelector('#global-action-bar');
+    if (bar && !bar.hidden && bar.scrollIntoView) bar.scrollIntoView({block: 'nearest'});
+
+  }
+
   function renderGlobalActionBar(parent) {
 
     const bar = append(parent, 'aside', 'global-action-bar');
     bar.id = 'global-action-bar';
     bar.setAttribute('aria-label', t('optionsConfigurationActions'));
-    renderGlobalActionBarContents(bar);
 
   }
 
@@ -4816,53 +4934,42 @@
       busy.setAttribute('aria-busy', 'true');
       return;
     }
-    if (!getSelectedProvider()) {
+    const provider = getSelectedProvider();
+    const current = configuration.active && !configuration.pending;
+    // The local file and Antifilter require explicit proxy candidates.
+    // The online Antizapret wizard also offers advice that is not mandatory.
+    const requirement = provider && ['antifilter', 'antizapret-local'].includes(provider.key) &&
+      getSetupProxyRequirement(provider.key);
+    if (!provider || provider.enabled === false) {
       appendText(copy, 'strong', t('optionsChooseSourceTitle'));
       appendText(copy, 'span', t('optionsChooseSourceBeforeApply'));
-      const choose = createButton(
-          buttons,
-          t('optionsGoToRoutingSources'),
-          'primary',
-      );
+      const choose = createButton(buttons, t('optionsGoToRoutingSources'), 'primary');
       choose.onclick = () => navigateTo('routing-sources');
-      return;
-    }
-    if (configuration.active && !configuration.pending) {
+    } else if (current) {
       appendText(copy, 'strong', t('unifiedActive'));
       appendText(copy, 'span', t('optionsTurnOffKeepsSettings'));
-      const clear = createButton(
-          buttons,
-          t('popupTurnOffProxy'),
-          '',
-          t('popupClearing'),
-      );
-      clear.onclick = () => clearConfiguration(clear);
-      return;
+    } else if (requirement) {
+      appendText(copy, 'strong', t(configuration.blocked ? 'unifiedBlocked' :
+        configuration.active ? 'unifiedPending' : 'unifiedInactive'));
+      const help = appendText(copy, 'span', getSetupReviewStatus(provider, view, requirement));
+      help.id = 'proxy-requirement-help';
+      configureProxyAction(buttons, requirement).setAttribute('aria-describedby', help.id);
+    } else {
+      appendText(copy, 'strong', t(configuration.blocked ? 'unifiedBlocked' :
+        configuration.active ? 'unifiedPending' : 'unifiedInactive'));
+      appendText(copy, 'span', t(configuration.blocked ? 'unifiedUnproven' :
+        configuration.active ? 'unifiedSavedActive' : 'optionsApplyWorkflowHelp'));
+      for (const category of configuration.pendingCategories || []) {
+        appendText(copy, 'span', t(`unifiedCategory_${category}`));
+      }
+      const apply = createButton(buttons,
+          t(configuration.active || configuration.blocked ? 'unifiedApply' : 'unifiedApplyOn'),
+          'primary', t('optionsApplyingConfiguration'));
+      apply.onclick = () => applyConfiguration(apply);
     }
-    appendText(
-        copy,
-        'strong',
-        t(configuration.blocked ? 'unifiedBlocked' : configuration.active ? 'unifiedPending' : 'unifiedInactive'),
-    );
-    appendText(copy, 'span', t(configuration.blocked ? 'unifiedUnproven' :
-      configuration.active ? 'unifiedSavedActive' : 'optionsApplyWorkflowHelp'));
-    for (const category of configuration.pendingCategories || []) {
-      appendText(copy, 'span', t(`unifiedCategory_${category}`));
-    }
-    const apply = createButton(
-        buttons,
-        t('unifiedApply'),
-        'primary',
-        t('optionsApplyingConfiguration'),
-    );
-    apply.onclick = () => applyConfiguration(apply);
-    if (view.controlsPac) {
-      const clear = createButton(
-          buttons,
-          t('popupTurnOffProxy'),
-          'quiet',
-          t('popupClearing'),
-      );
+    if (view.controlsPac || current) {
+      const clear = createButton(buttons, t('popupTurnOffProxy'),
+          current ? '' : 'quiet', t('popupClearing'));
       clear.onclick = () => clearConfiguration(clear);
     }
 
@@ -4904,12 +5011,13 @@
       return;
     }
     const configuration = state.snapshot.configuration;
+    const requestedRevision = savedRevision();
     const previousDownload = state.snapshot.state.pacDownload;
     const result = await runOperation(
         'configuration:apply',
         button,
         () => rpc.callBackground('applySavedConfiguration', {
-          expectedRevision: savedRevision(),
+          expectedRevision: requestedRevision,
           expectedEffectiveId: configuration && configuration.effectiveId || null,
         }),
         {
@@ -4918,14 +5026,7 @@
         },
     );
     if (result) {
-      if (fromSetup) {
-        state.setupStep = 'verify';
-        state.setupSiteResult = null;
-      }
-      await refresh({
-        message: t('optionsConfigurationApplied'),
-        tone: 'success',
-      });
+      await refresh({appliedRevision: requestedRevision, fromSetup});
       if (fromSetup && state.activeSection === 'overview' && ifShowInitialSetup()) focusSetup();
     } else {
       await refresh();
@@ -4943,6 +5044,7 @@
       } else if (configuration && current && configuration.active && current.active &&
           configuration.effectiveId === current.effectiveId) {
         const addDetail = state.lastErrorCode === 'CREDENTIALS_REQUIRED' ||
+          window.rucbRoutingDataStatus.issueKey(state.lastErrorCode) ||
           String(state.lastErrorCode).startsWith('ANTIZAPRET_LOCAL_');
         setMessage(t('unifiedApplyFailed') + (addDetail ?
           ` ${getSafeError({code: state.lastErrorCode}, 'apply')}` : ''), 'warning');

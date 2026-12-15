@@ -31,7 +31,13 @@ them from the manifest. Check both locales in the candidate when changing the
 
 Если на странице нет изображения или видео, откройте «Ресурсы сайта» из панели расширения в обычной вкладке. Нажмите «Начать сбор», повторите действие в исходной вкладке, затем нажмите «Остановить и посмотреть». В таблице видны запросы и ошибки по доменам. Ошибка сама по себе не доказывает блокировку. Сохраните только нужные правила. Перед применением проверьте все сохранённые изменения.
 
-При первом запуске откройте «Настройки → Обзор» и выберите источник. Антизапрет из интернета может использовать прокси самого сервиса. Если правила не загружаются, выберите «Антизапрет (локальный файл)», импортируйте PAC из доверенного источника и добавьте свой прокси. С локальным файлом в режиме «Авто» через ваш прокси могут открываться и публичные сайты вне списка. Для исключений выберите «Напрямую». Для Antifilter тоже нужен свой прокси. Если хотите задавать правила сами, выберите «Только мои правила и подключения».
+Откройте «Настройки → Обзор». Если у вас нет своего прокси, выберите онлайн-источник Antizapret и оставьте для сайта «Авто». Когда сервис доступен и маршруты источника включены, RCB может использовать его прокси для сайтов из списка.
+
+Для Anticensority запустите совместимую программу на компьютере, например Tor Browser. Antifilter предоставляет список без прокси. Для него настройте подключение и разрешите использовать его на сайтах из списка. Это может быть готовый прокси или работающая локальная программа. Если Antifilter недоступен или его список устарел, можно разрешить загрузку резервного списка Rulist с GitHub. Набор сайтов может отличаться.
+
+Для одного сайта выберите «Выбирать сайты вручную», настройте подключение и примените настройки. Откройте вкладку сайта, нажмите RCB и выберите «Через прокси» → «Только этот хост» → «Применить».
+
+Если Antizapret не загружается, можно импортировать доверенный PAC-файл. В этом случае нужен ваш прокси. В режиме «Авто» через него могут открываться и публичные сайты вне списка. Для исключений выберите «Напрямую».
 
 Прокси видит, куда вы подключаетесь. Какую часть трафика он видит, зависит от протокола. Chrome может передать данные для входа подходящему прокси, если тот их запросит. При некоторых ошибках Chrome или PAC браузер может подключиться напрямую.
 
@@ -45,7 +51,13 @@ Choose Auto, Proxy or Direct for a site in Chrome. Set a rule for a single host 
 
 If an image or video is missing, open Website resources from the panel in a regular tab. Select Start capture, repeat the action in the original tab, then select Stop and review. The table shows requests and failures by domain. A failed request alone doesn’t prove the site is blocked. Save only the rules you need. Review all saved changes before selecting Apply.
 
-For first-time setup, open Settings → Overview and choose a source. Online Antizapret can use the provider’s proxies. If the rules won’t download, choose Antizapret (local file), import a PAC file you trust and set up your own proxy. With a local file, Auto can also send public sites outside the list through your proxy. Choose Direct for exceptions. Antifilter also needs your own proxy. To set every rule yourself, choose Only my rules and connections.
+Open Settings → Overview. If you have no proxy of your own, select online Antizapret and leave the site in Auto. RCB can use Antizapret’s proxies for matching sites when the service is available and source routes are enabled.
+
+For Anticensority, start a compatible local service such as Tor Browser. Antifilter supplies a list without proxies. Configure a connection and allow RCB to use it for the list. You can use a proxy server or an app that runs a proxy locally. If Antifilter is unavailable or its data is out of date, you can allow RCB to check Rulist on GitHub as a backup. The lists may cover different sites.
+
+For a single site, select Choose sites yourself, configure a connection and apply the settings. Open the site tab, click RCB and choose Proxy → This host only → Apply.
+
+If Antizapret won’t download, you can import a trusted PAC file. This mode requires your own proxy. Auto can also send public sites outside the list through it. Choose Direct for exceptions.
 
 Your proxy can see where you connect and the traffic its protocol exposes. Chrome may send saved sign-in details to a matching proxy when it asks for them. Some Chrome or PAC errors can result in a direct connection.
 
@@ -100,20 +112,22 @@ decision for the exact submitted package.
 
 ## Images and submission
 
-Use [the artwork guide](../development/DESIGN.md#artwork-by-destination) for
-the identity. Maintain these distinct slots for the existing item.
+The [artwork guide](../development/DESIGN.md#artwork-by-destination) explains
+how to choose a visual. The following is the approved set for this item.
+The message and composition may change with the task and audience. Confirm
+current store specifications before replacing files.
 
-| Slot | Audience and task | Required readback |
+| Slot | Current use | What to check when changed |
 | --- | --- | --- |
-| Store icon | Both languages. Use the approved shield at 128 × 128. | Inspect the mark against the release on light and dark backgrounds. |
-| Small promotional tile | One shared 440 × 280 image. The primary audience is Russian-speaking. Use the shield and «Прокси для отдельных сайтов». | Check legibility at half size. Expect the Russian phrase in English results too. Inspect signed-out search by item ID. |
-| Marquee image | One shared 1400 × 560 illustration with no text. Show the stopped upper path and the lower route through the shield. | Verify the dashboard thumbnail. Record actual carousel placement only if observed. |
-| Localized screenshots | Five 1280 × 800 images per language. Use the corresponding Chromium interface and language throughout. | Confirm the first image, order, readable controls and all five thumbnails in each locale. Do not mix in a global set. |
+| Store icon | One 128 × 128 product icon for both languages | Match the approved identity and check light and dark backgrounds. |
+| Small promotional tile | Shared 440 × 280 image with the shield and «Прокси для отдельных сайтов» | At reduced size, can a Russian-speaking reader tell what the extension does? The same tile can appear in English results. Check signed-out search by item ID. |
+| Marquee image | Shared 1400 × 560 illustration of two paths without text | Check the message, crop and saved thumbnail. Record actual carousel placement only if observed. |
+| Localized screenshots | Five 1280 × 800 Chromium views in each language | Match each screen to the locale. Check the first image, order, readability and thumbnails in the affected set. Avoid mixing in a global set. |
 
-Lead with the per-site proxy example and actual panel. Follow with source setup,
-overlapping rules, saved versus active settings, then Website resources. A
-pending Proxy rule does not predict the final route if a Direct rule still
-matches. Keep the text and the pictured controls consistent.
+The current sequence covers a per-site proxy, setup, overlapping rules,
+saved versus active settings, and Website resources. A pending Proxy rule
+does not predict the final route if a Direct rule still matches. Keep the
+caption and pictured controls consistent.
 
 Compare the proposed files with the [image requirements](https://developer.chrome.com/docs/webstore/images)
 and [placement guidance](https://developer.chrome.com/docs/webstore/best-listing).

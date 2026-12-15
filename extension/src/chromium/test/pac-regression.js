@@ -5,7 +5,7 @@ const Chai = require('chai');
 const Mocha = require('mocha');
 const vm = require('vm');
 const {loadBackgroundModules} = require('./background-modules');
-const {Dataset, compactArtifact} = require('../../tooling/test-support/domain-dataset');
+const {Codec, Dataset, compactArtifact} = require('../../tooling/test-support/domain-dataset');
 
 const PROVIDER = Object.freeze({key: 'test-provider'});
 const PROVIDER_PROXY_RESULT = 'PROXY 192.0.2.10:8080';
@@ -116,6 +116,25 @@ Mocha.describe('Chromium PAC routing regressions', function() {
       Chai.expect(cooked.ok).to.equal(true);
       Chai.expect(evaluatePac(cooked.cookedPacData, host)).to.equal(expected);
     }
+  });
+
+  Mocha.it('checks all blocks before constructing the native PAC index', async function() {
+    const hosts = Array.from({length: Codec.BLOCK_SIZE * 3 + 2}, (_, i) => `host${i}.test`);
+    const payload = Codec.encode(hosts);
+    const verified = await Dataset.verifyProviderDataset(compactArtifact({payload}));
+    const make = (value) => global.mv3DomainProviderPac.createProviderPac(
+        value, [PROVIDER_PROXY_RESULT]);
+    const context = {};
+    vm.runInNewContext(make(verified), context);
+    const route = context.FindProxyForURL;
+    for (const host of hosts) {
+      Chai.expect(route('', host)).to.equal(PROVIDER_PROXY_RESULT);
+      Chai.expect(route('', 'child.' + host)).to.equal('DIRECT');
+    }
+    const altered = structuredClone(verified);
+    altered.dataset.payload.blocks[1] += '!';
+    Chai.expect(() => make(altered)).to.throw();
+    Chai.expect(() => Codec.createLookup(altered.dataset.payload)).to.throw();
   });
 
   Mocha.it('requires an explicit credential-free route for compact provider PAC', async function() {

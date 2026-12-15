@@ -408,14 +408,13 @@
           const oldConfig = verifiedConfig.config;
           const effectiveRecords = active ?
             await ProductConfig.readEffectiveRecords(storageArea) : null;
-          // Manual Saved or Effective must never be switched by a provider
-          // refresh. Keep the verified candidate cached until an explicit Apply
-          // selects this provider with no pending source change.
-          if (oldConfig.providerKey === 'manual' || effectiveRecords &&
-              effectiveRecords[ProductConfig.CONFIG_STORAGE_KEY].providerKey === 'manual' ||
-              active && ['anticensority', 'antifilter'].includes(oldConfig.providerKey) &&
-              effectiveRecords && oldConfig.providerKey !== providerKey &&
-              effectiveRecords[ProductConfig.CONFIG_STORAGE_KEY].providerKey === providerKey) {
+          // Keep the candidate staged across a pending source change. Only
+          // explicit Apply can switch sources, including an imported local file.
+          const activeProvider = effectiveRecords &&
+            effectiveRecords[ProductConfig.CONFIG_STORAGE_KEY].providerKey;
+          const separateSource = (key) => key === 'manual' || key === 'antizapret-local';
+          if (separateSource(oldConfig.providerKey) || separateSource(activeProvider) ||
+              activeProvider === providerKey && oldConfig.providerKey !== providerKey) {
             return Object.freeze({ok: true, status: 'DEFERRED'});
           }
           if (active && (!effectiveRecords || !sameIdentity(
@@ -442,6 +441,13 @@
           const channel = stagedChannel(staged);
           if (identity.providerKey !== providerKey) {
             throw promotionError(ERRORS.PROVIDER_MISMATCH);
+          }
+          // Check consent on the serialized installation boundary as well as
+          // before fetch. Recovery of a committed identity never enters here.
+          if (providerKey === 'antifilter' && staged.source &&
+              staged.source.sourceId === 'rulist-domains' &&
+              !(options.allowRulist && await options.allowRulist())) {
+            return Object.freeze({ok: true, status: 'DEFERRED'});
           }
           if (!DatasetStore.matchesCandidateState(staged.pointers, channel,
               staged.sequence, identity.artifactSha256, staged.source)) {

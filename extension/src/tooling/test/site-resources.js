@@ -221,6 +221,53 @@ describe('Opt-in website resource discovery', function() {
     Assert.equal(reads, 1);
   });
 
+  it('filters only the visible results and never saves hidden checked hosts', async function() {
+    let reads = 0;
+    let saved;
+    const ui = await mountResources({
+      read: async () => {
+        reads++;
+        return {rules: {direct: [], proxy: []}, canProxy: true};
+      },
+      save: async (_state, hosts) => { saved = [...hosts]; return true; },
+    });
+    await ui.press('resourcesStart');
+    for (const [name, statusCode] of [['a.example', 200], ['b.example', 503]]) {
+      const event = details({url: 'https://' + name + '/test', requestId: name});
+      ui.dispatch('onBeforeRequest', event);
+      ui.dispatch('onCompleted', {...event, statusCode});
+    }
+    await ui.press('resourcesStop');
+    const before = reads;
+    const table = ui.find(null, 'table');
+    const rows = table.children.find((child) => child.tag === 'tbody').children;
+    const select = (row) => {
+      const checkbox = row.children[0].children[0].children[0];
+      checkbox.checked = true;
+      checkbox.events.get('change')();
+    };
+    select(rows[0]);
+    const filter = ui.find('resourcesOnlyErrors', 'button');
+    Assert.ok(filter);
+    Assert.equal(filter.attributes.get('aria-pressed'), 'false');
+    await ui.press('resourcesOnlyErrors');
+    Assert.equal(filter.attributes.get('aria-pressed'), 'true');
+    Assert.equal(ui.active(), filter);
+    Assert.equal(rows[0].hidden, true);
+    Assert.equal(rows[1].hidden, false);
+    Assert.equal(ui.find('resourcesSave').disabled, true);
+    Assert.equal(ui.listeners.size, 0);
+    Assert.equal(reads, before);
+    await ui.press('resourcesOnlyErrors');
+    Assert.equal(rows[0].hidden, false);
+    Assert.equal(ui.find('resourcesSave').disabled, false);
+    await ui.press('resourcesOnlyErrors');
+    select(rows[1]);
+    await ui.press('resourcesSave');
+    Assert.deepEqual(saved, ['b.example']);
+    Assert.equal(ui.find('resourcesOnlyErrors'), undefined);
+  });
+
   it('keeps the domain count accurate when the pending request limit stops capture', function() {
     for (const domains of [1, 2, 5, 21, 100]) {
       const session = Resources.createCapture({tabId: 4, host: 'site.example', now: () => time});
@@ -569,7 +616,8 @@ describe('Opt-in website resource discovery', function() {
       const keys = Object.keys(catalog).filter((key) => key.startsWith('resources')).sort();
       if (expected) Assert.deepEqual(keys, expected);
       expected = keys;
-      Assert.equal(keys.length, 45);
+      Assert.equal(keys.length, 47);
+      Assert.ok(keys.includes('resourcesOnlyErrors') && keys.includes('resourcesFiltered'));
       for (const key of keys) Assert.ok(catalog[key].message.trim());
       const html = Fs.readFileSync(Path.join(dir, 'pages/resources/index.html'), 'utf8');
       Assert.doesNotMatch(html, /https?:|onload=|onclick=/u);

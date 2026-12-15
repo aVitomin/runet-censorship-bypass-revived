@@ -46,6 +46,8 @@ function loadBackgroundModules() {
   global.mv3WarpProxy = require('../pages/shared/warp-proxy');
   global.mv3RoutingContract = require('../../shared/routing-contract');
   global.rucbDomainBlockCodec = require('../../shared/domain-block-codec');
+  global.rucbAntizapretPac = require('../../shared/antizapret-pac');
+  global.rucbAnticensoritySource = require('../../shared/anticensority-source');
   global.rucbAntifilterSource = require('../../shared/antifilter-source');
   if (!global.crypto) {
     global.crypto = Crypto.webcrypto;

@@ -212,7 +212,7 @@
         value.artifactByteCount,
         'INVALID_ARTIFACT_BYTE_COUNT',
     );
-    if (artifactByteCount > MAX_ARTIFACT_BYTES) {
+    if (artifactByteCount > artifactByteLimit(value)) {
       throw verificationError('ARTIFACT_TOO_LARGE');
     }
     if (typeof value.artifactSha256 !== 'string' ||
@@ -380,7 +380,14 @@
 
   }
 
-  function copyExactBytes(value) {
+  function artifactByteLimit(envelope) {
+
+    return envelope && envelope.schemaVersion === COMPACT_SCHEMA_VERSION &&
+      envelope.providerKey === COMPACT_PROVIDER_KEY ? Codec.MAX_BYTES : MAX_ARTIFACT_BYTES;
+
+  }
+
+  function copyExactBytes(value, envelope) {
 
     if (!(value instanceof Uint8Array)) {
       throw verificationError('UNSUPPORTED_ARTIFACT_BYTES');
@@ -388,7 +395,7 @@
     if (!value.byteLength) {
       throw verificationError('EMPTY_ARTIFACT');
     }
-    if (value.byteLength > MAX_ARTIFACT_BYTES) {
+    if (value.byteLength > artifactByteLimit(envelope)) {
       throw verificationError('ARTIFACT_TOO_LARGE');
     }
     const copy = new Uint8Array(value.byteLength);
@@ -429,7 +436,7 @@
       if (typeof sha256 !== 'function') {
         throw verificationError('SHA256_IMPLEMENTATION_REQUIRED');
       }
-      const exactBytes = copyExactBytes(artifactBytes);
+      const exactBytes = copyExactBytes(artifactBytes, normalizedEnvelope);
       if (exactBytes.byteLength !== normalizedEnvelope.artifactByteCount) {
         throw verificationError('ARTIFACT_BYTE_COUNT_MISMATCH');
       }
@@ -480,6 +487,8 @@
   return Object.freeze({
     LIMITS: Object.freeze({
       MAX_ARTIFACT_BYTES,
+      MAX_COMPACT_BYTES: Codec.MAX_BYTES,
+      MAX_COMPACT_RULES: Codec.MAX_RULES,
       MAX_BUCKETS,
       MAX_HOST_LENGTH,
       MAX_RULES,
@@ -492,6 +501,7 @@
     ROUTE_TABLE_VERSION,
     SCHEMA_VERSION,
     TRUST,
+    artifactByteLimit,
     verifyProviderDataset,
   });
 

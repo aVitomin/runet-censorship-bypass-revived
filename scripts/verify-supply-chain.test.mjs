@@ -201,6 +201,35 @@ test('PR and ordinary push use the supplied base and local static checks remain 
   assert.equal(resolveDependencyReviewBase(undefined, '', noFallback), '');
 });
 
+test('a changed release record must point to its tag even with an explicit PR base', () => {
+  const pkg = packageDocuments();
+  withFixture(pkg, (root) => {
+    const git = (...args) => execFileSync('git', [
+      '-c', 'core.autocrlf=false', '-c', `core.hooksPath=${path.join(root, '.no-hooks')}`,
+      '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+      '-c', 'commit.gpgsign=false', '-c', 'tag.gpgSign=false', ...args,
+    ], {cwd: root, encoding: 'utf8'}).trim();
+    git('init', '--quiet');
+    const record = (commit) => writeJson(root, 'docs/release-current.json',
+      {tag: 'v1.0.0', targetCommit: commit, firefoxTag: 'v0.9.9'});
+    record('0'.repeat(40));
+    git('add', '--', '.');
+    git('commit', '--quiet', '-m', 'fixture');
+    const base = git('rev-parse', 'HEAD');
+    // Unchanged documentation does not add a dependency on old tags.
+    assert.equal(readBasePackage(base, pkg.manifest, root).directory, AUTHORITATIVE_PACKAGE);
+    git('tag', 'v1.0.0');
+    record(base);
+    assert.equal(readBasePackage(base, pkg.manifest, root).directory, AUTHORITATIVE_PACKAGE);
+    record('f'.repeat(40));
+    assertSupplyChainFailure(() => readBasePackage(base, pkg.manifest, root), /release tag/u);
+    const unrelated = git('commit-tree', 'HEAD^{tree}', '-m', 'unrelated fixture history');
+    git('tag', 'v2.0.0', unrelated);
+    writeJson(root, 'docs/release-current.json', {tag: 'v2.0.0', targetCommit: unrelated});
+    assertSupplyChainFailure(() => readBasePackage(base, pkg.manifest, root), /ancestor/u);
+  });
+});
+
 test('manual dispatch and an initial push use the published dependency base', () => {
   const published = 'b'.repeat(40);
   assert.equal(resolveDependencyReviewBase('workflow_dispatch', '', () => published), published);

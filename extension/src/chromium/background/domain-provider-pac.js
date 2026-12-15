@@ -4,6 +4,9 @@
 
 (function(exports) {
 
+  // Reserve space above the compact data cap for the lookup and user rules.
+  const MAX_PAC_BYTES = rucbDomainBlockCodec.MAX_BYTES + 2 * 1024 * 1024;
+
   function fail(code) {
     const error = new TypeError(code);
     error.code = code;
@@ -60,7 +63,7 @@
     // with a bounded ASCII alphabet. It is never evaluated in the extension.
     const pac = [
       '// Package-generated exact-host provider; contains no downloaded code.',
-      `var rucbDomainIndex = (${rucbDomainBlockCodec.factorySource})()`,
+      `var rucbDomainIndex = (${rucbDomainBlockCodec.factorySource})(true)`,
       `  .createLookup(${JSON.stringify(dataset.payload)});`,
       'function FindProxyForURL(url, host) {',
       `  return rucbDomainIndex.matches(host) ? ${JSON.stringify(route)} : "DIRECT";`,
@@ -68,7 +71,7 @@
     ].join('\n');
     // All generated characters are ASCII. The normal cooker also checks its
     // final size after adding user rules; a near-full base must not bypass it.
-    if (pac.length > 16 * 1024 * 1024) fail('DOMAIN_PROVIDER_PAC_TOO_LARGE');
+    if (pac.length > MAX_PAC_BYTES) fail('ANTIFILTER_CAPACITY_EXCEEDED');
     return pac;
   }
 
@@ -105,24 +108,37 @@
     ].join('\n');
   }
 
-  async function download(checkOnly = false) {
+  async function download(
+      checkOnly = false, force = false, useRulistFallback = false, confirmRulist,
+  ) {
     const store = rucbDomainCandidateStore.createStore();
     try {
-      const updater = rucbAntifilterSource.createUpdater({store});
-      const options = {mode: 'QUARANTINE_INVALID_V1'};
+      const updater = rucbAntifilterSource.createUpdater({store, confirmRulist});
+      const options = {mode: 'QUARANTINE_INVALID_V1', force, useRulistFallback};
       if (checkOnly) return await updater.check(options);
       const result = await updater.fetchAndStage(options);
-      if (!result.ok) throw Object.assign(new Error(result.code), {code: result.code});
-      const candidate = await store.loadCandidate();
+      if (!result.ok) {
+        const {code, httpStatus} = result;
+        if (code === 'ANTIFILTER_HTTP_REJECTED' && Number.isInteger(httpStatus) &&
+            httpStatus >= 400 && httpStatus <= 599) {
+          return {ok: false, status: 'error', providerKey: 'antifilter', httpStatus,
+            error: {code, message: code, details: {httpStatus}}};
+        }
+        throw Object.assign(new Error(code), {code});
+      }
+      const candidate = result.cached || await store.loadCandidate();
       if (!candidate || candidate.candidate.envelope.artifactSha256 !== result.artifactSha256) {
         fail('ANTIFILTER_CANDIDATE_CHANGED');
       }
       const rawPacData = rucbAntifilterSource.serializeCandidate(candidate);
       return {ok: true, status: 'success', providerKey: 'antifilter',
-        url: rucbAntifilterSource.SOURCE_URL, rawPacData,
+        url: candidate.candidate.receipt.sourceUrl, rawPacData,
+        notModified: result.notModified === true,
+        httpStatus: result.notModified && !result.fallback ? 304 : 200,
         sha256: await mv3Hash.sha256Hex(rawPacData),
         contentLength: mv3Hash.getUtf8Length(rawPacData),
-        lastModified: candidate.candidate.receipt.updatedAt, etag: null};
+        sourceUpdatedAt: Date.parse(candidate.candidate.receipt.updatedAt),
+        lastModified: result.fallback ? null : candidate.candidate.receipt.updatedAt, etag: null};
     } catch (failure) {
       const code = failure && /^ANTIFILTER_[A-Z_]+$/.test(failure.code) ?
         failure.code : 'ANTIFILTER_PREPARATION_FAILED';
@@ -133,7 +149,7 @@
   }
 
   exports.mv3DomainProviderPac = Object.freeze({
-    createProviderPac, createLocalAntizapretPac, download,
+    MAX_PAC_BYTES, createProviderPac, createLocalAntizapretPac, download,
   });
 
 })(self);

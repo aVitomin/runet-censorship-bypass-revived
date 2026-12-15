@@ -16,37 +16,38 @@ unchanged unless the maintainer separately authorizes a change.
    intended locales and slots, approved content and original files. Keep
    checksums and rollback evidence private. A pending review may contain other
    work. Check the entire draft before an authorized cancellation or edit.
-2. **After saving.** Reopen the draft. Compare names, summaries, full paragraphs,
-   language-specific guide and support links, privacy URLs, category and icon.
-   Read the pixels and count images in visual order. A successful file selection
-   or unchanged numbered label is insufficient evidence of order.
+2. **After saving.** Reopen the draft. Match the entire outgoing change
+   against the approved content. For a gallery, check the images themselves,
+   order, captions and locale. If the editor resets fields, shows unrelated
+   changes or offers no reliable comparison, check the full draft.
 3. **Before submission.** Inspect the store preview where available. Confirm
    the actual package and permission list still match. Verify release timing,
    the exact changes and the intended visibility. Submit once. Record the
    resulting state and any review requirement.
-4. **After publication.** Read the signed-out pages in both languages and
-   compare the actual assets to the approved set. Record any processing or cache
-   delay and the next check. Keep dashboard acceptance separate from public
-   availability and optional editorial placement.
+4. **After publication.** Check the affected signed-out pages against the
+   approved change. A shared item needs both locales. Record any delay and
+   retry condition. Keep dashboard acceptance, public availability and
+   optional editorial placement separate.
 
-Follow the [destination map](../development/DESIGN.md#artwork-by-destination)
+Stop here for a listing-only change. The remaining package and release
+steps apply only to a release. For the affected slot follow the
+[destination map](../development/DESIGN.md#artwork-by-destination)
 and the [Chrome slots](CHROME_WEB_STORE_LISTING.md#images-and-submission) or
 [Firefox sequence](FIREFOX_AMO_LISTING.md#gallery-captions) for the item being edited.
 
 ## Before any upload
+
+For new packages, use the same release evidence throughout. A checked item
+can refer to an existing result with matching inputs. Reopen it only when
+the underlying package, claim, channel or relevant environment changes.
 
 - [ ] Agree on the supported browsers/platforms, release version, channels and
   publisher identities. Review Russian first, then verify the English copy against the same behavior.
 - [ ] Approve and make any required version/localized manifest-description
   changes in a separate release task. Verify version authority, both built
   manifests, immutable Firefox Gecko ID, minimum versions and all locale text.
-- [ ] Use a clean exact validated main commit and the current
-  [release process](../development/RELEASE_PROCESS.md). For that separate release
-  task, install pinned dependencies from the extension npm root, run required
-  supply-chain/aggregate gates, and build both packages. Local preflight commands
-  include `npm --prefix $Project run verify`, `release:chromium` and
-  `release:firefox`, with `$Project = '.\extension'` set at repository root.
-  These commands are instructions only here, not executed validation evidence.
+- [ ] Identify the exact clean main commit and use the checks from the
+  [release process](../development/RELEASE_PROCESS.md) once.
 - [ ] Require all trusted-main CI jobs, including Verify MV3 and canonical
   artifact uploads, to succeed for that exact SHA. Use canonical artifacts from
   that run; do not substitute an independently rebuilt package or PR artifact.
@@ -56,20 +57,17 @@ and the [Chrome slots](CHROME_WEB_STORE_LISTING.md#images-and-submission) or
   process. Exclude docs, screenshots and tests from installable packages.
   The Firefox reviewer archive contains every tracked file, including tests and
   public documentation. Exclude private material, logs and secrets from both.
-- [ ] Verify icons at packaged sizes and store-specific upload sizes. Confirm
-  branding/publisher identity without implying affiliation with old upstream
-  listings or claiming a verified homepage domain the publisher does not own.
-- [ ] Verify screenshots and their provenance against the
-  final package: truthful state, readable text, correct dimensions, no private
-  data. The [screenshot gallery](../user/SCREENSHOTS.md#english) includes
-  both themes, setup, resources, pending changes and Firefox permissions. Match
-  the two-line panel header to the UI locale. **RCB** leads, *Revived* is the
-  edition, and the localized project name appears underneath. Keep both full
-  browser-managed names unchanged. If a popup screenshot is used, distinguish
-  a native browser popup from a standalone page; check browser-supplied labels.
-- [ ] Repeat reviewer/browser QA on the exact candidate: clean off, private
-  access, modes/scope, Save/Apply, pending categories, imports, auth, recovery,
-  updates and ownership loss. Old screenshot QA is not complete release QA.
+- [ ] Verify packaged icons and publisher identity. For changed artwork
+  inspect the rendered upload sizes. Never imply upstream affiliation
+  or claim a verified homepage domain the publisher does not own.
+- [ ] Check that the [gallery](../user/SCREENSHOTS.md#english) still portrays
+  the correct browser, locale, names, controls and state. Reuse unchanged
+  views. Replace misleading frames. Check changed frames at display size for
+  readability, privacy and the correct slot. Distinguish a native popup from
+  a standalone page.
+- [ ] Confirm clean startup of each release package. Select further checks
+  using [Browser QA](../development/TESTING.md#browser-qa). Include the
+  reviewer steps affected by this release.
 - [ ] Compare every built permission and data declaration to the
   [audit](PERMISSIONS_AND_PRIVACY.md). Do not copy explanations for absent
   permissions or silently broaden grants.
@@ -151,13 +149,14 @@ and the [Chrome slots](CHROME_WEB_STORE_LISTING.md#images-and-submission) or
 
 - [ ] Check each public store version and actual download independently.
   For Chrome, compare the distributed package with the submitted ZIP.
-  For Firefox, verify a signed update and restart over the preceding release,
-  preserving routing off, applied settings and pending changes. Do not reset
-  profile proxy preferences during restart.
-- [ ] Read the text inside each screenshot as well as its caption. Chrome
-  has localized sets. Firefox Add-ons uses one shared Russian gallery with
-  localized captions. Open the [English screenshots](../user/SCREENSHOTS.md#english)
-  from the English description. Check guide, support and privacy links.
+  For Firefox, compare the signed payload with the trusted XPI and account
+  for signing additions. Use the [upgrade decision](../development/TESTING.md#existing-profiles-and-upgrades)
+  for either browser. An unchanged upgrade path needs no routine transition.
+- [ ] Compare changed images, order and captions on the affected public
+  pages. Chrome has localized sets. Firefox Add-ons shares images and
+  localizes captions. Check both locales for shared assets. Verify changed
+  destinations including the [English gallery](../user/SCREENSHOTS.md#english),
+  guide, support and privacy links.
 - [ ] Update the [current record](README.md), [metadata](../release-current.json),
   installation instructions, README and existing release notes in place.
   Before removing a path, check live inbound links from both stores, releases,

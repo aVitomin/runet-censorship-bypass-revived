@@ -456,7 +456,10 @@
 
       if (live && live !== root) live.textContent = text;
       if (!displaced) return;
-      const previous = lastAction && root.querySelector(`[data-action="${lastAction}"]`);
+      let previous = lastAction && root.querySelector(`[data-action="${lastAction}"]`);
+      if (!previous && lastAction === 'permissionCheckAgain') {
+        previous = root.querySelector('[data-action="setupOpen"]');
+      }
       const fallback = root.querySelector('.site-host') || root.querySelector('h1');
       const target = previous && !previous.disabled ? previous : fallback;
       if (target) {
@@ -638,6 +641,14 @@
 
     }
 
+    function healthAction(parent, health, pending, primary = false) {
+
+      const button = action(parent, health.status === 'ERROR' ? 'healthCheckAgain' : 'healthCheckAction',
+          () => controller.checkHealth(), pending, primary);
+      button.dataset.action = 'checkHealth';
+
+    }
+
     function renderDetails(state, health, showHealthAction, detailsOpen) {
 
       const tools = Ui.append(root, 'footer', 'panel-tools');
@@ -647,8 +658,7 @@
       const facts = Ui.append(details, 'div', 'details-body');
       if (health && showHealthAction) {
         Ui.appendText(facts, 'p', healthText(health), 'muted');
-        action(facts, health.status === 'ERROR' ? 'healthCheckAgain' : 'healthCheckAction',
-            () => controller.checkHealth(), state.pending);
+        healthAction(facts, health, state.pending);
       }
       DataStatus.render(facts, {
         status: state.routingData, pending: state.pending,
@@ -744,7 +754,10 @@
       const permissionNotice = Ui.renderPrivateAccessOnboarding(card, state.capabilities, {
         checkAgain: () => controller.checkPrivateAccess(), pending: state.pending, translate: t,
       });
-      if (permissionNotice && view.kind !== 'EXTERNAL') permissionNotice.check.classList.add('primary');
+      if (permissionNotice) {
+        permissionNotice.check.dataset.action = 'permissionCheckAgain';
+        if (view.kind !== 'EXTERNAL') permissionNotice.check.classList.add('primary');
+      }
       if (canEdit && !privateRequired && sourceUnavailable) {
         Ui.appendText(card, 'p', t('popupHelpDatasetMissing'), 'status warning');
       }
@@ -808,8 +821,7 @@
         } else if (dirty || !configuration.active) {
           applyAction(configuration.active ? 'unifiedApply' : 'unifiedApplyOn', false, true);
         } else if (checkAtTop) {
-          action(actions, health.status === 'ERROR' ? 'healthCheckAgain' : 'healthCheckAction',
-              () => controller.checkHealth(), state.pending, true);
+          healthAction(actions, health, state.pending, true);
         }
       }
       if (view.action === 'DISABLE') {
@@ -817,7 +829,18 @@
         clear.classList.add('turn-off');
       }
       renderDetails(state, health, !checkAtTop, Boolean(previousDetails && previousDetails.open));
-      finishRender(state.pending ? t('popupOperationPending') : t(statusKey), displaced && !focusName);
+      let announcement = t(statusKey);
+      if (state.pending) {
+        announcement = t('popupOperationPending');
+      } else if (lastAction === 'checkHealth' && health && !state.errorCode) {
+        announcement = healthText(health);
+      } else if (lastAction === 'permissionCheckAgain' && !state.errorCode) {
+        announcement = privateRequired ? t(state.capabilities.privateWindowAccess === 'UNKNOWN' ?
+          'permissionPrivateAccessUnknown' : 'permissionPrivateAccessTitle') :
+          [t('popupPrivateAccess'), t('valueGranted'), needsSetup && !sourceUnavailable ? t('setupOpen') : '']
+              .filter(Boolean).join(' · ');
+      }
+      finishRender(announcement, displaced && !focusName);
       if (!state.pending) lastAction = '';
       if (focusName) {
         root.querySelector(`input[name="${focusName}"][value="${focusValue}"]`).focus();

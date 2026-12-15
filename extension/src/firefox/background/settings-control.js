@@ -101,6 +101,7 @@
         SETTINGS_CREDENTIAL_AMBIGUOUS: 'SETTINGS_CREDENTIAL_AMBIGUOUS',
         SETTINGS_CREDENTIAL_STALE: 'SETTINGS_CREDENTIAL_STALE',
         SETTINGS_DATASET_BINDING_FAILED: 'SETTINGS_DATASET_BINDING_FAILED',
+        ANTIFILTER_BACKUP_DISABLED: 'ANTIFILTER_BACKUP_DISABLED',
         ANTIFILTER_PREPARATION_REQUIRED: 'ANTIFILTER_PREPARATION_REQUIRED',
         ANTIZAPRET_PREPARATION_REQUIRED: 'ANTIZAPRET_PREPARATION_REQUIRED',
         ANTIFILTER_PROXY_REQUIRED: 'ANTIFILTER_PROXY_REQUIRED',
@@ -185,10 +186,10 @@
 
       function canonicalFlags(value) {
 
-        const keys = value && Object.prototype.hasOwnProperty.call(value, 'useProxyRulesForAntifilter') ?
-          [...FLAG_KEYS, 'useProxyRulesForAntifilter'] : FLAG_KEYS;
-        if (!hasExactKeys(value, keys) || keys.some((key) => typeof value[key] !== 'boolean') ||
-            FLAG_KEYS.some((key) => typeof value[key] !== 'boolean')) {
+        const optional = ['useProxyRulesForAntifilter', 'useRulistFallback'];
+        const keys = FLAG_KEYS.concat(optional.filter((key) =>
+          value && Object.prototype.hasOwnProperty.call(value, key)));
+        if (!hasExactKeys(value, keys) || keys.some((key) => typeof value[key] !== 'boolean')) {
           throw settingsError(ERRORS.SETTINGS_MALFORMED);
         }
         return Object.assign({
@@ -196,7 +197,8 @@
           ownProxiesOnlyForOwnSites: value.ownProxiesOnlyForOwnSites,
           replaceDirectWithProxy: value.replaceDirectWithProxy,
           useProviderProxies: value.useProviderProxies,
-        }, value.useProxyRulesForAntifilter ? {useProxyRulesForAntifilter: true} : {});
+        }, value.useProxyRulesForAntifilter ? {useProxyRulesForAntifilter: true} : {},
+        value.useRulistFallback ? {useRulistFallback: true} : {});
 
       }
 
@@ -508,6 +510,7 @@
         }
         const routingFlags = Object.assign({}, settings.flags);
         delete routingFlags.useProxyRulesForAntifilter;
+        delete routingFlags.useRulistFallback;
         const routingConfig = {
           candidateGroups: {configured, directReplacement, onion},
           flags: routingFlags,
@@ -907,6 +910,10 @@
             if (!datasetIdentity || datasetIdentity.providerKey !== settings.source) {
               throw settingsError(ERRORS.ANTIFILTER_PREPARATION_REQUIRED);
             }
+          }
+          if (settings.source === 'antifilter' && current.config.providerKey !== settings.source &&
+              datasetIdentity.datasetVersion.startsWith('rulist-') && !settings.flags.useRulistFallback) {
+            throw settingsError(ERRORS.ANTIFILTER_BACKUP_DISABLED);
           }
           const config = await ProductConfig.createProductConfig({
             configurationKey: ProductionProvider.CONFIGURATION_KEY,

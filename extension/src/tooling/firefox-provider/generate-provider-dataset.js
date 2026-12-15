@@ -10,7 +10,7 @@ const ProviderUpdater = require(
 const {
   EXPECTED_CUSTOM_PROXIES, EXPECTED_TOR_PROXIES, MAX_SOURCE_BYTES,
   countRules, createPayload, extractPacData,
-} = require('../../firefox/background/anticensority-source');
+} = require('../../shared/anticensority-source');
 const MAX_REDIRECTS = 3;
 
 function toolingError(code) {

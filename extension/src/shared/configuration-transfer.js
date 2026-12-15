@@ -242,21 +242,25 @@
   function preview(before, after, unsupported = []) {
 
     const changed = (left, right) => JSON.stringify(left) !== JSON.stringify(right);
-    const oldRules = [...before.routes, ...before.allowlist.map((rule) => ({...rule, mode: 'allowlist'}))];
+    // Only the validated incoming side is bounded by the transfer limits.
     const newRules = [...after.routes, ...after.allowlist.map((rule) => ({...rule, mode: 'allowlist'}))];
     const counts = new Map();
-    for (const rule of oldRules) {
+    for (const rule of newRules) {
       const key = JSON.stringify(rule);
       counts.set(key, (counts.get(key) || 0) + 1);
     }
-    let added = 0;
-    for (const rule of newRules) {
+    let matched = 0;
+    const match = (rule) => {
       const key = JSON.stringify(rule);
-      if (counts.get(key)) counts.set(key, counts.get(key) - 1);
-      else added++;
-    }
+      if (counts.get(key)) {
+        counts.set(key, counts.get(key) - 1);
+        matched++;
+      }
+    };
+    before.routes.forEach(match);
+    before.allowlist.forEach((rule) => match({...rule, mode: 'allowlist'}));
     return {rules: newRules.length,
-      rulesChanged: added + [...counts.values()].reduce((sum, value) => sum + value, 0),
+      rulesChanged: newRules.length + before.routes.length + before.allowlist.length - 2 * matched,
       proxies: after.proxies.length, proxiesChanged: changed(before.proxies, after.proxies),
       routingChanged: changed([before.routing, before.source], [after.routing, after.source]),
       missing: after.proxies.filter((entry) => entry.credentialsRequired).length,

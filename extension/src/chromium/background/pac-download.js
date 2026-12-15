@@ -1,12 +1,14 @@
 'use strict';
 
-/* global mv3Hash, mv3Providers */
+/* global mv3Hash, mv3Providers, rucbAntizapretPac, rucbAnticensoritySource */
 
 (function(exports) {
 
   // IndexedDB artifact storage supports provider PACs larger than storage.local.
   const MAX_PAC_BYTES = 16 * 1024 * 1024;
   const FETCH_TIMEOUT_MS = 30000;
+  const PRIMARY_IDLE_MS = 5000;
+  const LEGACY_IDLE_MS = 2000;
 
   function createError(code, message, details) {
 
@@ -49,6 +51,36 @@
 
   }
 
+  // Check the two known source formats as data. This is not a JS interpreter
+  // or an author signature. Custom PACs have their own compatibility contract.
+  function inspectFixedSource(key, text) {
+
+    const declaration = /^function[ \t]+FindProxyForURL[ \t]*\([ \t]*url[ \t]*,[ \t]*host(?:name)?[ \t]*\)[ \t]*\{/m;
+    const entry = declaration.exec(text);
+    // Both published formats end with the entry's own unindented brace.
+    // A transfer ending at a nested return block must not replace the cache.
+    if (!entry || !/\n}$/.test(text.trimEnd())) return null;
+    const tail = text.slice(entry.index);
+    const close = tail.indexOf('*/');
+    const open = tail.indexOf('/*');
+    if ((close >= 0 && (open < 0 || close < open)) || !/\breturn\b/.test(tail)) return null;
+    try {
+      if (key === 'Антизапрет') {
+        rucbAntizapretPac.parsePac(text);
+        return {};
+      }
+      const source = rucbAnticensoritySource;
+      const parsed = source.extractPacData(new TextEncoder().encode(text));
+      const sourceUpdatedAt = Date.parse(parsed.updatedAt);
+      if (sourceUpdatedAt > Date.now() + source.MAX_FUTURE_SKEW_MS ||
+          !source.countRules(source.createPayload(parsed.inputs))) return null;
+      return {sourceUpdatedAt};
+    } catch (_error) {
+      return null;
+    }
+
+  }
+
   function createHeaders(cache) {
 
     const headers = {};
@@ -80,7 +112,7 @@
 
   }
 
-  function createDownloadDeadline() {
+  function createDownloadDeadline(expiresAt, idleMs) {
 
     const controller = typeof AbortController === 'undefined' ?
       null :
@@ -114,14 +146,25 @@
       }
       cancelReader();
     };
-    const timeoutId = setTimeout(() => {
+    let timeoutId;
+    const expire = () => {
       ifTimedOut = true;
       abort();
       rejectTimeout(createTimeoutError());
-    }, FETCH_TIMEOUT_MS);
+    };
+    // Only the two built-in network providers share a budget. A body making
+    // progress may use the remaining time but can never extend that budget.
+    const progress = () => {
+      if (!expiresAt || ifTimedOut) return;
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(expire, Math.min(idleMs, Math.max(0, expiresAt - Date.now())));
+    };
+    if (expiresAt) progress();
+    else timeoutId = setTimeout(expire, FETCH_TIMEOUT_MS);
 
     return {
       abort,
+      progress,
       clear() {
 
         clearTimeout(timeoutId);
@@ -140,7 +183,7 @@
       signal: controller && controller.signal,
       throwIfTimedOut() {
 
-        if (ifTimedOut) {
+        if (ifTimedOut || expiresAt && Date.now() >= expiresAt) {
           throw createTimeoutError();
         }
 
@@ -154,9 +197,9 @@
 
   }
 
-  async function fetchWithDeadline(url, cache, exactAddress) {
+  async function fetchWithDeadline(url, cache, exactAddress, expiresAt, idleMs) {
 
-    const deadline = createDownloadDeadline();
+    const deadline = createDownloadDeadline(expiresAt, idleMs);
     const options = {
       headers: createHeaders(cache),
       cache: 'no-cache',
@@ -171,8 +214,11 @@
     }
     try {
       const response = await deadline.wait(fetch(url, options));
+      deadline.throwIfTimedOut();
+      deadline.progress();
       return {deadline, response};
     } catch (err) {
+      deadline.abort();
       deadline.clear();
       throw err;
     }
@@ -264,6 +310,7 @@
           continue;
         }
         const chunk = normalizeByteChunk(item.value);
+        if (chunk.byteLength) deadline.progress();
         const nextLength = byteLength + chunk.byteLength;
         assertBodySize(nextLength);
         byteLength = nextLength;
@@ -378,15 +425,22 @@
 
   }
 
-  async function downloadUrl(provider, url, cache) {
+  async function downloadUrl(provider, url, cache, expiresAt) {
 
     const providerKey = provider.key;
     const ifCustom = isCustomProvider(provider);
     const ifTrustedData = isTrustedBuiltInDataUrl(provider, url);
-    const exactAddress = providerKey === 'Антизапрет' &&
-      url === 'https://p.thenewone.lol:8443/proxy.pac';
+    const exactAddress = mv3Providers.isFixedPacKey(providerKey);
+    const approved = exactAddress && mv3Providers.getProviderByKey(providerKey);
+    if (exactAddress && !approved.urls.includes(url)) {
+      return createFailure(providerKey, null,
+          createError('PAC_SOURCE_URL_REJECTED', 'Unrecognized provider address.'));
+    }
     const failureUrl = ifCustom || ifTrustedData ? null : url;
-    const reusableCache = hasReusableRawArtifact(providerKey, url, cache) ?
+    // An older cache may have only the HTTP validator. Fetch the source once
+    // to obtain its own data timestamp, which can differ from Last-Modified.
+    const reusableCache = hasReusableRawArtifact(providerKey, url, cache) &&
+      (providerKey !== 'Антицензорити' || cache.sourceUpdatedAt) ?
       cache :
       null;
     if (!ifTrustedData) {
@@ -399,7 +453,12 @@
     let accepted = null;
     let deadline = null;
     try {
-      const download = await fetchWithDeadline(url, reusableCache, exactAddress);
+      // Keep the older Antizapret endpoints available without paying a
+      // full timeout for each. Anticensority has only one backup.
+      const index = approved ? approved.urls.indexOf(url) : -1;
+      const idleMs = index >= 2 ? LEGACY_IDLE_MS :
+        index === 1 && providerKey === 'Антицензорити' ? FETCH_TIMEOUT_MS : PRIMARY_IDLE_MS;
+      const download = await fetchWithDeadline(url, reusableCache, exactAddress, expiresAt, idleMs);
       const response = download.response;
       deadline = download.deadline;
 
@@ -447,7 +506,7 @@
         };
       }
 
-      if (!response.ok) {
+      if (!response.ok || exactAddress && response.status !== 200) {
         cancelResponseBody(response, deadline);
         return createFailure(
             providerKey,
@@ -481,12 +540,18 @@
 
       const body = await readResponseBody(response, deadline);
       deadline.throwIfTimedOut();
+      const sourceInfo = exactAddress ? inspectFixedSource(providerKey, body.rawPacData) : {};
+      if (!sourceInfo || exactAddress && contentLength !== null &&
+          !getHeader(response.headers, 'Content-Encoding') && contentLength !== body.actualLength) {
+        return createFailure(providerKey, failureUrl,
+            createError('PAC_INVALID', 'The response did not match the provider format.'));
+      }
       const validationError = validatePacText(body.rawPacData);
       if (validationError) {
         return createFailure(providerKey, failureUrl, validationError);
       }
 
-      accepted = {
+      accepted = Object.assign({
         ok: true,
         status: 'success',
         providerKey,
@@ -496,7 +561,7 @@
         lastModified,
         etag,
         contentLength: body.actualLength,
-      };
+      }, sourceInfo);
     } catch (err) {
       const ifTimeout = err && err.name === 'AbortError';
       const ifSafeBodyError = err && [
@@ -545,7 +610,7 @@
 
   }
 
-  async function downloadPac(providerOrKey, cache) {
+  async function downloadPac(providerOrKey, cache, deadlineAt = Date.now() + FETCH_TIMEOUT_MS) {
 
     const provider = resolveProvider(providerOrKey);
     const providerKey = provider ? provider.key : String(providerOrKey || '');
@@ -557,15 +622,19 @@
       );
     }
 
-    let lastFailure = null;
+    const expiresAt = mv3Providers.isFixedPacKey(providerKey) ? deadlineAt : null;
+    let failure = null;
     for (const url of provider.urls) {
-      const result = await downloadUrl(provider, url, cache);
-      if (result.ok) {
-        return result;
+      if (expiresAt && Date.now() >= expiresAt) {
+        return createFailure(providerKey, null,
+            createError('PAC_TIMEOUT', 'PAC download timed out.'));
       }
-      lastFailure = result;
+      const result = await downloadUrl(provider, url, cache, expiresAt);
+      if (result.ok) return result;
+      // Preserve the main server's diagnostic if every built-in mirror fails.
+      if (!failure || !expiresAt) failure = result;
     }
-    return lastFailure || createFailure(
+    return failure || createFailure(
         providerKey,
         null,
         createError('PAC_DOWNLOAD_FAILED', 'PAC provider has no URLs.'),
@@ -575,9 +644,12 @@
 
   exports.mv3PacDownload = Object.freeze({
     MAX_PAC_BYTES,
+    FETCH_TIMEOUT_MS,
     downloadPac,
-    // A user-initiated check reports the primary address and never updates the shared cache.
-    checkPac: (provider) => downloadUrl(provider, provider.urls[0], null),
+    // Check built-in mirrors the same way as a fresh download. Do not visit
+    // additional user-specified hosts or persist anything during a check.
+    checkPac: (provider) => mv3Providers.isFixedPacKey(provider.key) ?
+      downloadPac(provider, null) : downloadUrl(provider, provider.urls[0], null),
   });
 
 })(self);

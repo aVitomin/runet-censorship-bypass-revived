@@ -4,16 +4,21 @@
 (function publishAnticensoritySource(root, factory) {
 
   const dataset = typeof module === 'object' && module.exports ?
-    require('../../shared/provider-dataset') : root.mv3ProviderDataset;
+    require('./provider-dataset') : root.mv3ProviderDataset;
   const api = factory(dataset);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
   }
-  root.rucbFirefoxAnticensoritySource = api;
+  root.rucbAnticensoritySource = api;
 
 })(typeof globalThis === 'object' ? globalThis : this, function(Dataset) {
 
+  const SOURCE_URLS = Object.freeze([
+    'https://anticensority.github.io/generated-pac-scripts/anticensority.pac',
+    'https://raw.githubusercontent.com/anticensority/generated-pac-scripts/master/anticensority.pac',
+  ]);
+  const MAX_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
   const MAX_SOURCE_BYTES = Dataset.LIMITS.MAX_ARTIFACT_BYTES;
   const EXPECTED_INPUT_FIELDS = Object.freeze([
     'HOSTNAMES',
@@ -190,7 +195,7 @@
   }
 
   return Object.freeze({
-    EXPECTED_CUSTOM_PROXIES, EXPECTED_TOR_PROXIES, MAX_SOURCE_BYTES,
+    SOURCE_URLS, MAX_FUTURE_SKEW_MS, EXPECTED_CUSTOM_PROXIES, EXPECTED_TOR_PROXIES, MAX_SOURCE_BYTES,
     countRules, createPayload, extractPacData,
   });
 

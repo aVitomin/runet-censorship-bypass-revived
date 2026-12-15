@@ -5,6 +5,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.rucbAntizapretPac = api;
 })(globalThis, function() {
+  const SOURCE_URL = 'https://p.thenewone.lol:8443/proxy.pac';
   const MAX_BYTES = 2 * 1024 * 1024;
 
   function ipv4(address) {
@@ -120,5 +121,5 @@
     };
   }
 
-  return Object.freeze({MAX_BYTES, ipv4, invalidPac, parsePac});
+  return Object.freeze({SOURCE_URL, MAX_BYTES, ipv4, invalidPac, parsePac});
 });

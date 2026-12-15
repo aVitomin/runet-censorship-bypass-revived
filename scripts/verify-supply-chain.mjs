@@ -514,6 +514,9 @@ export function readBasePackage(baseSha, currentManifest, rootDirectory = repoRo
   } catch {
     throw new SupplyChainVerificationError(['Unable to inspect dependency base/path history; fetch the base commit before dependency review']);
   }
+  // Keep the explicit dependency base. When the recorded release changes,
+  // also verify that future dispatches can use its tag as their baseline.
+  if (changes.split('\0').includes('docs/release-current.json')) publishedDependencyBase(rootDirectory);
   const directory = resolveBasePackageRoot(packageRoot, baseFiles, changes);
   const manifest = gitJson(baseSha, `${directory}/package.json`, rootDirectory);
   const lockfile = gitJson(baseSha, `${directory}/package-lock.json`, rootDirectory);
@@ -532,11 +535,11 @@ export function readBasePackage(baseSha, currentManifest, rootDirectory = repoRo
   return {directory, manifest, lockfile};
 }
 
-function publishedDependencyBase() {
-  const record = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/release-current.json'), 'utf8'));
-  const { tag, targetCommit } = record;
-  const options = { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
+function publishedDependencyBase(rootDirectory = repoRoot) {
+  const options = { cwd: rootDirectory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
   try {
+    const { tag, targetCommit } = JSON.parse(
+      fs.readFileSync(path.join(rootDirectory, 'docs/release-current.json'), 'utf8'));
     if (typeof tag === 'string' && /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(tag) &&
         typeof targetCommit === 'string' && commitShaPattern.test(targetCommit) &&
         execFileSync('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], options).trim() === targetCommit) {

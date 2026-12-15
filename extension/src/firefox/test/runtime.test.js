@@ -514,6 +514,7 @@ function startEventPage(options = {}) {
   });
   Vm.runInContext(offStateSource, context, {filename: 'off-state.js'});
   Vm.runInContext(proxyControlSource, context, {filename: 'proxy-control.js'});
+  context.rucbAntifilterSource = require('../../shared/antifilter-source');
   Vm.runInContext(datasetStoreSource, context, {filename: 'dataset-store.js'});
   if (options.datasetStore) {
     context.rucbFirefoxDatasetStore = Object.assign({}, context.rucbFirefoxDatasetStore, {
@@ -526,7 +527,9 @@ function startEventPage(options = {}) {
   Vm.runInContext(providerUpdaterSource, context, {
     filename: 'provider-updater.js',
   });
-  for (const file of ['anticensority-source.js', 'provider-source-updater.js', 'antifilter-updater.js']) {
+  Vm.runInContext(Fs.readFileSync(Path.resolve(sourceRoot, '..', 'shared',
+      'anticensority-source.js'), 'utf8'), context, {filename: 'anticensority-source.js'});
+  for (const file of ['provider-source-updater.js', 'antifilter-updater.js']) {
     Vm.runInContext(Fs.readFileSync(Path.join(sourceRoot, 'background', file), 'utf8'), context,
         {filename: file});
   }
@@ -729,7 +732,7 @@ describe('Firefox production control package', function() {
     const storage = makeStorage();
     storage.values[ProductConfig.CONFIG_STORAGE_KEY] = config;
     const page = startEventPage(Object.assign({}, options,
-        {storage, datasetStore, privateWindowAccess}));
+        {storage, datasetStore: options.datasetStore || datasetStore, privateWindowAccess}));
     await page.ready();
     return page;
 
@@ -750,6 +753,7 @@ describe('Firefox production control package', function() {
       Assert.strictEqual(result.result.configuration.savedRevision,
           result.result.settings.revision);
       Assert.strictEqual(result.result.configuration.active, false);
+      Assert.strictEqual(result.result.providerUpdate.providerKey, 'anticensority');
       Assert.strictEqual(checks, request);
     }
     Assert.deepStrictEqual(await page.send({type: 'firefox.options.get', snapshot: {}}),
@@ -1303,6 +1307,55 @@ describe('Firefox production control package', function() {
     Assert.deepStrictEqual((await send({type: 'firefox.settings.get'})).settings.rules.direct, ['sub.example.com']);
   });
 
+  it('binds popup health to the checked origin and Effective configuration only', async function() {
+    const probes = [];
+    const page = await unifiedFixture(true, {fetch: async (url) => {
+      probes.push(url);
+      if (url === 'https://other.example') throw new Error('controlled outage');
+      return {status: 200};
+    }});
+    const rpc = async (type, options = {}) => {
+      const value = await page.send(Object.assign({type}, options));
+      Assert.ok(value.ok, type);
+      return value.result;
+    };
+    const first = 'https://audit.example';
+    const second = 'https://other.example';
+    const read = async (tabUrl) => (await rpc('firefox.popup.get', {tabUrl})).operational.health;
+    const check = (tabUrl) => rpc('firefox.health.check', {tabUrl});
+    const {settings} = await rpc('firefox.settings.get');
+    settings.source = 'manual';
+    settings.rules.proxy = ['audit.example', 'other.example'];
+    settings.localTor.useForProxyRules = true;
+    await rpc('firefox.settings.replace', {expectedRevision: 0, settings});
+    await rpc('firefox.activation.apply', {expectedRevision: 1});
+    Assert.strictEqual((await check(first + '/test?q=1')).status, 'OK');
+    Assert.strictEqual((await read(first + ':443/elsewhere')).status, 'OK');
+    const unknown = {status: 'UNKNOWN', code: null, checkedAt: null, candidateType: null};
+    for (const url of [second, first + ':8443/', 'http://audit.example', 'about:blank']) {
+      Assert.deepStrictEqual(await read(url), unknown);
+    }
+    Assert.deepStrictEqual(probes, [first]);
+    Assert.strictEqual((await check(second)).status, 'ERROR');
+    Assert.deepStrictEqual(await read(first), unknown);
+    Assert.strictEqual((await read(second)).status, 'ERROR');
+    Assert.strictEqual((await check(first)).status, 'OK');
+    settings.rules.direct = ['saved.example'];
+    await rpc('firefox.settings.replace', {expectedRevision: 1, settings});
+    const cfg = await rpc('firefox.configuration.get');
+    Assert.strictEqual(cfg.pending, true);
+    Assert.strictEqual((await read(first)).status, 'OK');
+    const applied = await rpc('firefox.site.apply', {
+      tabUrl: 'https://new.example', mode: 'DIRECT', scope: 'HOST',
+      expectedRevision: cfg.savedRevision, expectedEffectiveId: cfg.effectiveId, applyAll: true,
+    });
+    Assert.strictEqual(applied.applied, true);
+    Assert.deepStrictEqual(await read(first), unknown);
+    Assert.deepStrictEqual(probes, [first, second, first]);
+    Assert.strictEqual((await check('file:///test')).code, 'HEALTH_TARGET_REQUIRED');
+    Assert.deepStrictEqual(probes, [first, second, first]);
+  });
+
   it('uses Saved proxy availability and detects rules on siblings for site drafts', async function() {
     const page = await unifiedFixture();
     const {settings} = (await page.send({type: 'firefox.settings.get'})).result;
@@ -1611,7 +1664,7 @@ describe('Firefox production control package', function() {
         'background/proxy-control.js',
         'background/dataset-store.js',
         'background/provider-updater.js',
-        'background/anticensority-source.js',
+        'background/common/anticensority-source.js',
         'background/provider-source-updater.js',
         'background/antifilter-updater.js',
         'background/provider-update-control.js',
@@ -2399,6 +2452,84 @@ describe('Firefox production control package', function() {
 
   });
 
+  it('bounds Firefox activity to an unfinished provider operation', async function() {
+    let resolveCheck;
+    const pending = new Promise((resolve) => {
+      resolveCheck = resolve;
+    });
+    const page = await unifiedFixture(true, {providerUpdateCheck: () => pending});
+    let reads = 0;
+    const timers = new Map();
+    const {context} = page;
+    const getAlarm = context.browser.alarms.get;
+    context.browser.alarms.get = (name) => {
+      reads++;
+      return getAlarm(name);
+    };
+    context.setTimeout = (fn, delay) => {
+      Assert.equal(delay, 15000);
+      timers.set(fn, true);
+      return fn;
+    };
+    context.clearTimeout = (id) => timers.delete(id);
+    const checking = page.send({type: 'firefox.antifilter.prepare'});
+    await new Promise((resolve) => setImmediate(resolve));
+    Assert.equal(timers.size, 1);
+    const first = timers.keys().next().value;
+    timers.delete(first);
+    first();
+    Assert.equal(reads, 1);
+    Assert.equal(timers.size, 1);
+    resolveCheck({ok: false, code: 'ANTIFILTER_CAPACITY_EXCEEDED'});
+    Assert.equal((await checking).error.code, 'ANTIFILTER_CAPACITY_EXCEEDED');
+    Assert.equal(timers.size, 0);
+  });
+
+  it('limits draft fallback approval to explicit Antifilter requests', async function() {
+    const checks = [];
+    const page = await unifiedFixture(true, {providerUpdateCheck: async (allow) => {
+      checks.push(allow);
+      return {ok: false, code: 'ANTIFILTER_BACKUP_FAILED'};
+    }});
+    const type = 'firefox.antifilter.prepare';
+    for (const request of [{type, useRulistFallback: 1}, {type, url: 'https://unused.invalid'},
+      {type: 'firefox.provider.source.check', source: 'manual', useRulistFallback: true}]) {
+      Assert.equal((await page.send(request)).error.code, 'INVALID_RPC_REQUEST');
+    }
+    await page.send({type});
+    const result = await page.send({type, useRulistFallback: true});
+    Assert.deepEqual(checks, [false, true]);
+    Assert.equal(result.error.code, 'ANTIFILTER_BACKUP_FAILED');
+  });
+
+  it('prepares Antifilter without waiting on its own control queue', async function() {
+    let staged = false;
+    const store = DatasetStore.createStore({
+      backend: Helpers.memoryBackend(), sha256: Helpers.sha256,
+    });
+    const page = await unifiedFixture(true, {
+      datasetStore: Object.assign({}, store, {
+        async stageHttpsCandidate() {
+          staged = true;
+          return {ok: true, status: 'STAGED'};
+        },
+        loadVerifications(key, ...args) {
+          if (key === 'antifilter' && staged) return Promise.resolve({active: {ok: true}});
+          return store.loadVerifications(key, ...args);
+        },
+      }),
+      providerUpdateCheck: () => page.providerUpdateOptions.datasetStore.stageHttpsCandidate({}),
+    });
+    const before = await page.send({type: 'firefox.configuration.get'});
+    Assert.deepStrictEqual(await page.send({type: 'firefox.antifilter.prepare'}),
+        {ok: true, result: {status: 'PREPARED'}});
+    Assert.strictEqual(staged, true);
+    const after = await page.send({type: 'firefox.configuration.get'});
+    Assert.strictEqual(after.result.active, false);
+    Assert.strictEqual(after.result.savedRevision, before.result.savedRevision);
+    Assert.strictEqual(page.proxySettingsCalls.set, 0);
+  });
+
   it('checks and installs HTTPS source data while OFF without acquiring the floor', async function() {
 
     let installs = 0;
@@ -2653,6 +2784,53 @@ describe('Firefox production control package', function() {
       });
     }
   }
+
+  it('does not install a previously deferred candidate on a cache-only check', async function() {
+    let calls = 0;
+    const page = await unifiedFixture(true, {
+      providerSourceUpdateConfigured: true,
+      providerUpdateStatus: {updateAvailable: true},
+      providerUpdateCheck: async () => ({ok: true, status: 'UNCHANGED', revalidated: true}),
+      promotionInstall: async () => {
+        calls++;
+        return {ok: true, status: 'INSTALLED'};
+      },
+    });
+    const check = await page.send({type: 'firefox.provider.update.check'});
+    Assert.equal(check.result.status, 'UNCHANGED');
+    Assert.ok(check.result.update.updateAvailable);
+    Assert.equal(calls, 0);
+  });
+
+  it('joins overlapping Options and popup updates through one installation', async function() {
+    let finish;
+    let calls = 0;
+    let installs = 0;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const page = await unifiedFixture(true, {
+      providerSourceUpdateConfigured: true,
+      providerUpdateCheck: () => {
+        calls++;
+        return pending;
+      },
+      promotionInstall: async () => {
+        installs++;
+        return installs === 1 ? {ok: true, status: 'INSTALLED'} :
+          {ok: false, code: 'NO_STAGED_AUTHENTICATED_DATASET'};
+      },
+    });
+    const options = page.send({type: 'firefox.provider.update.check'});
+    const popup = page.send({type: 'firefox.routingData.refresh'});
+    await new Promise((resolve) => setImmediate(resolve));
+    finish({ok: true, status: 'STAGED'});
+    const response = await Promise.all([options, popup]);
+    Assert.equal(calls, 1);
+    Assert.equal(installs, 1);
+    Assert.equal(response[0].result.status, 'INSTALLED');
+    Assert.equal(response[1].result.status, 'PREPARED');
+  });
 
   it('popup routing update coalesces OFF checks and skips manual sources without writes', async function() {
     let checks = 0;

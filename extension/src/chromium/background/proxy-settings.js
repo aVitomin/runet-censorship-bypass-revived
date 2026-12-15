@@ -235,6 +235,7 @@
   }
 
   exports.mv3ProxySettings = Object.freeze({
+    normalizeControl,
     getProxySettings,
     getProxyControlState,
     isControlReleased,

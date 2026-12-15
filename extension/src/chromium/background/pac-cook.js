@@ -66,6 +66,8 @@
       exceptions: normalized.exceptions.map(withoutNote),
       rules: normalized.rules.map(withoutNote),
     });
+    // Download consent does not change the PAC for the same verified data.
+    delete pacEffectiveMods.useRulistFallback;
     if (!pacEffectiveMods.useProxyRulesForAntifilter) {
       delete pacEffectiveMods.useProxyRulesForAntifilter;
     }
@@ -86,6 +88,8 @@
       })),
     });
     // Include wrapper semantics so safety fixes invalidate older cooked PACs.
+    // Download consent does not change the PAC for the same verified data.
+    delete pacEffectiveMods.useRulistFallback;
     if (!pacEffectiveMods.useProxyRulesForAntifilter) {
       delete pacEffectiveMods.useProxyRulesForAntifilter;
     }
@@ -161,7 +165,7 @@
 
   }
 
-  function validatePacText(text, ifCooked) {
+  function validatePacText(text, ifCooked, providerKey) {
 
     if (typeof text !== 'string' || !text.trim()) {
       return createError(
@@ -169,11 +173,14 @@
           ifCooked ? 'Cooked PAC is empty.' : 'Raw PAC is empty.',
       );
     }
-    if (mv3Hash.getUtf8Length(text) > MAX_PAC_BYTES) {
+    const compact = providerKey === 'antifilter';
+    const maxPacBytes = compact ? mv3DomainProviderPac.MAX_PAC_BYTES : MAX_PAC_BYTES;
+    if (mv3Hash.getUtf8Length(text) > maxPacBytes) {
+      if (compact) return createError('ANTIFILTER_CAPACITY_EXCEEDED', 'Antifilter PAC is too large.');
       return createError(
           ifCooked ? 'PAC_INVALID_COOKED' : 'PAC_INVALID_RAW',
           ifCooked ? 'Cooked PAC is too large.' : 'Raw PAC is too large.',
-          {maxPacBytes: MAX_PAC_BYTES},
+          {maxPacBytes},
       );
     }
     if (!/FindProxyForURL/i.test(text)) {
@@ -404,6 +411,11 @@ ${COOK_END}`;
               {code: 'ANTIFILTER_PROXY_REQUIRED'});
         }
         const verified = await rucbAntifilterSource.deserializeCandidate(rawPacData);
+        if (verified.candidate.receipt.sourceId === rucbAntifilterSource.RULIST_ID &&
+            !normalizedMods.useRulistFallback) {
+          throw Object.assign(new Error('ANTIFILTER_BACKUP_DISABLED'),
+              {code: 'ANTIFILTER_BACKUP_DISABLED'});
+        }
         rawPacData = mv3DomainProviderPac.createProviderPac(verified.verification, candidates);
       } catch (failure) {
         const code = failure && /^(ANTIFILTER|DOMAIN_PROVIDER|INVALID_DOMAIN_PROVIDER)_[A-Z_]+$/.test(failure.code) ?
@@ -411,7 +423,7 @@ ${COOK_END}`;
         return createFailure(providerKey, sourceRawPacSha256, createError(code, code));
       }
     }
-    const rawError = validatePacText(rawPacData, false);
+    const rawError = validatePacText(rawPacData, false, providerKey);
     if (rawError) {
       return createFailure(providerKey, sourceRawPacSha256, rawError);
     }
@@ -428,7 +440,7 @@ ${COOK_END}`;
     }
     const basePac = stripPreviousCook(rawPacData);
     const cookedPacData = `${basePac}${buildWrapper(normalizedMods, localAntizapret)}`;
-    const cookedError = validatePacText(cookedPacData, true);
+    const cookedError = validatePacText(cookedPacData, true, providerKey);
     if (cookedError) {
       return createFailure(providerKey, sourceRawPacSha256, cookedError, warnings);
     }

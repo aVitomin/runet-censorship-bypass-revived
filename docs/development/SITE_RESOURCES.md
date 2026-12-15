@@ -27,6 +27,10 @@ content scripts, external services or a background recorder.
 
 ## Reviewed rules
 
+For mixed results, **Errors only** filters the stopped snapshot by host failure
+count. Filtering neither restarts capture nor reads settings. Selections
+survive toggling the filter. Only visible selected rows can be saved.
+
 No row is selected automatically. The user selects observed hosts after capture
 stops. Existing Direct rules, including matching domain wildcards, are preserved;
 hosts already covered by a Proxy rule cannot be selected again. A configured

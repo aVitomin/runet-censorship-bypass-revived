@@ -6,8 +6,20 @@
   else root.rucbRoutingDataStatus = api;
 })(globalThis, function() {
 
-  const SOURCES = ['none', 'manual', 'antifilter', 'anticensority', 'antizapret', 'antizapret-local', 'custom'];
-  const RESULTS = ['UNCHANGED', 'APPLIED', 'PREPARED', 'DEFERRED', 'FAILED', 'UNAVAILABLE'];
+  const SOURCES = ['none', 'manual', 'antifilter', 'rulist', 'anticensority', 'antizapret', 'antizapret-local', 'custom'];
+  const ISSUES = ['CAPACITY', 'STALE', 'OLDER', 'BACKUP_FAILED', 'BACKUP_DISABLED'];
+  const RESULTS = ['UNCHANGED', 'APPLIED', 'PREPARED', 'DEFERRED', 'FAILED', ...ISSUES, 'UNAVAILABLE'];
+
+  function issueKey(code) {
+    if (code === 'ANTIFILTER_CAPACITY_EXCEEDED') return 'routingDataResult_CAPACITY';
+    if (code === 'ANTIFILTER_BACKUP_OLDER' || code === 'ANTIFILTER_PRIMARY_OLDER') {
+      return 'routingDataResult_OLDER';
+    }
+    if (code === 'ANTIFILTER_STALE') return 'routingDataResult_STALE';
+    if (code === 'ANTIFILTER_BACKUP_FAILED') return 'routingDataResult_BACKUP_FAILED';
+    if (code === 'ANTIFILTER_BACKUP_DISABLED') return 'routingDataResult_BACKUP_DISABLED';
+    return null;
+  }
   const KEYS = ['source', 'sourceUpdatedAt', 'lastCheckedAt', 'canCheck', 'updating', 'active'];
   const OLD_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -31,7 +43,14 @@
     // An unknown/future date is not evidence of freshness. This is a display
     // warning only: it never disables routing or replaces verified data.
     if (!status.sourceUpdatedAt || status.sourceUpdatedAt > now + 5 * 60 * 1000) return 'UNKNOWN';
-    return now - status.sourceUpdatedAt > OLD_AFTER_MS ? 'OLD' : 'DATED';
+    const limit = status.source === 'antifilter' ? 7 * 86400000 :
+      status.source === 'rulist' ? 14 * 86400000 : OLD_AFTER_MS;
+    return now - status.sourceUpdatedAt > limit ? 'OLD' : 'DATED';
+  }
+
+  function ageKey(source) {
+    return source === 'antifilter' ? 'routingDataAge_ANTIFILTER' :
+      source === 'rulist' ? 'routingDataAge_RULIST' : 'routingDataAge_OLD';
   }
 
   function sourceLabel(status, t) {
@@ -43,6 +62,116 @@
     if (!status || !status.active || status.source === 'none') return t('popupAutoModeDescription');
     if (status.source === 'manual') return t('popupManualMode');
     return t('popupAutoSource', [sourceLabel(status, t)]);
+  }
+
+  // A setup answer is the user's observation. It never starts a check or captures traffic.
+  function setupGuidance({manual, hasProxy, hasProxyRule, result}) {
+    if (result === 'opened') return null;
+    if (result === 'partial') return 'setupPartialHelp';
+    if (manual && !hasProxy) return 'setupManualConnectionHelp';
+    if (manual && !hasProxyRule) return 'setupManualSiteHelp';
+    return result === 'failed' ? 'optionsSetupSiteFailureHelp' : null;
+  }
+
+  function appendAntizapretSetup(parent, url, t) {
+    const doc = parent.ownerDocument;
+    const add = (where, tag, text) => {
+      const element = doc.createElement(tag);
+      if (text) element.textContent = text;
+      where.appendChild(element);
+      return element;
+    };
+    const details = add(parent, 'details');
+    details.className = 'setup-connection-help native-pac';
+    add(details, 'summary', t('optionsAntizapretNativeSetup'));
+    add(details, 'p', t('optionsAntizapretNativeHelp'));
+    const field = add(details, 'label', t('optionsAntizapretAddress'));
+    field.className = 'field';
+    const input = add(field, 'input');
+    input.type = 'text';
+    input.className = 'ui-input';
+    input.dir = 'ltr';
+    input.readOnly = true;
+    input.spellcheck = false;
+    input.value = url;
+    input.onfocus = input.onclick = () => input.select();
+    const link = add(details, 'a', t('optionsAntizapretGuide'));
+    link.href = 'https://antizapret.prostovpn.org/';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+
+  function sourceCheckSuccess(source, reply, status, t) {
+    const anticensority = source === 'anticensority' || source === 'Антицензорити';
+    const backup = reply.fallback === true && (anticensority || source === 'Антизапрет');
+    const list = source === 'antifilter';
+    let outcome = t(backup ? 'sourceCheck_fallback' : 'sourceCheck_ready');
+    if (list) {
+      source = reply.fallback === true ? 'rulist' : 'antifilter';
+      const key = source === 'rulist' ? 'sourceCheckRulist' : 'sourceCheckAntifilter';
+      outcome = t(reply.notModified === true ? key + 'Unchanged' : key);
+    }
+    const parts = [];
+    if (anticensority || list) {
+      const date = reply.sourceUpdatedAt;
+      const age = freshness({source, sourceUpdatedAt: timestamp(date) ? date : null});
+      if (age !== 'UNKNOWN') {
+        const root = status.ownerDocument && status.ownerDocument.documentElement;
+        const lang = root && root.lang || undefined;
+        parts.push(t('sourceCheckRevision', [new Date(date).toLocaleDateString(lang)]));
+      }
+      if (age === 'OLD') parts.push(t(ageKey(source)));
+      if (age === 'UNKNOWN') parts.push(t('routingDataAge_UNKNOWN'));
+    }
+    return parts.length ? outcome + '\n' + parts.join(' ') : outcome;
+  }
+
+  // A probe never applies settings. Keep text and HTTP status bounded, and
+  // invalidate the result even when a selection changes away and back.
+  function bindSourceCheck(button, status, {t, selected, check}) {
+
+    let revision = 0;
+    let checking = false;
+    button.onclick = async () => {
+      if (checking || button.disabled) return;
+      const source = selected();
+      if (!source) {
+        status.textContent = t('sourceCheck_unavailable');
+        return;
+      }
+      const started = revision;
+      // A native disabled button drops keyboard focus for the entire download.
+      checking = true;
+      button.setAttribute('aria-disabled', 'true');
+      status.textContent = t('sourceCheckChecking');
+      let message = t('sourceCheck_failed');
+      try {
+        const reply = await check(source) || {};
+        const {code, httpStatus} = reply;
+        if (source === 'antizapret-local') {
+          if (['ready', 'unavailable'].includes(code)) message = t(`sourceCheckLocal_${code}`);
+        } else if (source === 'antifilter' && ISSUES.some(issue => issue.toLowerCase() === code)) {
+          message = t('routingDataResult_' + code.toUpperCase());
+        } else if (code === 'http' && Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599) {
+          message = t('sourceCheck_http', [String(httpStatus)]);
+        } else if (code === 'ready') {
+          message = sourceCheckSuccess(source, reply, status, t);
+        } else if (['manual', 'network', 'timeout', 'unavailable', 'busy', 'invalid'].includes(code)) {
+          message = t(`sourceCheck_${code}`);
+        }
+      } catch (_error) {
+        // Never expose arbitrary errors, URLs or response text to the page.
+      } finally {
+        checking = false;
+        button.removeAttribute('aria-disabled');
+        status.textContent = started === revision && selected() === source ? message : '';
+      }
+    };
+    return () => {
+      revision++;
+      status.textContent = '';
+    };
+
   }
 
   function render(parent, options) {
@@ -80,7 +209,7 @@
     }
     const age = freshness(status);
     if (['UNKNOWN', 'OLD'].includes(age)) {
-      append('p', t(`routingDataAge_${age}`), 'routing-data-warning');
+      append('p', t(age === 'OLD' ? ageKey(status.source) : 'routingDataAge_UNKNOWN'), 'routing-data-warning');
     }
     const button = append('button', t(status.updating || pending ? 'routingDataChecking' :
       'routingDataCheck'), 'routing-data-button ui-button');
@@ -94,11 +223,13 @@
       append('p', t(help), 'routing-data-note');
     }
     if (RESULTS.includes(result)) {
+      const failed = result === 'FAILED' || ISSUES.includes(result);
       const message = append('p', t(`routingDataResult_${result}`),
-          result === 'FAILED' ? 'routing-data-error' : 'routing-data-note');
-      message.setAttribute('role', result === 'FAILED' ? 'alert' : 'status');
+          failed ? 'routing-data-error' : 'routing-data-note');
+      message.setAttribute('role', failed ? 'alert' : 'status');
     }
   }
 
-  return Object.freeze({validate, freshness, render, autoDescription, RESULTS, OLD_AFTER_MS});
+  return Object.freeze({validate, freshness, render, autoDescription, bindSourceCheck, appendAntizapretSetup,
+    setupGuidance, ageKey, issueKey, RESULTS, OLD_AFTER_MS});
 });

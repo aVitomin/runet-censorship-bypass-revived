@@ -18,7 +18,7 @@
 ## Быстрый старт
 
 1. Установите расширение и закрепите его значок. В Firefox [разрешите работу в приватных окнах](SUPPORT.md#firefox-private-windows), чтобы расширение могло управлять прокси в браузере.
-2. Откройте **Настройки → Обзор**. [Выберите источник правил](docs/user/GUIDE.md#первый-запуск). В Chromium онлайн-источник Antizapret может использовать прокси провайдера. Для Antizapret в Firefox и Antifilter в обоих браузерах нужно своё подключение.
+2. Откройте **Настройки → Обзор** и [выберите источник правил](docs/user/GUIDE.md#первый-запуск). Если у вас нет своего прокси, в Chromium можно начать с онлайн-источника **Antizapret**. Оставьте для сайта **Авто**. При доступном сервисе расширение может использовать его прокси.
 3. Сохраните настройки, проверьте все ожидающие изменения и нажмите **Применить**.
 4. Откройте нужный сайт и нажмите значок расширения. Сверьте имя сайта и действующий режим. Если поменяли правило, примените его и обновите вкладку.
 
@@ -27,7 +27,7 @@
 [Настроить прокси для одного сайта](docs/user/GUIDE.md#выбрать-маршрут-сайта) · [Проверить запросы, если страница загрузилась частично](docs/user/GUIDE.md#если-сайт-загружается-не-полностью)
 
 - **Авто** следует выбранному источнику и вашим правилам.
-- **Через прокси** использует подходящее настроенное подключение.
+- **Через прокси** использует настроенное вами подключение. Подойдёт готовый прокси или работающая локальная программа. Для Antifilter в обоих браузерах и Antizapret в Firefox тоже понадобится своё подключение.
 - **Напрямую** обходит прокси расширения для выбранного сайта.
 
 [Добавить свой прокси](docs/user/GUIDE.md#добавить-свой-прокси) · [Перенести настройки](docs/user/GUIDE.md#перенести-настройки-или-обратиться-за-помощью)
@@ -77,7 +77,7 @@
 If you installed from a store, leave the extension in place. Your browser updates it when automatic updates are enabled. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
 
 1. Install the extension and pin its icon. In Firefox, [allow it to run in private windows](SUPPORT.md#firefox-private-windows-en) so it can control the browser-wide proxy setting.
-2. Open **Settings → Overview** from the icon and choose a routing source. Online Antizapret in Chromium can use the provider's proxies. Antizapret in Firefox and Antifilter in both browsers require your own proxy connection. [Choose a source](docs/user/GUIDE.md#english-summary).
+2. Open **Settings → Overview** and [choose a source](docs/user/GUIDE.md#english-summary). In Chromium, online **Antizapret** can supply proxies for listed sites in **Auto**. Explicit **Proxy** rules, Antifilter in either browser and Antizapret in Firefox need a connection you configure. You can use a proxy server or a compatible local app.
 3. Save your settings, review all saved changes and select **Apply**. Open a site and check the hostname and active mode in the popup. After [changing a site rule](docs/user/GUIDE.md#site-rules-and-routing-data), apply it and reload the tab.
 
 [Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Report a bug](SUPPORT.md#report-a-bug) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability)

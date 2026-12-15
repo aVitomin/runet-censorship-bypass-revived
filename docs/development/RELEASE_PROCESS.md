@@ -16,7 +16,7 @@ Follow [AGENTS.md](../../AGENTS.md) and the current maintainer-approved scope.
 1. Fast-forward `main`; confirm a clean tree and record the full candidate SHA.
 2. Confirm version agreement in `src/templates-data.js`, manifest templates and
    built manifests.
-3. Install reviewed pinned dependencies using Node 22 in `extension` only.
+3. Confirm the reviewed pins and Node 22 environment in `extension`.
 4. Exclude reports, profiles, build/dist, archives, `.local`, `.tmp` and secrets
    from tracking/staging.
 
@@ -26,7 +26,10 @@ its own output; build order is independent.
 
 ## 2. Local gates
 
-From repository root:
+Use these commands from the repository root for missing preflight evidence.
+Reuse results tied to matching inputs and tools. Install once if the reviewed
+dependency tree is missing or stale, before commands that use it. A status
+check, listing edit or prior release audit does not start this sequence.
 
 ```powershell
 $Project = '.\extension'
@@ -44,6 +47,9 @@ git diff --check
 
 Aggregate verify runs lint, deterministic suites and both checked builds once.
 Release commands separately prove reproducible rebuilds and create archives.
+Both packagers rebuild twice even on direct invocation. They reject unknown
+options. The Chromium filename uses Git's unique abbreviation of at least
+seven hexadecimal characters.
 The tracked tree must remain clean. Record SHA, commands, exit status and logs.
 Reuse passing evidence only with unchanged inputs/environment and cite its original
 run; prose-only edits do not invalidate runtime checks. Dependency changes also
@@ -90,16 +96,18 @@ See [Firefox release build](FIREFOX_RELEASE_BUILD.md) and
 [AMO reviewer notes](FIREFOX_AMO_REVIEW.md). Mozilla signs the submitted XPI;
 signing credentials do not belong in Git or CI.
 
-Required browser QA loads the unpacked trusted artifact in a clean profile.
-Chromium checks Chrome/Brave with exact version recorded; one derivative is not
-proof of all others. Use [Browser QA](TESTING.md#browser-qa) and only authorized
-test proxy credentials, never logging passwords.
+For each shipping target, load the trusted artifact in a clean disposable
+profile. Confirm startup with routing OFF, the panel and settings opening
+and a usable first action. Record the exact browser and package. Reuse an
+existing result for the same artifact and tested environment.
 
-Firefox temporary XPI QA checks popup/options, Apply/recovery/Clear, EN/RU, auth,
-private-access revocation and external control on an exact recorded browser.
-Temporary unsigned installation is not the normal user path. The
-[compatibility matrix](BROWSER_COMPATIBILITY.md) separates expected minimums from
-actual QA; no need to test every derivative, but untested support is not confirmed.
+Select additional [browser checks](TESTING.md#browser-qa) from the behavior
+changed since the distributed release. Apply the
+[existing-profile decision](TESTING.md#existing-profiles-and-upgrades) before
+planning any two-version test. Check the actual signed package independently
+of that decision. Temporary Firefox installation tests the candidate only.
+Keep [observed compatibility](BROWSER_COMPATIBILITY.md) separate from expected
+support for browser versions and derivatives.
 
 ## 5. ZIP and checksums
 

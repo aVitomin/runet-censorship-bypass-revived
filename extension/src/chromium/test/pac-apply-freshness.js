@@ -40,6 +40,208 @@ function expectStaleWithoutProxyWrite(harness, result) {
 }
 
 describe('PAC apply freshness', () => {
+  it('restores the same retained generation when a concurrent Save supersedes the first read', async () => {
+    const h = await createRuntimeHarness();
+    const prior = await h.context.mv3Effective.current();
+    const saved = h.getState();
+    let saving;
+    const restarted = await createRuntimeHarness({
+      initialLocalStorage: h.getLocalStorage(),
+      initialProxyDetails: {levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'}},
+      onCookedArtifactRead(context) {
+        const pacMods = createRpcPacMods(h, {noDirect: !saved.pacMods.noDirect});
+        saving = context.__runtimeAudit.RPC_METHODS.setPacMods({
+          expectedRevision: saved.savedRevision, pacMods,
+        });
+      },
+    });
+    await saving;
+    expect(restarted.getState().savedRevision).to.equal(saved.savedRevision + 1);
+    expect(restarted.counts.proxySettingsWrites).to.equal(1);
+    const current = await restarted.context.mv3Effective.current();
+    expect(current.id).to.equal(prior.id);
+    expect(current.config.pacMods.noDirect).to.equal(saved.pacMods.noDirect);
+    expect((await restarted.callRpc('getConfigurationStatus')).pending).to.equal(true);
+  });
+
+  it('does not certify an unchanged refresh after the browser switched PAC contents', async () => {
+    const h = await createRuntimeHarness();
+    h.setDownloadResult((provider, cache) => {
+      const details = h.getProxyDetails();
+      details.value.pacScript.data = CHANGED_RAW_PAC;
+      h.setProxyDetails(details);
+      return {ok: true, status: 'not_modified', providerKey: provider.key, httpStatus: 304, url: cache.url};
+    });
+    const result = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+    expect(await h.context.mv3Effective.current()).to.equal(null);
+    expect(result).to.include({ok: false, status: 'skipped'});
+    expect(h.counts.proxySettingsWrites).to.equal(0);
+  });
+
+  it('does not count a discarded refresh of Effective as a durable update to another Saved source', async () => {
+    const h = await createRuntimeHarness();
+    const previous = await h.context.mv3Effective.current();
+    await h.callRpc('setCurrentPacProvider', {providerKey: 'Антицензорити'});
+    const saved = h.getState();
+    h.setDownloadResult(() => {
+      h.setProxyDetails({levelOfControl: 'controlled_by_other_extensions', value: {mode: 'direct'}});
+      return h.createDownloadResult(CHANGED_RAW_PAC);
+    });
+    const result = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+    expect(result).to.include({ok: false, status: 'skipped'});
+    expect(h.getState().periodicUpdate.lastSuccessfulUpdateAt)
+        .to.equal(saved.periodicUpdate.lastSuccessfulUpdateAt);
+    expect(h.getState().currentPacProviderKey).to.equal('Антицензорити');
+    expect((await h.context.mv3Effective.retained()).id).to.equal(previous.id);
+    expect(h.counts.proxySettingsWrites).to.equal(0);
+  });
+
+  it('records a foreign owner discovered during a conditional refresh', async () => {
+    const h = await createRuntimeHarness();
+    const foreign = 'controlled_by_other_extensions';
+    h.setDownloadResult((provider, cache) => {
+      h.setProxyDetails({levelOfControl: foreign, value: {mode: 'direct'}});
+      return {ok: true, status: 'not_modified', providerKey: provider.key, httpStatus: 304, url: cache.url};
+    });
+    const result = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+    expect(result).to.include({ok: false, status: 'skipped'});
+    expect(h.getState().proxyControl.levelOfControl).to.equal(foreign);
+    expect(result.error.code).to.equal('EFFECTIVE_GENERATION_UNPROVEN');
+    expect(h.counts.proxySettingsWrites).to.equal(0);
+  });
+
+  it('does not advance an update timestamp when different raw data has no durable reference', async () => {
+    const h = await createRuntimeHarness();
+    const old = await h.context.mv3Effective.current();
+    await h.callRpc('setCurrentPacProvider', {providerKey: 'Антицензорити'});
+    const before = h.getState().periodicUpdate.lastSuccessfulUpdateAt;
+    const wrapped = h.createDownloadResult(h.getProxyDetails().value.pacScript.data);
+    expect(wrapped.sha256).not.to.equal(old.pacCache.rawPacSha256);
+    h.setDownloadResult(wrapped);
+    const result = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+    expect(result).to.include({status: 'skipped', ok: false});
+    expect(result.error.code).to.equal('PAC_UPDATE_NOT_RETAINED');
+    expect(h.getState().periodicUpdate.lastSuccessfulUpdateAt).to.equal(before);
+    expect(h.counts.proxySettingsWrites).to.equal(0);
+  });
+
+  for (const withDigest of [true, false]) {
+    it('rechecks legacy fixed PAC before reuse and keeps the active route on failure, digest=' +
+        withDigest, async () => {
+      const h = await createRuntimeHarness();
+      const {pacCache, currentPacProviderKey: providerKey} = h.getState();
+      const provider = h.context.mv3Providers.getProviderByKey(providerKey);
+      const legacy = JSON.stringify([provider.key, provider.type, provider.urls]);
+      const old = withDigest ? await h.context.mv3Hash.sha256Hex(legacy) : null;
+      await h.context.mv3State.saveStatePatch({pacCache: {providerDefinitionSha256: old,
+        url: provider.urls[1], etag: 'previous-mirror'}});
+      const original = await h.context.mv3Effective.current();
+      const calls = [];
+      h.setDownloadResult((_provider, cache) => {
+        calls.push(cache);
+        return {ok: false, status: 'error', providerKey, error: {code: 'PAC_TIMEOUT'}};
+      });
+      const before = await h.callRpc('getConfigurationStatus');
+      const denied = await h.callRpc('applySavedConfiguration', {
+        expectedEffectiveId: before.effectiveId, expectedRevision: before.savedRevision,
+      });
+      expect(denied.ok).to.equal(false);
+      expect(calls).to.deep.equal([null]);
+      expect((await h.context.mv3Effective.current()).id).to.equal(original.id);
+      expect(h.getState().pacCache.rawPacSha256).to.equal(pacCache.rawPacSha256);
+      h.setDownloadResult((_provider, cache) => {
+        calls.push(cache);
+        return h.createDownloadResult(CHANGED_RAW_PAC);
+      });
+      expect((await h.callRpc('downloadPac')).ok).to.equal(true);
+      expect(calls[1]).to.equal(null);
+      expect(h.getState().pacCache.providerDefinitionSha256).to.not.equal(old);
+      expect((await h.callRpc('downloadPac')).ok).to.equal(true);
+      expect(calls[2].etag).to.equal('updated');
+    });
+  }
+
+  it('keeps Antifilter 304 recovery inside the list adapter', async function() {
+    const h = await createRuntimeHarness();
+    const providerKey = 'antifilter';
+    await h.callRpc('clearProxy');
+    await h.callRpc('setCurrentPacProvider', {providerKey});
+    const raw = h.createDownloadResult('synthetic verified list document');
+    const url = h.context.mv3Providers.getProviderByKey(providerKey).urls[0];
+    h.context.mv3DomainProviderPac = {
+      async download() {
+        return Object.assign({}, raw, {providerKey, url, notModified: true, httpStatus: 304});
+      },
+    };
+    h.resetCounts();
+    expect((await h.callRpc('downloadPac')).status).to.equal('success');
+    const before = h.getState().pacCache;
+    expect((await h.callRpc('downloadPac')).status).to.equal('not_modified');
+    expect(h.getState().pacCache.fetchedAt).to.equal(before.fetchedAt);
+    await h.context.mv3PacArtifacts.deleteRawPacArtifact({providerKey, sha256: raw.sha256});
+    expect((await h.callRpc('downloadPac')).status).to.equal('success');
+    expect(h.getState().pacCache.rawPacSha256).to.equal(before.rawPacSha256);
+    expect(h.counts.pacDownloads).to.equal(0);
+    expect(h.counts.proxySettingsWrites).to.equal(0);
+  });
+
+  it('requires a separate Rulist grant and refuses a forged or revoked cache address', async function() {
+    const h = await createRuntimeHarness();
+    const providerKey = 'antifilter';
+    await h.callRpc('clearProxy');
+    await h.callRpc('setCurrentPacProvider', {providerKey});
+    const url = 'https://raw.githubusercontent.com/bol-van/rulist/' + 'a'.repeat(40) +
+      '/reestr_hostname.txt';
+    const raw = h.createDownloadResult('synthetic verified backup');
+    const requests = [];
+    let suffix = '';
+    h.context.mv3DomainProviderPac = {
+      async download(checkOnly, force, allow, confirm) {
+        requests.push([allow, allow && await confirm()]);
+        return Object.assign({}, raw, {providerKey, url: url + suffix, sourceUpdatedAt: 123000});
+      },
+    };
+    const grant = (value) => h.callRpc('setPacMods', {
+      expectedRevision: h.getState().savedRevision, pacMods: createRpcPacMods(h, {
+        useProxyRulesForAntifilter: true, useRulistFallback: value,
+      }),
+    });
+    h.resetCounts();
+    await grant(false);
+    expect((await h.callRpc('downloadPac')).ok).to.equal(false);
+    await grant(true);
+    suffix = '?not-allowed';
+    expect((await h.callRpc('downloadPac')).ok).to.equal(false);
+    suffix = '';
+    expect((await h.callRpc('downloadPac')).ok).to.equal(true);
+    expect((await h.callRpc('getState')).reliability.autoUpdate.rulist).to.equal(true);
+    await grant(false);
+    expect((await h.callRpc('downloadPac')).ok).to.equal(false);
+    expect(requests).to.deep.equal([[false, false], [true, true], [true, true], [false, false]]);
+    expect(h.counts.proxySettingsWrites).to.equal(0);
+  });
+
+  it('keeps later fallback addresses after a 304 with a missing artifact', async () => {
+    const h = await createRuntimeHarness();
+    const {currentPacProviderKey: providerKey, pacCache} = h.getState();
+    await h.context.mv3PacArtifacts.deleteRawPacArtifact({
+      providerKey, sha256: pacCache.rawPacSha256,
+    });
+    let ordered;
+    h.setDownloadResult((provider, cache) => {
+      if (cache) {
+        ordered = provider.urls;
+        return {ok: true, status: 'not_modified', providerKey, httpStatus: 304, url: cache.url};
+      }
+      const result = h.createDownloadResult(CHANGED_RAW_PAC);
+      return provider.urls.length > 1 ? Object.assign(result, {url: provider.urls[1]}) :
+        {ok: false, status: 'error', providerKey, error: {code: 'PAC_TIMEOUT'}};
+    });
+    const result = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+    expect(result.ok).to.equal(true);
+    expect(h.getState().pacCache.url).to.equal(ordered[1]);
+  });
+
   it('restores only Effective at startup without reverting a newer manual download', async () => {
     const h = await createRuntimeHarness();
     const previous = await h.context.mv3Effective.current();

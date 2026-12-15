@@ -294,6 +294,11 @@
     if (value.status === 'error') {
       return {status: 'unknown', stale: true, reason: 'failure-expired'};
     }
+    // Respect the original retry deadline after an inconclusive request.
+    if (value.status === 'unknown' && value.nextCheckAt > now &&
+        value.sessionId === expected.sessionId && value.effectiveId && value.lastCheckedAt) {
+      return {status: 'unknown', stale: false, reason: 'no-result'};
+    }
     return {status: 'unknown', stale: true, reason: 'no-result'};
 
   }
