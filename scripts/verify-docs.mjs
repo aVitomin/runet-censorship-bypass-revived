@@ -33,6 +33,9 @@ const expectedCoreDocs = [
   'README.md',
   'AGENTS.md',
   'docs/development/DESIGN.md',
+  'docs/release/STORE_PUBLICATION_CHECKLIST.md',
+  'docs/release/CHROME_WEB_STORE_LISTING.md',
+  'docs/release/FIREFOX_AMO_LISTING.md',
   '.github/workflows/extension.yml',
   releaseMetadataPath,
   'scripts/verify-docs.mjs',
@@ -253,6 +256,11 @@ function checkLocalTarget(file, line, rawTarget, image, fromRoot = false) {
     return;
   }
 
+  const target = targetRelativePath.split(path.sep).join('/');
+  if (target.startsWith('.local/')) {
+    addError(file, line, rawTarget, 'private workspace files cannot be public documentation targets');
+    return;
+  }
   const caseResult = exactCaseExists(targetAbsolutePath);
   if (!caseResult.exists) {
     addError(file, line, rawTarget, 'relative target does not exist');
@@ -262,8 +270,9 @@ function checkLocalTarget(file, line, rawTarget, image, fromRoot = false) {
     addError(file, line, rawTarget, 'relative target uses incorrect filename case');
     return;
   }
-  if (!image && pathname && path.extname(targetAbsolutePath).toLowerCase() === '.md') {
-    documentLinks.get(file)?.add(targetRelativePath.split(path.sep).join('/'));
+  if (target.startsWith('docs/assets/') ||
+      (!image && pathname && path.extname(targetAbsolutePath).toLowerCase() === '.md')) {
+    documentLinks.get(file)?.add(target);
   }
   if (fragment && fs.statSync(targetAbsolutePath).isFile() && path.extname(targetAbsolutePath).toLowerCase() === '.md') {
     const normalizedFragment = decodeTarget(fragment).toLowerCase();
@@ -398,7 +407,15 @@ for (const file of markdownFiles) {
   documentLinks.set(file, new Set());
   const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
   checkCurrentDocPolicies(file, text);
-  for (const link of extractLinks(text)) {
+  const links = extractLinks(text);
+  if (file === 'README.md') {
+    // A reference in the design guide alone does not put the banner on the homepage.
+    const header = 'docs/assets/rcb-header.png';
+    if (!links.some((link) => link.image && link.target === header)) {
+      addError(file, 1, header, 'embed the current README banner at its stable path');
+    }
+  }
+  for (const link of links) {
     if (link.image) {
       imagesScanned += 1;
     }
@@ -419,6 +436,14 @@ for (const source of reachable) {
 for (const file of markdownFiles) {
   if (file.startsWith('docs/') && !reachable.has(file)) {
     addError(file, 1, file, 'no path from README through documentation links');
+  }
+}
+
+// Gallery frames are often normal links, whereas the header is an HTML image.
+// Only count references that a reader can reach from the repository homepage.
+for (const file of worktreeFiles(['docs/assets'])) {
+  if (!reachable.has(file)) {
+    addError(file, 1, file, 'unreferenced documentation asset. Keep uploads and drafts outside Git');
   }
 }
 

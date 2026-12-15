@@ -6,6 +6,33 @@ has authorized that operation. This checklist describes the process.
 
 [Current channel status](README.md#current-channel-status) · [Release metadata](../release-current.json) · [Release process](../development/RELEASE_PROCESS.md)
 
+## Listing-only changes
+
+Use this path when updating an existing listing without a new build. Leave the
+package, tag, access, permissions, privacy declarations and distribution settings
+unchanged unless the maintainer separately authorizes a change.
+
+1. **Before editing.** Record the live item ID and version, pending reviews,
+   intended locales and slots, approved content and original files. Keep
+   checksums and rollback evidence private. A pending review may contain other
+   work. Check the entire draft before an authorized cancellation or edit.
+2. **After saving.** Reopen the draft. Compare names, summaries, full paragraphs,
+   language-specific guide and support links, privacy URLs, category and icon.
+   Read the pixels and count images in visual order. A successful file selection
+   or unchanged numbered label is insufficient evidence of order.
+3. **Before submission.** Inspect the store preview where available. Confirm
+   the actual package and permission list still match. Verify release timing,
+   the exact changes and the intended visibility. Submit once. Record the
+   resulting state and any review requirement.
+4. **After publication.** Read the signed-out pages in both languages and
+   compare the actual assets to the approved set. Record any processing or cache
+   delay and the next check. Keep dashboard acceptance separate from public
+   availability and optional editorial placement.
+
+Follow the [destination map](../development/DESIGN.md#artwork-by-destination)
+and the [Chrome slots](CHROME_WEB_STORE_LISTING.md#images-and-submission) or
+[Firefox sequence](FIREFOX_AMO_LISTING.md#gallery-captions) for the item being edited.
+
 ## Before any upload
 
 - [ ] Agree on the supported browsers/platforms, release version, channels and
@@ -75,7 +102,7 @@ has authorized that operation. This checklist describes the process.
   supported desktop platforms; do not infer Android support from MV3 support.
 - [ ] Supply the approved privacy policy and confirm `authenticationInfo` and
   `browsingActivity` disclosures. “No telemetry” is not “no data transmitted.”
-- [ ] Upload reviewed Firefox screenshots and icon with accurate captions.
+- [ ] Match the [shared Firefox gallery and captions](FIREFOX_AMO_LISTING.md#gallery-captions) to the approved screens and verify the icon.
   Do not describe a standalone popup page as a native popup.
 - [ ] Attach the [AMO reviewer notes](../development/FIREFOX_AMO_REVIEW.md),
   candidate identifiers/checksums, source/build information and safe synthetic
@@ -102,9 +129,7 @@ has authorized that operation. This checklist describes the process.
 - [ ] Complete the privacy dashboard: single purpose, every permission/host
   justification, user-data categories, remote PAC disclosure and Limited Use
   certifications. Publish the approved privacy policy URL first.
-- [ ] Check the [current image requirements](https://developer.chrome.com/docs/webstore/images).
-  Upload the reviewed icon and up to five 1280 × 800 screenshots per locale.
-  Check the shared 440 × 280 and 1400 × 560 promotional images when used.
+- [ ] Verify the [Chrome icon, localized galleries and shared promotions](CHROME_WEB_STORE_LISTING.md#images-and-submission) independently.
 - [ ] Provide reviewer notes for the current package with its checksum, PAC disclosures
   and reproducible tests. Submit with authorization. Review results and smoke-test the accepted store package.
   Record the actual listing URL; do not invent one or link to a legacy package.

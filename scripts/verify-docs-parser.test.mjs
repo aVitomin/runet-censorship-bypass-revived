@@ -91,6 +91,28 @@ test('documentation preflight checks a renamed guide and new files without stagi
   assert.deepEqual(unreachable().map((line) => line.split(':')[0]), ['- docs/a.md', '- docs/b.md']);
   write('docs/index.md', '[Screenshots](user/SCREENSHOTS.md) and [A](a.md)');
   assert.deepEqual(unreachable(), []);
+  fs.mkdirSync(path.join(root, 'docs', 'assets'));
+  write('docs/assets/rcb-header.png', 'fixture');
+  write('docs/assets/panel.png', 'fixture');
+  write('docs/assets/unused.png', 'fixture');
+  write('docs/a.md', '<img src="assets/rcb-header.png" alt="Cover">\n[Panel](assets/panel.png)\n[B](b.md)');
+  write('report.md', '[Preview](.local/private.md)');
+  const visual = findings();
+  assert.ok(visual.some((line) => line.includes('private workspace files')));
+  const missingBanner = (line) => line.includes('embed the current README banner');
+  assert.ok(visual.some(missingBanner));
+  write('README.md', '[Index](docs/index.md) and [Cover](docs/assets/rcb-header.png)');
+  assert.ok(findings().some(missingBanner));
+  write('README.md', '<img src="docs/assets/rcb-header.png" alt="Cover">\n[Index](docs/index.md)');
+  assert.ok(!findings().some(missingBanner));
+  write('README.md', '[Index](docs/index.md)');
+  assert.deepEqual(visual.filter((line) => line.includes('unreferenced documentation asset'))
+    .map((line) => line.split(':')[0]), ['- docs/assets/unused.png']);
+  write('docs/a.md', '[B](b.md)');
+  write('docs/b.md', '[Panel](assets/panel.png)');
+  write('docs/index.md', '[Screenshots](user/SCREENSHOTS.md)');
+  assert.equal(findings().filter((line) => line.includes('unreferenced documentation asset')).length, 3);
+
   const copies = ['docs/PRIVACY_1_0.md', 'docs/user/Guide.1.2.0.md', 'docs/legacy/README.md'];
   fs.mkdirSync(path.join(root, 'docs', 'legacy'));
   for (const copy of copies) write(copy, '# Duplicate');
