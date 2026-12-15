@@ -1,5 +1,7 @@
 'use strict';
 
+/* global rucbAntifilterSource, rucbAntizapretPac, rucbAnticensoritySource */
+
 (function(exports) {
 
   const MAX_CUSTOM_PROVIDER_URLS = 10;
@@ -13,7 +15,7 @@
       key: 'antifilter',
       label: 'Antifilter',
       description: 'Exact-host list; requires explicitly selected user-managed proxies.',
-      urls: Object.freeze(['https://antifilter.download/list/domains.lst']),
+      urls: Object.freeze([rucbAntifilterSource.SOURCE_URL]),
       order: 2,
     },
     {
@@ -21,7 +23,7 @@
       label: 'Antizapret',
       description: 'Main PAC script from the Antizapret project.',
       urls: Object.freeze([
-        'https://p.thenewone.lol:8443/proxy.pac',
+        rucbAntizapretPac.SOURCE_URL,
         'https://e.cen.rodeo:8443/proxy.pac',
         'https://antizapret.prostovpn.org:8443/proxy.pac',
         'https://antizapret.prostovpn.org:18443/proxy.pac',
@@ -33,10 +35,7 @@
       key: 'Антицензорити',
       label: 'Anticensority',
       description: 'Alternative PAC script from the extension authors.',
-      urls: Object.freeze([
-        'https://anticensority.github.io/generated-pac-scripts/anticensority.pac',
-        'https://raw.githubusercontent.com/anticensority/generated-pac-scripts/master/anticensority.pac',
-      ]),
+      urls: rucbAnticensoritySource.SOURCE_URLS,
       order: 1,
     },
     {
@@ -174,6 +173,23 @@
 
     return BUILT_IN_PROVIDERS.some((provider) => provider.key === providerKey);
 
+  }
+
+  function isFixedPacKey(key) {
+    return key === 'Антизапрет' || key === 'Антицензорити';
+  }
+
+  function acceptsSourceUrl(provider, url) {
+    return provider.urls.includes(url) || Boolean(provider.key === 'antifilter' &&
+      provider.useRulistFallback === true && rucbAntifilterSource.rulistRevision(url));
+  }
+
+  function cacheDefinition(provider) {
+    if (!provider) return null;
+    const definition = [provider.key, provider.type, provider.urls];
+    // An older digest cannot attest to the final address or data shape.
+    if (isFixedPacKey(provider.key)) definition.push('fixed-pac-v1');
+    return JSON.stringify(definition);
   }
 
   function isCustomProviderKey(providerKey) {
@@ -414,6 +430,9 @@
     getProviderByKey,
     hasProvider,
     isBuiltInProviderKey,
+    isFixedPacKey,
+    cacheDefinition,
+    acceptsSourceUrl,
     isCustomProviderKey,
     normalizeCustomPacUrl,
     validateCustomProvider,

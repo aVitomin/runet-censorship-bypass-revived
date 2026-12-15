@@ -277,6 +277,34 @@ describe('Firefox production settings control plane', function() {
     Assert.equal((await control.get()).settings.source, 'antifilter');
   });
 
+  it('requires separate Rulist consent when switching to the backup and keeps it out of routes', async function() {
+    const store = await initialStorage();
+    const identity = {providerKey: 'antifilter', datasetVersion: 'rulist-' + 'e'.repeat(40),
+      artifactSha256: 'a'.repeat(64)};
+    const control = Settings.createController({storageArea: store.area, sha256,
+      activationSnapshot: () => activation(), datasetIdentityAvailable: () => true,
+      currentProviderDatasetIdentity: async () => identity});
+    const {revision, settings} = await control.get();
+    settings.source = 'antifilter';
+    settings.flags.useProxyRulesForAntifilter = true;
+    settings.localTor.useForProxyRules = true;
+    const before = Settings.buildRoutingSnapshot(settings);
+    await Assert.rejects(control.replace(revision, settings), {code: 'ANTIFILTER_BACKUP_DISABLED'});
+    settings.flags.useRulistFallback = 'yes';
+    Assert.throws(() => Settings.buildRoutingSnapshot(settings), /SETTINGS_MALFORMED/);
+    settings.flags.useRulistFallback = true;
+    Assert.deepStrictEqual(
+        Settings.buildRoutingSnapshot(settings).routingConfig, before.routingConfig);
+    await control.replace(revision, settings);
+    const saved = await control.get();
+    Assert.equal(saved.settings.flags.useRulistFallback, true);
+    delete saved.settings.flags.useRulistFallback;
+    await control.replace(saved.revision, saved.settings);
+    Assert.equal((await control.get()).settings.flags.useRulistFallback, undefined);
+    Assert.deepStrictEqual(store.values[Config.CONFIG_STORAGE_KEY].datasetIdentity, identity);
+    Assert.equal(store.values[Config.EFFECTIVE_STORAGE_KEY], undefined);
+  });
+
   it('maps defaults exactly to the packaged production routing config', function() {
 
     const settings = Settings.createDefaultSettings();

@@ -103,6 +103,23 @@ describe('Firefox first-run Options', function() {
   const withState = (changes) => Object.assign({}, state, changes);
   const withConfiguration = (changes) => Object.assign({}, configuration, changes);
 
+  it('explains unavailable Apply for the selected source or permission without blocking manual mode', function() {
+    const noData = withState({capabilities: capabilities({providerDatasetAvailable: false})});
+    Assert.equal(Options.applyBlockReason(noData), 'setupRepairSource');
+    for (const [source, reason] of [['manual', null], ['antifilter', 'antifilterPreparationRequired'],
+      ['antizapret-local', 'antizapretPreparationRequired']]) {
+      const current = Object.assign({}, noData, {
+        settings: Object.assign({}, noData.settings, {source}),
+      });
+      Assert.equal(Options.applyBlockReason(current), reason);
+      Assert.equal(Options.canApplySaved(current), reason === null);
+    }
+    const blocked = withState({configuration: withConfiguration({blocked: true, reason: 'CONTROL_LOSS'})});
+    Assert.equal(Options.applyBlockReason(blocked), 'unifiedControlLost');
+    const denied = withState({capabilities: capabilities({privateWindowAccess: 'DENIED'})});
+    Assert.equal(Options.applyBlockReason(denied), 'popupErrorPrivateAccess');
+  });
+
   it('offers the first-run flow only with a pristine Saved configuration', function() {
     Assert.equal(Options.showFirstRun(state), true);
     Assert.equal(Options.showFirstRun(withState({revision: 1})), false);
@@ -260,6 +277,7 @@ function providerUpdateResult(overrides = {}) {
     trustConfigured: false,
     updateConfigured: overrides.trustConfigured === true,
     updateChannel: overrides.trustConfigured === true ? 'SIGNED' : 'NONE',
+    providerKey: 'anticensority',
     sourceUpdatedAt: null,
     automaticChecksEnabled: false,
     status: 'NOT_CONFIGURED',
@@ -558,6 +576,34 @@ describe('Firefox production UI controllers', function() {
 
   });
 
+  it('accepts only built-in maintenance source identities', function() {
+    for (const providerKey of ['antifilter', 'anticensority']) {
+      const input = providerUpdateResult({providerKey});
+      Assert.equal(Options.validateProviderUpdateStatus(input).providerKey, providerKey);
+    }
+    Assert.throws(() => Options.validateProviderUpdateStatus(
+        providerUpdateResult({providerKey: 'custom:private'})));
+  });
+
+  it('accepts verified Antifilter versions and explains reserve errors without accepting arbitrary text', function() {
+    const currentDatasetVersion = 'source-20261215010000000-' + 'a'.repeat(64);
+    const update = providerUpdateResult({providerKey: 'antifilter', currentDatasetVersion,
+      stagedDatasetVersion: 'rulist-' + 'b'.repeat(40), updateConfigured: true, updateChannel: 'HTTPS'});
+    Assert.equal(Options.validateProviderUpdateStatus(update).currentDatasetVersion,
+        currentDatasetVersion);
+    Assert.throws(() => Options.validateProviderUpdateStatus(
+        Object.assign({}, update, {currentDatasetVersion: 'a'.repeat(88)})));
+    for (const [code, category] of [['BACKUP_OLDER', 'OLDER'], ['STALE', 'STALE'],
+      ['BACKUP_DISABLED', 'BACKUP_DISABLED'], ['BACKUP_FAILED', 'BACKUP_FAILED']]) {
+      const providerUpdate = Options.validateProviderUpdateStatus(Object.assign({}, update,
+          {status: 'CHECK_FAILED', errorCategory: category}));
+      const key = 'routingDataResult_' + category;
+      Assert.equal(Options.providerUpdateView({providerUpdate}).help, key);
+      Assert.equal(Options.providerUpdateView({providerOperationFailed: true,
+        errorCode: 'ANTIFILTER_' + code}).help, key);
+    }
+  });
+
   it('renders confirmed provider phases in RU/EN without internal data or connectivity claims', function() {
 
     const cases = [
@@ -634,6 +680,14 @@ describe('Firefox production UI controllers', function() {
         status: 'CHECK_FAILED', errorCategory: category})};
       Assert.strictEqual(Options.providerUpdateView(state).help, `providerUpdateError_${category}`);
     }
+    const previousError = providerUpdateResult({trustConfigured: true,
+      status: 'CHECK_FAILED', errorCategory: 'DATASET_REJECTED'});
+    const failed = {providerOperationFailed: true, errorCode: 'ANTIFILTER_NETWORK_FAILED',
+      providerUpdate: previousError};
+    Assert.equal(Options.providerUpdateView(failed).help, 'providerUpdateError_NETWORK_FAILED');
+    const capacity = {providerOperationFailed: true, errorCode: 'ANTIFILTER_CAPACITY_EXCEEDED',
+      providerUpdate: providerUpdateResult({trustConfigured: true, status: 'UP_TO_DATE'})};
+    Assert.equal(Options.providerUpdateView(capacity).help, 'routingDataResult_CAPACITY');
     const state = {providerOperationFailed: true, errorCode: 'UI_RPC_FAILED',
       providerUpdate: providerUpdateResult({trustConfigured: true, status: 'UPDATE_AVAILABLE'})};
     Assert.strictEqual(Options.providerUpdateView(state).help, 'providerLifecyclePreparationFailed');
@@ -724,6 +778,149 @@ describe('Firefox production UI controllers', function() {
 
   }
 
+  it('rejects blocked activation even if the remaining capabilities look editable', async function() {
+    const test = unifiedUi();
+    const controller = Options.createController({rpc: {async call(message) {
+      const result = await test.rpc.call(message);
+      if (message.type === 'firefox.options.get') {
+        result.configuration = Object.assign({}, result.configuration, {
+          active: false, blocked: true, reason: 'CONTROL_LOSS',
+        });
+      }
+      return result;
+    }}});
+    await controller.load();
+    Assert.strictEqual(Options.canApplySaved(controller.snapshot()), false);
+    Assert.strictEqual(await controller.applySaved(), false);
+    Assert.ok(!test.calls.some((message) => message.type === 'firefox.activation.apply'));
+  });
+
+  it('waits for the final live settings read before announcing Apply', async function() {
+    const test = unifiedUi();
+    const snapshots = [];
+    let interrupt = false;
+    const remember = (state) => snapshots.push(state.notice);
+    const controller = Options.createController({changed: remember, rpc: {
+      async call(message) {
+        const result = await test.rpc.call(message);
+        if (message.type === 'firefox.options.get' && interrupt) {
+          interrupt = false;
+          test.externalSave();
+          controller.refresh();
+        }
+        return result;
+      },
+    }});
+    await controller.load();
+    interrupt = true;
+    Assert.strictEqual(await controller.applySaved(), false);
+    Assert.strictEqual(controller.snapshot().revision, 2);
+    Assert.strictEqual(controller.snapshot().configuration.pending, true);
+    Assert.ok(!snapshots.includes('APPLIED'));
+    Assert.strictEqual(controller.snapshot().errorCode, 'SAVED_REVISION_CHANGED');
+    Assert.strictEqual(Options.userErrorKey('SAVED_REVISION_CHANGED'), 'optionsApplyConflict');
+  });
+
+  it('does not present a superseded Save as the current revision', async function() {
+    const test = unifiedUi();
+    const controller = Options.createController({rpc: {async call(message) {
+      const result = await test.rpc.call(message);
+      if (message.type === 'firefox.settings.replace') test.externalSave();
+      return result;
+    }}});
+    await controller.load();
+    Assert.strictEqual(await controller.save(Settings.createDefaultSettings()), false);
+    Assert.strictEqual(controller.snapshot().revision, 3);
+    Assert.strictEqual(controller.snapshot().notice, null);
+    Assert.strictEqual(controller.snapshot().errorCode, 'SAVED_REVISION_CHANGED');
+    Assert.ok(!test.calls.some((message) => message.type === 'firefox.activation.apply'));
+  });
+
+  it('withdraws a success notice when edits or external changes invalidate it', async function() {
+    const test = unifiedUi();
+    await test.controller.load();
+    await test.controller.save(Settings.createDefaultSettings());
+    Assert.strictEqual(test.controller.snapshot().notice, 'SAVED');
+    test.controller.edit();
+    Assert.strictEqual(test.controller.snapshot().notice, null);
+    await test.controller.discard();
+    Assert.strictEqual(await test.controller.applySaved(), true);
+    test.externalSave();
+    await test.controller.refresh();
+    Assert.strictEqual(test.controller.snapshot().notice, null);
+  });
+
+  it('never infers an installation from the requested action alone', async function() {
+    const test = unifiedUi();
+    for (const [status, notice] of [['UNCHANGED', 'UPDATE_UNCHANGED'], ['DEFERRED', 'UPDATE_DEFERRED'],
+      ['STAGED', 'UPDATE_CHECKED'], ['INSTALLED', 'UPDATE_INSTALLED']]) {
+      const controller = Options.createController({rpc: {async call(message) {
+        if (message.type === 'firefox.provider.update.install') return {status};
+        const result = await test.rpc.call(message);
+        if (message.type === 'firefox.options.get') {
+          result.providerUpdate = providerUpdateResult({trustConfigured: true, status: 'UPDATE_AVAILABLE',
+            updateAvailable: true, stagedDatasetVersion: 'staged-v2'});
+        }
+        return result;
+      }}});
+      await controller.load();
+      Assert.strictEqual(await controller.installProviderUpdate(), true);
+      Assert.strictEqual(controller.snapshot().notice, notice);
+    }
+  });
+
+  it('discards late results after changing the source twice and rejects unsafe response labels', async function() {
+    const data = require('../../shared/routing-data-status');
+    const pending = deferred();
+    const button = {
+      disabled: false,
+      setAttribute(name, value) {
+        this[name] = value;
+      },
+      removeAttribute(name) {
+        delete this[name];
+      },
+    };
+    const status = {};
+    let selected = 'anticensority';
+    let reply = pending.promise;
+    const invalidate = data.bindSourceCheck(button, status, {
+      t: (key, values) => [key, ...(values || [])].join(' '),
+      selected: () => selected,
+      check: () => reply,
+    });
+    const check = button.onclick();
+    Assert.equal(button.disabled, false);
+    Assert.equal(button['aria-disabled'], 'true');
+    await button.onclick();
+    selected = 'manual';
+    invalidate();
+    selected = 'anticensority';
+    invalidate();
+    pending.resolve({code: 'ready'});
+    await check;
+    Assert.strictEqual(status.textContent, '');
+    Assert.strictEqual(button.disabled, false);
+    Assert.equal(button['aria-disabled'], undefined);
+    for (const bad of [{code: 'http', httpStatus: 'bad'}, {code: 'http', httpStatus: 200},
+      {code: 'private value'}, null]) {
+      reply = bad;
+      await button.onclick();
+      Assert.strictEqual(status.textContent, 'sourceCheck_failed');
+    }
+    reply = {code: 'http', httpStatus: 403};
+    await button.onclick();
+    Assert.strictEqual(status.textContent, 'sourceCheck_http 403');
+    selected = 'antifilter';
+    reply = {code: 'capacity'};
+    await button.onclick();
+    Assert.equal(status.textContent, 'routingDataResult_CAPACITY');
+    selected = 'antizapret-local';
+    reply = {code: 'ready'};
+    await button.onclick();
+    Assert.strictEqual(status.textContent, 'sourceCheckLocal_ready');
+  });
+
   it('keeps active Draft local, blocks Apply until Save, then promotes displayed Saved', async function() {
 
     const test = unifiedUi();
@@ -772,7 +969,7 @@ describe('Firefox production UI controllers', function() {
     }}});
     await controller.load();
     Assert.strictEqual(await controller.installProviderUpdate(), true);
-    Assert.strictEqual(controller.snapshot().notice, 'UPDATE_CHECKED');
+    Assert.strictEqual(controller.snapshot().notice, 'UPDATE_DEFERRED');
     Assert.strictEqual(Options.providerUpdateView(controller.snapshot()).label, 'providerLifecyclePrepared');
   });
 
@@ -1283,6 +1480,65 @@ describe('Firefox production UI controllers', function() {
       for (const key of ['capabilities', 'site', 'operational', 'configuration']) {
         Assert.strictEqual(after[key], before[key]);
       }
+    }
+  });
+
+  it('keeps focus and announces the result of permission and connection checks', async function() {
+    for (const mode of ['denied', 'granted', 'health']) {
+      const root = fakeParent();
+      const doc = root.ownerDocument;
+      const live = fakeParent();
+      const nodes = (node) => [node, ...node.children.flatMap(nodes)];
+      const find = (key) => nodes(root).find((el) => el.dataset.action === key);
+      const create = doc.createElement;
+      doc.createElement = (tag) => {
+        const node = create(tag.toUpperCase());
+        node.focus = () => {
+          doc.activeElement = node;
+        };
+        return node;
+      };
+      doc.getElementById = (id) => id === 'popup-live' ? live : root;
+      root.contains = (el) => nodes(root).includes(el);
+      root.querySelector = (selector) => {
+        const key = selector.match(/data-action="([^"]+)"/);
+        return (key ? find(key[1]) : nodes(root).find((el) =>
+          el.className.split(' ').includes(selector.slice(1)) || el.tagName === selector.toUpperCase())) || null;
+      };
+      Object.defineProperty(root, 'firstChild', {get: () => root.children[0]});
+      root.removeChild = () => root.children.shift();
+      const health = mode === 'health';
+      let granted = health;
+      const caps = () => capabilities(health ? {runtimeState: 'READY', durableIntent: 'ON',
+        recoveryStatus: 'ACTIVE'} : {privateWindowAccess: granted ? 'GRANTED' : 'DENIED'});
+      const config = () => ({savedRevision: 0, effectiveId: health ? 'verified' : null,
+        active: health, pending: false, applying: false, blocked: !granted,
+        reason: null, pendingCategories: []});
+      const operational = operationalResult();
+      Popup.mount(doc, {i18n: {getMessage: (key) => key}, runtime: {async sendMessage(message) {
+        if (message.type === 'firefox.popup.get') {
+          return {ok: true, result: {capabilities: caps(), configuration: config(), operational,
+            routingData: routingData(), site: siteState(health ? {route: {
+              mode: 'PROXY', scope: 'HOST', pattern: 'sub.example.com',
+            }} : {})}};
+        }
+        if (message.type === 'firefox.health.check') {
+          operational.health = {status: 'ERROR', checkedAt: 1234, candidateType: null, code: null};
+          return {ok: true, result: operational.health};
+        }
+        if (message.type === 'firefox.capabilities.get') return {ok: true, result: caps()};
+        if (message.type === 'firefox.configuration.get') return {ok: true, result: config()};
+        throw new Error('Unexpected request');
+      }}});
+      await new Promise((resolve) => setImmediate(resolve));
+      const button = nodes(root).find((el) => el.textContent === (health ? 'healthCheckAction' : 'permissionCheckAgain'));
+      button.focus();
+      granted = mode !== 'denied';
+      await button.listeners.click();
+      const expected = health ? 'healthCheckAgain' : granted ? 'setupOpen' : 'permissionCheckAgain';
+      Assert.strictEqual(doc.activeElement.textContent, expected, mode);
+      Assert.ok(live.textContent.includes(health ? 'healthStatusError' : granted ?
+        'setupOpen' : 'permissionPrivateAccessTitle'), mode);
     }
   });
 
@@ -1908,7 +2164,7 @@ describe('Firefox production UI controllers', function() {
     const rpc = {async call(message) {
 
       if (message.type === 'firefox.capabilities.get') return capabilities();
-      if (message.type === 'firefox.settings.get') return settingsResult();
+      if (message.type === 'firefox.settings.get') return settingsResult(replaceCalls);
       if (message.type === 'firefox.operational.get') {
         return operationalResult();
       }
@@ -1929,6 +2185,7 @@ describe('Firefox production UI controllers', function() {
     );
     gate.resolve();
     Assert.strictEqual(await first, true);
+    Assert.strictEqual(controller.snapshot().revision, 1);
     Assert.strictEqual(replaceCalls, 1);
 
   });

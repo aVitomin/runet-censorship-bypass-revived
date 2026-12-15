@@ -236,10 +236,27 @@ monotonic sequence/keyId, exact-byte signature, identity/size/hash/schema checks
 remain separate. A configured signed channel has priority; malformed configuration
 does not fall back to HTTPS.
 
-Staging writes immutable data and channel metadata without changing active/LKG,
-session or ON. Manual checks and the 12-hour alarm serialize check/promotion with
-Save/Apply/Clear; the first alarm may wait five minutes if no suitable schedule
-exists. Promotion requires full OFF or READY with live ownership. Manual Saved or
+The first Antifilter download and later checks fetch outside the control
+queue. Stage under the queue, then serialize publication or promotion with
+Save, Apply and Clear. Never wait for queued staging from within that queue.
+Overlapping scheduled, popup and Options refreshes of one provider share
+the same check and installation. Do not join preparation requests with
+different backup permissions. A one-time Rulist choice in the Antifilter
+form authorizes that check or download only. An unattended backup requires
+consent for the saved and, when active, applied Antifilter configuration.
+Verify permission again when promoting the staged backup. A 304 checks the
+stored candidate and the installed identity, leaving the data date intact.
+Source changes have a separate operation.
+Staging preserves the active and previous copies, session and activation state.
+The 12-hour alarm can start after five minutes if no suitable schedule exists.
+During startup recovery, checks and installation, a long operation can
+read the existing alarm at most twelve times, once every 15 seconds.
+This addresses a Firefox issue with
+[event-page suspension during a pending reply](https://bugzilla.mozilla.org/show_bug.cgi?id=2088964)
+without extending the download deadline. The timer stops on completion or
+failure. It never schedules a new alarm or contacts another server.
+
+Promotion requires full OFF or READY with live ownership. Manual Saved or
 Effective defers installation and retains staged data while checks continue;
 explicit source selection and Save/Apply resume normal promotion. Install uses
 the exact staged candidate. Update RPC accepts no caller URL, trust or bytes.
@@ -287,7 +304,11 @@ Maintenance provides data check/install, redacted diagnostics and a user-trigger
 health check for the last explicit Proxy origin. Health normalizes to origin,
 omits cookies/referrer, follows no redirects, reads no body and changes no routes,
 data, credentials or ownership. No separate telemetry endpoint is used. CSP allows
-HTTP/HTTPS for this check and fixed HTTPS updates.
+HTTP/HTTPS for this check and fixed HTTPS updates. The private health record
+binds the last checked origin to the verified Effective routing and dataset
+identity. A different origin, a different generation or a missing binding
+returns an unknown result in the popup without exposing the previous target.
+Only a Maintenance check without a supplied tab URL can reuse the target.
 
 Toolbar A/P/D/OFF/EXT/busy/loading/warning is derived from authoritative snapshots
 and recomputed after recreation, never persisted as routing state. Route-independent

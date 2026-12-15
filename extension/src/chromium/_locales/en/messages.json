@@ -1,4 +1,25 @@
 {
+  "providerLifecycleOtherSource": {
+    "message": "The active source could not be updated. The saved source is different. Check source tests the saved choice."
+  },
+  "optionsSupportLink": {
+    "message": "Help and troubleshooting"
+  },
+  "sourceCheckLocal_ready": {
+    "message": "The imported file is available in this browser. No request was sent to the server."
+  },
+  "sourceCheckLocal_unavailable": {
+    "message": "The Antizapret file is missing or damaged. Import it again."
+  },
+  "sourceCheckPrimaryHelp": {
+    "message": "This checks the first address only. A routing data update can try fallback addresses."
+  },
+  "providerLifecycleTimeout": {
+    "message": "The update timed out. Use Check source under Routing source."
+  },
+  "providerLifecycleDownloadFailed": {
+    "message": "Could not download the rules. Open Routing source and select Check source."
+  },
   "optionsLocalAntizapretTitle": {
     "message": "Antizapret (local file)"
   },
@@ -6,10 +27,10 @@
     "message": "Import a trusted Antizapret PAC file"
   },
   "optionsLocalAntizapretHelp": {
-    "message": "If the online source is unavailable, import a trusted Antizapret PAC file. Your configured proxies handle public hostnames, including sites outside the list. Your explicit Direct rules still apply. Chromium may connect directly if it cannot run the routing script."
+    "message": "An Antizapret file requires your own proxy. Import a trusted PAC file. Auto may use your proxy for public sites outside the list. Choose Direct for exceptions. If the browser cannot run the PAC, it may connect directly."
   },
   "optionsLocalAntizapretSaved": {
-    "message": "File imported and source saved. Configure your proxy, then select Apply."
+    "message": "File imported. These rules require a proxy connection you configure."
   },
   "optionsLocalAntizapretInvalid": {
     "message": "Choose a supported Antizapret PAC file up to 2 MiB."
@@ -29,26 +50,40 @@
   "sourceCheckChecking": {
     "message": "Checking source…"
   },
+  "sourceCheck_fallback": {
+    "message": "Rules received from a backup address. Settings are unchanged. The proxy was not tested."
+  },
+  "sourceCheckRevision": {
+    "message": "List dated $DATE$.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "sourceCheckMirrorsHelp": {
+    "message": "If the primary address is unavailable, RCB will try the backup addresses."
+  },
   "sourceCheck_ready": {
-    "message": "Source responded and its data passed validation. Active routing is unchanged."
+    "message": "Rules received. Settings are unchanged. The proxy was not tested."
   },
   "sourceCheck_manual": {
     "message": "This source uses local rules and needs no download."
   },
   "sourceCheck_http": {
-    "message": "The source returned HTTP $CODE$. Check your connection or VPN and try again.",
+    "message": "The source returned HTTP $CODE$. Check the source’s access requirements.",
     "placeholders": {
       "code": {"content": "$1"}
     }
   },
   "sourceCheck_timeout": {
-    "message": "The source did not respond in time. Try again."
+    "message": "The source check timed out. Try again later."
   },
   "sourceCheck_busy": {
     "message": "This source is already being checked or updated. Try again shortly."
   },
   "sourceCheck_network": {
-    "message": "Could not connect to the source. Check your connection or VPN."
+    "message": "Could not reach the source. Check your connection and try again."
   },
   "sourceCheck_invalid": {
     "message": "The source data or address failed validation."
@@ -63,13 +98,10 @@
     "message": "Check the routing status above. Updated data alone does not confirm that routing is active."
   },
   "providerLifecycleHelp": {
-    "message": "Select “Check for updates”. When new data is ready, select “Apply update” to use it."
+    "message": "Check for updates prepares the rules. Update routing data checks again and updates the active rules when possible."
   },
   "providerLifecycleName": {
     "message": "Routing data"
-  },
-  "providerLifecycleVersion": {
-    "message": "Data version"
   },
   "providerLifecycleLastCheck": {
     "message": "Last check"
@@ -117,7 +149,7 @@
     "message": "Failed"
   },
   "providerLifecycleFailedHelp": {
-    "message": "Could not complete the update. Check the routing status before trying again."
+    "message": "Could not update the rules. Check Overview for the current routing status."
   },
   "providerLifecycleVerificationFailed": {
     "message": "Routing data verification failed."
@@ -129,13 +161,13 @@
     "message": "Could not prepare or apply the update. Check the routing status."
   },
   "providerLifecycleBusyHelp": {
-    "message": "The update operation is in progress. Existing routing continues during preparation; saved settings stay pending."
+    "message": "Updating routing data. Saved changes stay pending."
   },
   "providerLifecycleSafetyHelp": {
-    "message": "Checking prepares new data. An update keeps the settings already in effect and leaves saved changes unapplied. If routing is off, it stays off. To test a proxy, use Check connection separately."
+    "message": "Saved changes stay pending. Updating the rules will not turn routing on."
   },
   "providerLifecycleApplyRechecks": {
-    "message": "Apply update checks and prepares the data again. If routing is off, the data is prepared for the next time you apply settings."
+    "message": "To test connectivity to a site, use Check connection below."
   },
   "providerLifecycleCheck": {
     "message": "Check for updates"
@@ -270,7 +302,7 @@
     "message": "Discard edits"
   },
   "unifiedReview": {
-    "message": "Review in Options"
+    "message": "Review in Settings"
   },
   "unifiedActive": {
     "message": "Routing on"
@@ -503,7 +535,7 @@
     "message": "The selected source and your site rules determine the route."
   },
   "popupProxyModeDescription": {
-    "message": "Route requests to this site through a configured proxy."
+    "message": "Use one of your configured connections for this site."
   },
   "popupDirectModeDescription": {
     "message": "Bypass the extension’s proxy for requests to this site."
@@ -518,7 +550,7 @@
     "message": "Routing source settings"
   },
   "popupOpenConnectionCheck": {
-    "message": "Check connection"
+    "message": "Open connection check"
   },
   "popupDetails": {
     "message": "Details"
@@ -670,16 +702,16 @@
     "message": "Routing on — Current page unavailable for routing"
   },
   "providerAntizapretDescription": {
-    "message": "Uses Antizapret’s own proxies for sites covered by its rules. Availability depends on your connection."
+    "message": "In Auto, RCB can use Antizapret’s proxies for listed sites. You don’t need your own proxy if the service is reachable and source routes are enabled."
   },
   "providerAnticensorityDescription": {
-    "message": "Uses Anticensority rules. Start a compatible local service such as Tor for its proxy routes."
+    "message": "Sites on this list use a compatible local service, such as Tor Browser or Tor. Start it yourself before applying."
   },
   "providerOnlyOwnSitesLabel": {
     "message": "Only my rules and connections"
   },
   "providerOnlyOwnSitesDescription": {
-    "message": "Manual mode uses no provider list. Your site rules, .onion routes and connection settings still apply; other sites use Direct with default routing settings."
+    "message": "Manual mode uses no provider list. Other sites connect directly by default. Separate settings apply to .onion addresses."
   },
   "popupPacProvider": {
     "message": "Routing source"
@@ -777,7 +809,7 @@
     "message": "Current source: $1"
   },
   "popupManualMode": {
-    "message": "Your site rules apply without an automatic list."
+    "message": "You choose the sites. Ordinary sites without a rule connect directly by default."
   },
   "brandFullName": {
     "message": "Runet Censorship Bypass"
@@ -812,7 +844,7 @@
     "message": "Custom proxy servers only for my site rules"
   },
   "popupOwnProxiesOnlyForOwnSitesHelp": {
-    "message": "Use custom proxy servers only for your explicit site rules."
+    "message": "If you turn this off, your proxies may be tried first even when the source selects a direct connection."
   },
   "popupLocalTor": {
     "message": "Tor service"
@@ -1054,7 +1086,7 @@
     "message": "Use selected proxies instead of DIRECT"
   },
   "optionsRemoveDirectFallbacks": {
-    "message": "Remove DIRECT fallbacks"
+    "message": "Remove DIRECT from source routes"
   },
   "optionsNotifications": {
     "message": "Notifications"
@@ -1230,7 +1262,7 @@
     "message": "Custom source saved. Select it when you are ready to use it."
   },
   "optionsCustomProviderUpdated": {
-    "message": "Custom source saved. Select Apply to activate the changes."
+    "message": "Source settings saved. Routing has not changed."
   },
   "optionsCustomProviderDeleted": {
     "message": "Custom source deleted. The current routes stay in use until you apply changes or turn routing off."
@@ -1300,16 +1332,16 @@
     "message": "Check again"
   },
   "popupProxyCheckSucceeded": {
-    "message": "Proxy connectivity check succeeded."
+    "message": "The site responded. The response does not identify which proxy was used."
   },
   "popupProxyCheckRequiresProxyRule": {
     "message": "Enable Proxy mode for the current site before checking."
   },
   "popupProxyCheckNotApplied": {
-    "message": "Apply proxy settings before checking."
+    "message": "Check unavailable. Review your active and saved settings in Overview."
   },
   "popupProxyCheckInconclusive": {
-    "message": "The check was inconclusive. No proxy-specific browser error was reported."
+    "message": "Could not confirm connectivity. Check the routing status and try again."
   },
   "popupMinutesAgo": {
     "message": "$COUNT$ min ago",
@@ -1425,13 +1457,13 @@
     "message": "Check the current route and any changes waiting to be applied."
   },
   "optionsRoutingSourcesDescription": {
-    "message": "Choose the rules that Auto uses. You can also add a trusted custom source."
+    "message": "The source supplies rules for Auto. To set a rule for a single site, open its RCB popup."
   },
   "optionsSiteRulesDescription": {
     "message": "Choose Proxy or Direct for one host or for a domain and its subdomains."
   },
   "optionsProxyMethodsDescription": {
-    "message": "Set up connections for Proxy rules and choose whether Auto can use proxies from the routing source."
+    "message": "Enable a connection for explicit Proxy rules. In Auto, the routing source determines which connections are used."
   },
   "optionsUpdatesHealthDescription": {
     "message": "Control routing-data refreshes and check a configured proxy connection."
@@ -1527,7 +1559,7 @@
     "message": "Site did not open in your check"
   },
   "optionsSetupSiteFailureHelp": {
-    "message": "Open the extension popup on that site and check its mode. If the route needs a proxy, check that the proxy is reachable."
+    "message": "Click RCB in the site tab. Check the active mode and any pending changes. If you selected Proxy, check the connection."
   },
   "optionsSetupMarkOpened": {
     "message": "The site opened"
@@ -1562,6 +1594,15 @@
   "optionsSetupAntizapretUnavailable": {
     "message": "Could not download Antizapret. The PAC may only be reachable from a Russian IP. Check your connection or VPN, then retry or choose another source."
   },
+  "optionsAntizapretNativeHelp": {
+    "message": "Turn off routing in RCB. In your system proxy settings, enable the automatic configuration script and paste the address below. This may also affect other apps."
+  },
+  "optionsAntizapretAddress": {
+    "message": "PAC URL to copy"
+  },
+  "optionsAntizapretGuide": {
+    "message": "Antizapret setup guide"
+  },
   "optionsAntizapretNativeSetup": {
     "message": "Set up Antizapret in the browser separately"
   },
@@ -1575,40 +1616,40 @@
     "message": "Setup"
   },
   "optionsSetupSourceTitle": {
-    "message": "Choose a routing source"
+    "message": "Which sites should use a proxy?"
   },
   "optionsSetupSourceHelp": {
-    "message": "You can review your choice before applying it."
+    "message": "Choose a list or set your own rules, then click Continue."
   },
   "optionsSetupSourceSettings": {
     "message": "All source settings"
   },
   "optionsSetupSourceAntizapret": {
-    "message": "Use the provider’s proxies if Antizapret is available on your network."
+    "message": "Antizapret supplies the list and the proxy. No separate proxy is needed if the service is available."
   },
   "optionsSetupSourceAnticensority": {
-    "message": "Start Tor, Tor Browser or a compatible local proxy for sites that need it."
+    "message": "Sites on this list need a local service such as Tor Browser or Tor."
   },
   "optionsSetupSourceAntifilter": {
-    "message": "Use the Antifilter list with your own proxy."
+    "message": "A list of sites only. Enable your own connection and allow RCB to use it for this list."
   },
   "optionsSetupSourceManual": {
-    "message": "Choose your own rules. Proxy mode needs a connection."
+    "message": "Set a rule in the RCB popup for each site you choose. Proxy mode needs your own connection."
   },
   "optionsSetupChooseAntizapret": {
     "message": "Choose Antizapret"
   },
   "optionsSetupSourceProxyOn": {
-    "message": "Source proxies enabled"
+    "message": "Source routes enabled"
   },
   "optionsSetupAntizapretProxyHelp": {
-    "message": "Antizapret supplies proxies for sites its rules match. You can start without adding your own proxy."
+    "message": "Keep the site in Auto. RCB can use Antizapret’s proxies for sites on its list. You don’t need to add a proxy."
   },
   "optionsSetupAntizapretProxyOffHelp": {
-    "message": "In “Proxy connections”, turn on “Use source-provided proxies” and save. To use your own proxy, add a connection and set rules for the sites you want to route through it."
+    "message": "In Proxy connections, turn on “Use routes from the source” and save. For individual sites you can set up a separate connection and site rules."
   },
   "optionsSetupAnticensorityProxyHelp": {
-    "message": "Anticensority’s routes normally use a local service such as Tor. Start that service, or configure your own connection and routing rules."
+    "message": "Start Tor Browser, Tor or another compatible local service before applying. To use your own proxy, set rules for individual sites."
   },
   "optionsSetupVerifyHelp": {
     "message": "Reload the site. Check the site mode in the extension popup. Before applying a new mode, review any other saved changes."
@@ -1631,7 +1672,7 @@
     "message": "Proxy connections — optional"
   },
   "optionsSetupProxyHelp": {
-    "message": "Add a proxy connection if you want to use “Proxy” for specific sites."
+    "message": "Enter a proxy host and port or enable a local app under Proxy connections. Direct rules do not need a connection."
   },
   "optionsSetupNoProxyConnections": {
     "message": "Optional — none configured"
@@ -1694,7 +1735,7 @@
     "message": "Use source"
   },
   "optionsRoutingSourceSaved": {
-    "message": "Source saved. Select Apply to activate it."
+    "message": "Source selected. Routing has not changed."
   },
   "optionsNoDescription": {
     "message": "No description provided."
@@ -1755,7 +1796,7 @@
     "message": "Could not save this source. Check the fields and try again."
   },
   "optionsSourceSavedAndSelected": {
-    "message": "Source saved and selected. Select Apply to activate it."
+    "message": "Source saved and selected. Routing has not changed."
   },
   "optionsSourceSavedNotSelected": {
     "message": "Source saved, but it could not be selected. Review the source list and try selecting it again."
@@ -1866,16 +1907,16 @@
     }
   },
   "optionsRuleSavedApplyRequired": {
-    "message": "Site rule saved. Select Apply to activate it."
+    "message": "Rule saved. Routing has not changed."
   },
   "optionsRuleRemovedApplyRequired": {
-    "message": "Site rule removed. Select Apply to activate the change."
+    "message": "Rule removed from saved settings. Routing has not changed."
   },
   "optionsProxyMethodAvailability": {
-    "message": "Local and custom connection availability"
+    "message": "Connections for Proxy rules"
   },
   "optionsOneProxyMethod": {
-    "message": "$COUNT$ Proxy connection available",
+    "message": "$COUNT$ connection selected",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -1883,7 +1924,7 @@
     }
   },
   "optionsManyProxyMethods": {
-    "message": "$COUNT$ Proxy connections available",
+    "message": "$COUNT$ connections selected",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -1891,25 +1932,25 @@
     }
   },
   "optionsProxyAvailabilityHelp": {
-    "message": "This count includes enabled connections for Proxy rules. Test the connection and sign-in under Maintenance. Auto can also use the selected source."
+    "message": "This count includes your configured connections. It excludes Antizapret’s proxies in Auto. To check a connection, open Maintenance."
   },
   "optionsConfigureProxyConnections": {
     "message": "Configure Proxy connections"
   },
   "optionsSourceProvidedProxies": {
-    "message": "Source-provided proxies"
+    "message": "Automatic routes"
   },
   "optionsSourceProvidedProxiesHelp": {
-    "message": "Keep proxy connections supplied by the routing source separate from local applications and custom servers."
+    "message": "Online Antizapret can supply proxies. An Antizapret file and the Antifilter list require your own connection. Anticensority uses a compatible local service."
   },
   "optionsAutomaticRoutingSourceProxies": {
-    "message": "Proxies from the routing source"
+    "message": "Source rules"
   },
   "optionsAutomaticRoutingSourceProxiesHelp": {
-    "message": "Allows the selected source to use the proxy connections it supplies."
+    "message": "Turn this on to use the selected source’s routes in Auto."
   },
   "optionsUseSourceProvidedProxies": {
-    "message": "Use source-provided proxies"
+    "message": "Use routes from the source"
   },
   "optionsLocalProxyApplications": {
     "message": "Local proxy applications"
@@ -2025,7 +2066,7 @@
     "message": "Choose Replace or Remove password when changing the proxy type, host, or port."
   },
   "optionsProxyMethodsSavedApplyRequired": {
-    "message": "Proxy connections saved. Select Apply to activate the routing changes."
+    "message": "Proxy connections saved. Routing has not changed."
   },
   "optionsAutomaticUpdates": {
     "message": "Routing data updates"
@@ -2037,7 +2078,7 @@
     "message": "Save update settings"
   },
   "optionsUpdateRoutingRules": {
-    "message": "Apply update"
+    "message": "Update routing data"
   },
   "optionsUpdateRequiresSource": {
     "message": "Choose a routing source before updating routing data."
@@ -2061,7 +2102,7 @@
     "message": "Checked connection"
   },
   "optionsHealthCheckNeedsProxyRuleHelp": {
-    "message": "Apply a Proxy rule for a site, then open that site so the extension has a target to check."
+    "message": "Here you can repeat the check for the last site where you applied Proxy from the extension popup on that tab."
   },
   "optionsShowExpertDetails": {
     "message": "Technical details"
@@ -2121,13 +2162,13 @@
     "message": "Broadens proxy use by replacing eligible Direct results with enabled replacement methods."
   },
   "optionsNoDirectWarningNew": {
-    "message": "Removes Direct fallbacks from source results. The browser may still use its own fallback behavior."
+    "message": "This removes DIRECT even when it is the only result. With no route left, the browser may still connect directly. Explicit Direct rules stay in effect."
   },
   "optionsPatternRequired": {
     "message": "Enter a host pattern."
   },
   "optionsAdvancedRulesSavedApplyRequired": {
-    "message": "Advanced routing rules saved. Select Apply to activate them."
+    "message": "Advanced rules saved. Routing has not changed."
   },
   "optionsExpertOperations": {
     "message": "Expert routing operations"
@@ -2209,7 +2250,7 @@
     "message": "Wait for the current operation to finish before starting another one."
   },
   "optionsChooseSourceBeforeApply": {
-    "message": "Select a trusted source before selecting Apply."
+    "message": "Choose which rules to use for sites."
   },
   "optionsSavedAndActive": {
     "message": "Saved settings are active"
@@ -2221,7 +2262,7 @@
     "message": "Settings are ready to apply"
   },
   "optionsApplyWorkflowHelp": {
-    "message": "Select Apply to check your saved settings and turn on routing."
+    "message": "Review all saved changes before turning on routing."
   },
   "optionsApplyConfiguration": {
     "message": "Apply"
@@ -2266,19 +2307,19 @@
     "message": "Antifilter"
   },
   "antifilterSourceHelp": {
-    "message": "Antifilter lists exact hostnames. Subdomains need separate entries. Set up a proxy in Proxy connections and allow Antifilter to use it. Save the settings, then select Apply to fetch the list if needed and turn on routing."
+    "message": "Antifilter lists exact hostnames. In Proxy connections, enable a connection for Proxy rules and allow RCB to use it for this list."
   },
   "antifilterProxyConsent": {
     "message": "Use the connections enabled for Proxy rules on sites in the Antifilter list"
   },
   "antifilterProxyHelp": {
-    "message": "Uses enabled own proxies, local Tor, Tor Browser and WARP in that order. This permission applies only to Antifilter matches; other sites keep their existing routing rules. No proxy service is included."
+    "message": "For matching sites, RCB tries enabled connections in order — your proxies, Tor, Tor Browser, then WARP. If you enable Rulist, the same connections apply to its sites."
   },
   "antifilterPrepare": {
     "message": "Download Antifilter list"
   },
   "antifilterProxyRequired": {
-    "message": "Enable a connection for Proxy rules and allow Antifilter to use it. Keep source routing enabled. You can use up to 32 connections."
+    "message": "Under Proxy connections, enable 1 to 32 connections for Proxy rules and turn on “Use routes from the source”. Allow RCB to use those connections for the Antifilter list."
   },
   "antifilterPreparationRequired": {
     "message": "Download the Antifilter list before saving this source."
@@ -2317,7 +2358,7 @@
     "message": "The source data date is unknown. A successful check does not confirm freshness."
   },
   "routingDataAge_OLD": {
-    "message": "The source data is over 30 days old. Routing stays on if it was on."
+    "message": "This data is over 30 days old and may miss recent blocks."
   },
   "routingDataNoSource": {
     "message": "No downloadable list is selected. Choose a source in Settings."
@@ -2334,6 +2375,9 @@
   "routingDataResult_DEFERRED": {
     "message": "Data prepared. Applying it is unavailable right now. Check the routing status."
   },
+  "routingDataResult_CAPACITY": {
+    "message": "The list of sites is too large for this version of RCB. Check for an extension update."
+  },
   "routingDataResult_FAILED": {
     "message": "Could not finish the update. Check the routing status and try again."
   },
@@ -2345,6 +2389,48 @@
   },
   "routingDataSource_manual": {
     "message": "Manual rules"
+  },
+  "rulistConsent": {
+    "message": "Use Rulist as a backup for Antifilter"
+  },
+  "rulistHelp": {
+    "message": "If Antifilter is unavailable or its data is over 7 days old, RCB checks Rulist on GitHub. The sites may differ. You still need your own connection."
+  },
+  "sourceCheckAntifilter": {
+    "message": "Antifilter list verified. Settings are unchanged. The proxy was not tested."
+  },
+  "sourceCheckAntifilterUnchanged": {
+    "message": "Antifilter has no changes. The local copy passed verification. The proxy was not tested."
+  },
+  "sourceCheckRulist": {
+    "message": "Rulist backup verified. Settings are unchanged. The proxy was not tested."
+  },
+  "sourceCheckRulistUnchanged": {
+    "message": "The Rulist backup is unchanged. The local copy passed verification. The proxy was not tested."
+  },
+  "routingDataSource_rulist": {
+    "message": "Rulist (Antifilter backup)"
+  },
+  "routingDataAge_ANTIFILTER": {
+    "message": "The Antifilter list is over 7 days old. Check for updates."
+  },
+  "routingDataAge_RULIST": {
+    "message": "The Rulist backup is over 14 days old. Check for updates."
+  },
+  "routingDataResult_OLDER": {
+    "message": "The available list is older than the local copy. RCB kept the newer data. Check again later."
+  },
+  "routingDataResult_STALE": {
+    "message": "The list is out of date. RCB skipped it. Check again later."
+  },
+  "routingDataResult_BACKUP_FAILED": {
+    "message": "Neither Antifilter nor the Rulist backup could supply a verified update. Try again later."
+  },
+  "routingDataResult_BACKUP_DISABLED": {
+    "message": "The Rulist backup is off. Try downloading Antifilter again later or enable the backup."
+  },
+  "rulistSettings": {
+    "message": "Rulist backup"
   },
   "routingDataSource_antifilter": {
     "message": "Antifilter"
@@ -2364,8 +2450,44 @@
   "resourcesDifferentSite": {
     "message": "The source tab switched sites. Results were cleared. Once the new page loads, reopen Website resources from that tab."
   },
+  "setupTaskManual": {
+    "message": "Choose sites yourself"
+  },
+  "setupPartialAction": {
+    "message": "Only part loaded"
+  },
+  "setupSitePartial": {
+    "message": "Only part of the page loaded"
+  },
+  "setupManualSiteHelp": {
+    "message": "Open the site and click RCB. Choose Proxy → This host only → Apply. Reload the page."
+  },
+  "setupConnectionTitle": {
+    "message": "What can I use as my connection?"
+  },
+  "setupSourceProxiesOff": {
+    "message": "Antizapret proxies are turned off. Enable them under Proxy connections or set up your own site rules."
+  },
+  "setupConnectionHelp": {
+    "message": "You don’t need to run a server. Enter a proxy host and port under Proxy connections, or enable Tor, Tor Browser or WARP running locally in proxy mode."
+  },
+  "popupAntizapretAuto": {
+    "message": "To use Antizapret’s proxies, choose Auto. A Proxy rule needs your own connection."
+  },
+  "setupManualConnectionHelp": {
+    "message": "Enable a connection to use Proxy. You can skip this step for Direct rules."
+  },
+  "setupPartialHelp": {
+    "message": "Missing images or video? Click RCB in the site tab. Choose Website resources → Start capture. Reload that tab, repeat the action, then select Stop and review."
+  },
+  "resourcesOnlyErrors": {
+    "message": "Errors only"
+  },
+  "resourcesFiltered": {
+    "message": "Showing $1 of $2. Hidden rows will not be saved."
+  },
   "resourcesPageIncomplete": {
-    "message": "The capture didn’t confirm a successful page load. Check the original tab. If the page opens, run the capture again."
+    "message": "Check the original tab. If the page will not open, check its mode in the RCB popup first. If only part of the page is missing, repeat the capture."
   },
   "resourcesTimedOut": {
     "message": "Two minutes elapsed. Domains to review: $1. Unfinished requests may have no recorded outcome."

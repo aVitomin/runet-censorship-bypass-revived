@@ -22,8 +22,8 @@ signing, commit, tag, release, overwrite or cleanup permission.
    changes also need `dependency-review`. Reuse passing evidence only when its
    exact inputs/environment remain valid; final artifact/source hashes and
    trusted-main CI must still match the actual release commit.
-3. Run `release:chromium` and `release:firefox` for preparation. Verify identical
-   clean rebuilds, root manifests, package allowlists/checksums and Firefox
+3. Use `release:chromium` and `release:firefox` when local preflight artifacts
+   are needed. Verify reproducible rebuilds, root manifests, package lists and Firefox
    reviewer sources. Use the reviewed pinned Mozilla addons-linter on the exact
    XPI. Trace target-specific Gulp copies, including shared product assets.
 4. Scan staged paths, package trees and archives without printing secret matches.
@@ -41,18 +41,18 @@ For a read-only audit of existing candidates inspect hashes, contents and prior
 evidence first; rerun only checks with missing/invalid evidence. Do not overwrite
 published source/assets or rebuild automatically just to answer a status question.
 
-Use exact packaged candidates in disposable profiles for applicable browser QA:
-clean OFF, UI, routing, auth, provider data, Apply/Clear, restart, ownership loss
-and private windows. Report observed compatibility separately from expectations,
-including protected-origin contacts and credential-leak checks.
+Use the clean-start check from the release process and select further
+[browser QA](../../../docs/development/TESTING.md#browser-qa) by affected
+behavior. Follow the [upgrade decision](../../../docs/development/TESTING.md#existing-profiles-and-upgrades)
+before installing a previous release. Distinguish restart, data compatibility,
+signed replacement and observed store delivery. Keep exact artifact, signature,
+permission, privacy and credential checks independent of upgrade coverage.
 
-For listing and documentation follow-through, use
-`docs/release/STORE_PUBLICATION_CHECKLIST.md`. Read the language inside each
-screenshot separately from its caption. Inspect both public listing locales
-and verify any link to an alternate-language gallery. Check that the README
-links to `docs/user/SCREENSHOTS.md`. Update `docs/release/README.md` and
-the handoff in place. If release news is authorized, check the thread for duplicates
-and verify the published permalink before completing that step.
+For listing and documentation follow-through, use the relevant section of
+[the store checklist](../../../docs/release/STORE_PUBLICATION_CHECKLIST.md).
+Reuse unchanged evidence. Verify changed slots and links in affected locales.
+Update the existing release record in place. Check for duplicate announcements
+and verify the permalink when posting is authorized.
 
 Return version/SHA, artifact names/sizes/hashes, rebuild/linter/source results,
 trusted run, package/security evidence, browser gaps and each channel's status.

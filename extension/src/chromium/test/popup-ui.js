@@ -621,7 +621,7 @@ describe('Chromium popup UI', () => {
     direct.checked = true;
     direct.onchange();
     expect(harness.root.textContent).to.include('Applying this rule will also activate other saved changes.');
-    expect(findLink(harness.root, 'Review in Options')).to.exist;
+    expect(findLink(harness.root, 'Review in Settings')).to.exist;
     expect(harness.calls.some((entry) => entry.method === 'applySiteConfiguration')).to.equal(false);
     await findButton(harness.root, 'Apply all saved changes').onclick();
     const sent = harness.calls.find((entry) => entry.method === 'applySiteConfiguration');
@@ -1041,12 +1041,16 @@ describe('Chromium popup UI', () => {
         expect(findButton(harness.root, 'Turn off extension proxy')).to.exist;
         const connectionCheck = findLink(
             harness.root,
-            'Check connection',
+            'Open connection check',
         );
         expect(connectionCheck).to.exist;
         expect(connectionCheck.href).to.match(/#maintenance$/);
+        connectionCheck.focus();
+        await harness.emitProxyChange();
+        await flushUi();
+        expect(harness.document.activeElement.href).to.match(/#maintenance$/);
         expect(harness.calls.map((call) => call.method))
-            .to.deep.equal(['getPopupState']);
+            .to.deep.equal(['getPopupState', 'getPopupState']);
 
       });
 
@@ -1134,6 +1138,26 @@ describe('Chromium popup UI', () => {
             .to.deep.equal(['getPopupState']);
 
       });
+
+  it('distinguishes online Antizapret in Auto from an explicit proxy rule', async () => {
+    for (const source of ['antizapret', 'antizapret-local', 'manual']) {
+      const state = createPopupState({
+        proxyCandidates: {available: false, labels: []},
+        routingData: {active: true, source, sourceUpdatedAt: null, lastCheckedAt: null,
+          canCheck: false, updating: false},
+      });
+      state.quickProxies.localTorEnabled = false;
+      const h = createPopupHarness({state});
+      h.start();
+      await flushUi();
+      const proxy = getRadios(h.root, 'site-mode').find((el) => el.value === 'proxy');
+      proxy.checked = true;
+      proxy.onchange();
+      expect(h.root.textContent.includes('To use Antizapret’s proxies, choose Auto.'))
+          .to.equal(source === 'antizapret');
+      expect(h.calls.map((call) => call.method)).to.deep.equal(['getPopupState']);
+    }
+  });
 
   it('adopts external ownership returned by a pending operation without races',
       async () => {
@@ -1582,6 +1606,29 @@ describe('Chromium popup UI', () => {
     expect(findLink(harness.root, 'Site rules').href).to.match(/#site-rules$/);
     expect(getRadios(harness.root, 'site-mode').every((radio) => radio.disabled)).to.equal(true);
 
+  });
+
+  it('shows the scope when drafting a new rule without selecting a wider scope', async () => {
+    const harness = createPopupHarness();
+    harness.start();
+    await flushUi();
+    const mode = (value) => getRadios(harness.root, 'site-mode').find((el) => el.value === value);
+    const choose = (value) => {
+      const radio = mode(value);
+      radio.checked = true;
+      radio.onchange();
+    };
+    choose('proxy');
+    const disclosure = findAll(harness.root, (el) => el.className === 'scope-disclosure')[0];
+    expect(disclosure.open).to.equal(true);
+    const host = getRadios(harness.root, 'site-scope').find((el) => el.value === 'host');
+    host.checked = true;
+    host.onchange();
+    expect(getRadios(harness.root, 'site-scope').find((el) => el.value === 'host').checked)
+        .to.equal(true);
+    choose('auto');
+    expect(getRadios(harness.root, 'site-scope')).to.have.length(0);
+    expect(harness.calls.map((call) => call.method)).to.deep.equal(['getPopupState']);
   });
 
   it('requires a decision before covering another saved host from Auto', async () => {

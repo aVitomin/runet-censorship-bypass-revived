@@ -12,7 +12,10 @@
 Выберите источник по инструкции для [Chromium](docs/user/GUIDE.md#chromium)
 или [Firefox](docs/user/GUIDE.md#firefox).
 
-Если расширение просит указать подключение, [добавьте свой прокси](docs/user/GUIDE.md#добавить-свой-прокси).
+В Chromium онлайн-источник Antizapret может работать в режиме **Авто** без своего прокси.
+Для явного правила **Через прокси** [настройте подключение](docs/user/GUIDE.md#добавить-свой-прокси).
+Это может быть готовый прокси или локальная программа. Для Antifilter и для Antizapret
+в Firefox тоже нужно своё подключение.
 После применения настроек обновите сайт и проверьте его режим в панели.
 
 ## Что получает прокси
@@ -34,7 +37,8 @@
 | --- | --- |
 | Сайт не открывается | Проверьте имя сайта, его режим и состояние маршрутизации в панели. Если для сайта нужен прокси, проверьте его доступность и выбранное подключение |
 | Страница открывается, но не видны изображения, видео или другие элементы | [Проверьте ресурсы именно этой вкладки](docs/user/GUIDE.md#если-сайт-загружается-не-полностью) |
-| Изменения не действуют | Сохранение записывает настройки. Для включения проверьте все сохранённые изменения и нажмите **Применить**. Если маршрутизация уже включена, до успешного применения действуют прежние настройки |
+| После сохранения нет кнопки «Применить» | Если видите **Выбрать источник**, откройте **Источник правил** и выберите источник. Проверьте все сохранённые изменения. Чтобы включить маршрутизацию, нажмите **Применить и включить** или **Применить**. Если браузер сообщает о внешнем управлении, проверьте другие расширения и политики |
+| Не удалось обновить правила | Откройте **Обслуживание** и запишите название действующего источника и сообщение. В **Источнике правил** проверьте, совпадает ли выбранный источник с действующим. [Проверка источника](docs/user/GUIDE.md#проверка-источника-и-локальный-pac) не применяет настройки |
 | **Авто** работает иначе, чем ожидалось | Этот режим следует источнику и общим правилам. Он может направить сайт через прокси |
 | Firefox просит разрешение | [Разрешите работу расширения в приватных окнах](#firefox-private-windows) |
 | Прокси контролирует другая программа | Проверьте другие расширения и политики браузера. Повторное сохранение правил не возвращает управление |
@@ -111,7 +115,10 @@ Open **Settings → Overview** from the extension icon. In Firefox,
 Choose a source using the instructions for [Chromium](docs/user/GUIDE.md#chromium-1)
 or [Firefox](docs/user/GUIDE.md#firefox-1).
 
-If the extension asks for a connection, [add your own proxy](docs/user/GUIDE.md#add-your-own-proxy).
+In Chromium, online Antizapret can supply its own proxies in **Auto**.
+For an explicit **Proxy** rule, [configure a connection](docs/user/GUIDE.md#add-your-own-proxy)
+using a proxy server or a compatible local app. You also need your own connection
+for Antifilter and for Antizapret in Firefox.
 After applying your settings, reload the site and check its mode in the popup.
 
 ### What the proxy receives
@@ -134,6 +141,12 @@ were applied. Auto follows the selected source and rules; it can use a proxy.
 Firefox requires [permission to run in private windows](#firefox-private-windows-en)
 for its browser-wide proxy setting.
 
+- If you see **Choose source** after saving, open **Routing source** and select
+  one. Review all saved changes, then select **Apply and turn on** or **Apply**.
+  Check for another extension or a browser policy if RCB cannot control the proxy.
+- If a rules update fails, note the source and message under **Maintenance**.
+  Check whether **Routing source** shows the same source. A [source check](docs/user/GUIDE.md#source-check-and-local-pac)
+  does not apply your settings.
 - If the page will not open, check its hostname, mode and routing status in
   the popup. If it needs a proxy, check the selected connection and whether
   the proxy is reachable.

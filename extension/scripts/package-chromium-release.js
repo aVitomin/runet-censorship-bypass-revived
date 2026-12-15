@@ -67,19 +67,23 @@ function releaseIdentity() {
   Assert.strictEqual(manifest.version, expectedVersion);
   Assert.strictEqual(manifest.version_name, expectedVersionName);
   const shortSha = runGit(['rev-parse', '--short=7', 'HEAD']);
-  Assert.match(shortSha, /^[0-9a-f]{7}$/u);
   return Object.freeze({shortSha, version: manifest.version});
+
+}
+
+function archiveName(version, shortSha) {
+
+  // Git extends --short=7 when seven characters would be ambiguous.
+  Assert.match(shortSha, /^[0-9a-f]{7,40}$/u);
+  Assert.match(version, /^\d+(?:\.\d+){0,3}$/u);
+  return `runet-censorship-bypass-chromium-${version}-${shortSha}.zip`;
 
 }
 
 function createRelease() {
 
   const identity = releaseIdentity();
-  const filename = [
-    'runet-censorship-bypass-chromium',
-    identity.version,
-    identity.shortSha,
-  ].join('-') + '.zip';
+  const filename = archiveName(identity.version, identity.shortSha);
   const archive = FirefoxRelease.createDeterministicZip(
       FirefoxRelease.listDirectoryEntries(BUILD_ROOT),
   );
@@ -112,21 +116,15 @@ function writeRelease(release) {
 function main() {
 
   assertCleanTrackedTree();
-  const verifyRebuild = process.argv.slice(2).includes('--verify-rebuild');
-  if (verifyRebuild) {
-    runChromiumBuild();
-  }
-  const first = createRelease();
-  if (verifyRebuild) {
-    runChromiumBuild();
-    const second = createRelease();
-    Assert.deepStrictEqual(first.archive, second.archive,
-        'Chromium release ZIP is not deterministic.');
-    Assert.strictEqual(first.sha256, second.sha256);
-  }
+  const first = FirefoxRelease.verifiedBuild(process.argv.slice(2), runChromiumBuild,
+      createRelease, (left, right) => {
+        Assert.deepStrictEqual(left.archive, right.archive,
+            'Chromium release ZIP is not deterministic.');
+        Assert.strictEqual(left.sha256, right.sha256);
+      });
   const checksumName = writeRelease(first);
   console.log(JSON.stringify({
-    deterministicRebuilds: verifyRebuild ? 2 : 1,
+    deterministicRebuilds: 2,
     outputDirectory: Path.relative(REPOSITORY_ROOT, RELEASE_ROOT)
         .split(Path.sep).join('/'),
     release: {
@@ -139,6 +137,8 @@ function main() {
   }, null, 2));
 
 }
+
+module.exports = Object.freeze({archiveName});
 
 if (require.main === module) {
   try {

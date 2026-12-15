@@ -46,6 +46,16 @@ describe('Compact domain blocks (offline experiment)', function() {
         {code: 'INVALID_FORMAT_OR_POLICY'});
   });
 
+  it('checks both ends of a reversed label and preserves internal underscores', function() {
+    for (const host of ['-left.test', 'right-.test', 'bad..test', 'bad.-test', 'bad.test-',
+      'nozone', 'a'.repeat(64) + '.test', 'x.test\n', 'x.test/']) {
+      const reversed = host.split('').reverse().join('');
+      Assert.throws(() => Codec.createEncoder().addReversed(reversed), {code: 'INVALID_SORTED_HOST'});
+    }
+    const lookup = Codec.createLookup(Codec.encode(['_ok.test', 'ok_.test', 'a-b.test']));
+    Assert.ok(lookup.matches('ok_.test'));
+  });
+
   it('handles extended prefixes without ambiguous record delimiters', function() {
     const suffix = 'b'.repeat(62) + '.example.com';
     const payload = Codec.encode(['a' + suffix, 'c' + suffix]);

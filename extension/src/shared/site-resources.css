@@ -72,6 +72,17 @@ button:disabled, button.resource-primary:disabled {
 :is(.resource-status, .resource-feedback, .resource-target):empty { margin: 0; padding: 0; border: 0; }
 
 .resource-results:not(:empty) { margin-block: 1rem 0; }
+.resource-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+  margin-block-start: .75rem;
+}
+.resource-filter .resource-note { margin: 0; }
+.resource-filter button[aria-pressed="true"] { border-color: var(--ui-color-accent); font-weight: 650; }
+.resource-filter button[aria-pressed="true"]::before { content: "✓ "; }
+.resource-row[hidden] { display: none; }
 .resource-table {
   inline-size: 100%;
   margin-block: .75rem 0;

@@ -71,8 +71,9 @@ lookup. No probabilistic filter or hash-based domain matching is involved.
 
 The portable codec validates field names, format, policy, counts, block bounds,
 canonical prefixes, host grammar, global ordering and the total JSON size.
-It bounds this format to 2 million rules and 16 MiB. The shared codec is
-packaged for both targets; schema 1 retains its existing 750,000-rule limit. Lookup owns an immutable copy of its index. Input must already be
+It bounds this format to 3 million rules and 30 MiB. Both browsers use the
+same V1 bytes. Schema 1 retains its separate 750,000-rule and 16 MiB limits.
+Lookup owns an immutable copy of its index. Input must already be
 normalized and checked against IP/public/private suffix policy by the importer;
 the codec checks encoding and hostname grammar, not provenance or that policy.
 
@@ -100,8 +101,10 @@ node .\extension\src\tooling\provider-sources\domain-stream-experiment.js C:\pat
 
 The portable importer incrementally decodes UTF-8, sorts runs of at most 8192
 domains, then merges sorted runs into the compact encoder. It does not retain
-the full source text or a set of all domains. The source cap remains 64 MiB;
-coalesced fetch chunks are decoded through views of at most 1 MiB. A browser may
+the full source text or a set of all domains. The stream admits at most
+3.1 million lines to allow duplicates and excluded rows within 64 MiB.
+Browser scratch pages contain at most 512 values. The stored lookup blocks
+remain 128 records each. Coalesced fetch chunks are decoded through views of at most 1 MiB. A browser may
 still deliver a large incoming byte buffer; the source cap bounds that buffer.
 The offline command stores sorting runs in temporary files and removes only the directory it created. The browser uses the [shared candidate store](../../extension/src/shared/domain-candidate-store.js).
 
@@ -159,7 +162,12 @@ schema-2 dataset and an explicit ordered proxy route. The route is mandatory;
 credentials, `DIRECT`, unrecognized protocols and malformed endpoints are rejected.
 This adapter does not choose proxies or widen the scope of own proxies. The
 existing PAC cooker remains responsible for user rules, precedence and the
-final 16 MiB limit. JavaScript from the source is never executed in the extension.
+final 32 MiB limit for generated Antifilter PAC only. This leaves 2 MiB
+above the artifact cap for the lookup, route and user rules. Check actual
+UTF-8 length after wrapping. The browser only indexes the first record of
+each block in the generated PAC because the extension has verified every
+record before serialization. Downloaded PACs remain limited to 16 MiB.
+JavaScript from the source is never executed in the extension.
 
 Antifilter data is downloaded separately. A fresh install has no bundled
 Antifilter list.
@@ -179,8 +187,10 @@ Changing proxies therefore recooks the same data without another download.
 Default-false consent does not invalidate existing providers' modifier hashes.
 
 Firefox first requires the explicit Download Antifilter list action. Its
-no-input RPC prepares data and initializes only an empty Antifilter dataset
-namespace. Save then binds that provider's exact verified identity; Apply
+RPC accepts only the command and an optional true backup flag. It prepares
+the first list in an empty namespace. If a user withdraws draft consent,
+a newly verified primary can replace an unused backup before Save. The
+store retains the exact prior identity. Save then binds the verified list. Apply
 performs the existing owned-floor activation or replacement. Neither preparation
 nor Save acquires proxy control. Settings import does not fetch data: prepare
 the source first when importing Antifilter into a new profile.
@@ -189,7 +199,10 @@ Periodic and manual refresh select the Effective source while active, or Saved
 while OFF. Failed downloads keep proven data. Pending settings are not applied;
 Firefox defers data installation when Saved and Effective select different
 sources. Recovery uses the committed Effective artifact and credentials. OFF
-refresh stays OFF. New consent is preserved by the shared settings transfer.
+refresh stays OFF. Settings transfer includes the existing Proxy-rule grant.
+It never imports permission to contact Rulist. The separate default-off
+`useRulistFallback` flag affects acquisition and reuse of a backup, not the
+proxy chain or the meaning of any explicit site rule.
 
 For shared codec or runtime adapter changes, run the aggregate
 `npm --prefix .\extension run verify` gate and compare both package trees.
@@ -205,13 +218,45 @@ Construct a candidate store, pass it to `createUpdater`, then call `fetchAndStag
 This is an internal API, not an RPC for exposing dataset bodies to pages. It has
 no background timer, automatic fetch, settings write or proxy application.
 
-The only accepted URL is `https://antifilter.download/list/domains.lst`. Requests
-omit credentials and referrers, bypass the HTTP cache and reject every redirect.
-Only HTTP 200 with a byte stream and a valid Last-Modified date is accepted.
-New downloads must be no older than seven days, at most one day in the future,
-and no larger than 64 MiB. The 120-second preparation deadline covers network,
-hashing and import; caller cancellation is supported. Existing candidates are
-not invalidated merely because their source has aged.
+Always start at `https://antifilter.download/list/domains.lst`. Use a direct
+HTTPS GET with credentials and referrer omitted, HTTP cache bypassed and
+redirects rejected. A full HTTP 200 needs a stream and a valid Last-Modified
+date. Accept Antifilter data up to seven days old. Preserve an older installed
+copy on failure and show its age separately from the last successful check.
+
+For a matching, unexpired primary receipt and import policy, send only the
+file date as [If-Modified-Since](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/If-Modified-Since).
+A 304 must match this request. Verify the stored candidate, exact receipt,
+envelope and digest before reuse. Retry once without the validator if the
+copy is absent or damaged, or a returned date disagrees. A forced download
+bypasses conditional reuse. Never refresh the original data date on a 304.
+
+With explicit consent, try [Rulist](https://github.com/bol-van/rulist) after a
+network failure, an HTTP 4xx/5xx or expired Antifilter data. Allow 10 seconds
+without network progress on the primary when backup is enabled. Reject redirects,
+wrong URLs, future dates outside the existing tolerance, malformed or oversized
+data and continuity failures without trying another source. Never combine lists.
+
+1. Request `https://api.github.com/repos/bol-van/rulist/commits?path=reestr_hostname.txt&per_page=1`.
+   Parse at most 64 KiB of UTF-8 JSON. Require one commit, a lowercase 40-hex
+   SHA and a UTC committer date. This is the file revision date, not a proof
+   of registry coverage. Accept at most 14 days of age for this backup.
+2. Build the immutable URL locally as
+   `https://raw.githubusercontent.com/bol-van/rulist/<sha>/reestr_hostname.txt`.
+   Require HTTP 200 and the exact address. Recheck a matching local revision
+   instead of downloading identical data. Never forward a primary validator.
+3. Use the same exact-host importer, quotas and monotonic floor for both lists.
+   Reject an older alternative before fetching its body. A returning primary
+   must meet the same continuity requirements. Backups have source ID
+   `rulist-domains` and version `rulist-<sha>` within provider `antifilter`.
+   Recheck stored permission for unattended requests and before publication
+   to browser storage. A saved revocation stops future backup requests.
+
+Limit each list to 64 MiB with at most one day of future clock skew. Share a
+120-second deadline for network, hashing and import, with caller cancellation.
+Reject a list over the byte, line or unique-rule budget as
+`ANTIFILTER_CAPACITY_EXCEEDED` without truncating it or advancing its floor.
+Keep malformed data, transport errors and interrupted jobs separate.
 
 Both browser controllers select `QUARANTINE_INVALID_V1` for bounded exclusions.
 The library default remains `STRICT`. Both download modes
@@ -237,7 +282,8 @@ and commits artifact plus metadata atomically. Failure preserves the previous
 candidate. Reload verifies stored bytes, receipt and hash again. No operation
 writes Saved/Effective settings, the browser's active artifact, or proxy state.
 
-Successful download returns `PREPARED_INACTIVE`, with counts and hashes only.
+Successful preparation returns `PREPARED_INACTIVE` to the browser adapter.
+On reuse the adapter can also receive the already verified in-memory candidate.
 Browser-specific controllers consume this candidate under the existing ownership
 and exact Saved/Effective rules described above. Counts and hashes, not full
 dataset bodies, cross ordinary UI/RPC boundaries.

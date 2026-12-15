@@ -177,9 +177,13 @@ The production source channel starts from exactly two Anticensority URLs:
 - [primary GitHub Pages PAC](https://anticensority.github.io/generated-pac-scripts/anticensority.pac);
 - [raw GitHub fallback PAC](https://raw.githubusercontent.com/anticensority/generated-pac-scripts/master/anticensority.pac).
 
-These URLs are compiled into the downloader; RPC callers cannot supply a URL,
-key, trust label or artifact. A fetch/HTTP failure can try the fallback. Invalid
-data, an unsafe redirect or an expired deadline does not silently switch sources.
+Both targets read these addresses from the [shared source parser](../../extension/src/shared/anticensority-source.js). RPC callers cannot supply a URL,
+key, trust label or artifact. A transport or HTTP failure can try the pinned
+fallback. If no body bytes arrive for five seconds (at most half the total
+deadline), Firefox cancels the stalled primary and tries the fallback. Each
+nonempty chunk resets this idle timer. Redirects, headers and empty chunks do
+not. Both attempts and validation share the original 30-second deadline by
+default. Invalid data, unsafe redirects and total expiry are terminal.
 Requests omit credentials and referrer and accept at most three manual redirects.
 Every redirect target must be one of these exact two HTTPS URLs, without URL
 userinfo, query or fragment; crossing between the two listed sources is allowed.
@@ -226,9 +230,12 @@ The no-input `firefox.provider.update.check` RPC and the 12-hour alarm run the
 same serialized check-and-promotion operation. The first alarm is scheduled
 five minutes after initialization when no matching alarm exists. A verified
 candidate is installed when the runtime is fully `OFF` or active `READY` and live
-ownership permits it and neither Saved nor Effective selects manual;
-blocked/external-owner or manual-source cases retain the candidate for later.
-The separate no-input install RPC can apply that exact staged candidate.
+ownership permits it and both Saved and Effective allow that source.
+A pending switch to another source, manual routing, local Antizapret data,
+blocked activation or an external owner defers automatic installation. For a
+compatible saved source, the separate install action can store the verified
+candidate while fully OFF for a later explicit Apply.
+It must not take control of the browser or turn routing on.
 
 A staged installation while OFF prepares data for the next Apply. Active
 installation uses the applied user configuration and preserves pending
@@ -279,12 +286,16 @@ and the [first-use guide](../user/GUIDE.md).
 ## Separate compact domain schema
 
 The common verifier also understands envelope schema 2 for `antifilter` only:
-`REVERSED_DOMAIN_BLOCKS_V1`, exact hosts, at most 2,000,000 rules and 16 MiB.
+`REVERSED_DOMAIN_BLOCKS_V1`, exact hosts, at most 3,000,000 rules and 30 MiB.
 Its lookup feeds the existing dataset runtime and routing/request guard. Legacy
 schema 1, the packaged Anticensority baseline and its trust/update channel remain
 unchanged. Antifilter has a separate download step and requires permission
 to use configured proxy connections. See [runtime integration](DOMAIN_SOURCE_PREFLIGHT.md#runtime-integration)
 for source selection, routing and refresh behavior.
+
+Apply the larger budget only when both the schema and provider match. Check it
+before copying input bytes, during verification and on durable readback. Existing
+V1 data keeps its format. A prior build cannot consume a new oversized artifact.
 
 The runtime store can stage Antifilter's first HTTPS candidate without creating
 a packaged baseline. It requires the complete fixed-source receipt (including
@@ -292,13 +303,25 @@ policy, exclusion counts and source hash), bound to the schema-2 envelope.
 Anticensority still requires its verified packaged baseline. Provider/source
 identities cannot be interchanged.
 
+The optional Rulist backup uses the same provider key and exact-host schema.
+Bind its own source ID, local commit-pinned URL and dated receipt to the
+version and artifact. Keep the primary and backup distinct across staging,
+promotion, restart and recovery. Recheck the grant on promotion. A pending
+revocation defers a backup without invalidating the committed identity.
+For an unchanged source, confirm the verified active identity before skipping
+staging. A revalidated active copy must not install a different deferred stage.
+See [conditional and backup checks](DOMAIN_SOURCE_PREFLIGHT.md#https-download-and-isolated-candidate-staging).
+
 First exact promotion explicitly supplies `currentDatasetIdentity: null` and
 is allowed only when Antifilter has no active, previous-good or packaged identity.
 The exact staged hash, sequence and HTTPS receipt must match. Later promotions
 require the proven current identity and retain its bytes for recovery. This
 updates dataset pointers only, never browser proxy settings or Saved/Effective
 configuration. Source switching uses revision-bound Save and explicit Apply.
-The first-download RPC initializes only an empty provider namespace; subsequent
-refreshes use the recovery journal, full source receipt and ownership checks.
+Setup can also replace a previously prepared backup with a verified primary
+when the user withdraws draft consent before Save. The control queue proves
+that neither Saved nor Effective selects this source, then the store requires
+the previous exact identity and retains it for recovery. For a selected
+source, use the recovery journal, full source receipt and ownership checks.
 Per-source check history is separate. A pending switch to another source defers
 installation and cannot replace Effective settings or credentials.

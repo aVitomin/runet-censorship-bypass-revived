@@ -20,6 +20,20 @@ module.exports = [
     ],
   },
   {
+    name: 'project/node-tooling',
+    files: ['gulpfile.js', 'build-cleanup.js', 'scripts/**/*.js', 'src/tooling/**/*.js'],
+    languageOptions: {ecmaVersion: 2022, sourceType: 'commonjs', globals: globals.node},
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none'}],
+    },
+  },
+  {
+    name: 'project/tooling-tests',
+    files: ['src/tooling/test/**/*.js'],
+    languageOptions: {globals: globals.mocha},
+  },
+  {
     name: 'project/extension',
     files: [
       'src/chromium/**/*.js',

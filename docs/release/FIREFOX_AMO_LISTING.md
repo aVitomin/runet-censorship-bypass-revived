@@ -33,11 +33,15 @@ in the live submission form.
 
 ## Полное описание — русский
 
-Выберите, какие сайты Firefox будет открывать через прокси. Для управления прокси в Firefox разрешите расширению работу в приватных окнах. Выберите готовый список или свои правила. Для Antizapret и Antifilter потребуется собственное подключение.
+Выберите, какие сайты Firefox будет открывать через прокси. Разрешите RCB работать в приватных окнах, чтобы расширение могло управлять прокси Firefox. Само разрешение не включает маршрутизацию.
+
+Откройте «Настройки → Обзор». Antizapret и Antifilter в Firefox предоставляют правила. Для подключения нужен готовый прокси или запущенная на компьютере программа в режиме прокси. Адрес и порт можно добавить в «Прокси-подключениях», а Tor, Tor Browser и WARP включить в разделе «Дополнительно».
 
 Если на странице нет изображения или видео, откройте «Ресурсы сайта» из панели расширения в обычной вкладке. Нажмите «Начать сбор», повторите действие в исходной вкладке, затем нажмите «Остановить и посмотреть». В таблице видны запросы и ошибки по доменам. Ошибка сама по себе не доказывает блокировку. Сохраните только нужные правила. Перед применением проверьте все сохранённые изменения.
 
-Само разрешение не включает маршрутизацию. Выберите источник в разделе «Настройки → Обзор». Правила Антизапрета можно загрузить или импортировать из совместимого PAC-файла. В режиме «Авто» через ваш прокси могут открываться и сайты вне списка. Чтобы открыть такой сайт напрямую, выберите «Напрямую». Встроенные правила Anticensority могут использовать совместимый локальный прокси, например Tor.
+Правила Antizapret можно загрузить или импортировать из доверенного PAC-файла. В режиме «Авто» через ваш прокси могут открываться и публичные сайты вне списка. Для исключений выберите «Напрямую». Для Antifilter разрешите использовать свои подключения на сайтах из списка. Если Antifilter недоступен или его список устарел, можно разрешить загрузку резервного списка Rulist с GitHub. Набор сайтов может отличаться. Для Anticensority запустите совместимую локальную службу, например Tor Browser.
+
+Для одного сайта выберите «Выбирать сайты вручную» и примените настройки. Откройте нужную вкладку, нажмите RCB и выберите «Через прокси» → «Только этот хост» → «Применить».
 
 Прокси видит, куда вы подключаетесь. Какую часть трафика он видит, зависит от протокола. Firefox может передать настроенному прокси данные для входа, если тот их запросит. Когда Антизапрету нужен IP-адрес, настроенный DNS-сервер может получить имя сайта. Расширение не отправляет разработчику телеметрию.
 
@@ -48,11 +52,15 @@ in the live submission form.
 
 ## Description — English
 
-Choose which sites Firefox opens through a proxy. Allow the extension to run in private windows so it can manage Firefox’s proxy settings. Use a list or set your own rules. Antizapret and Antifilter require a proxy connection you configure.
+Choose which sites Firefox opens through a proxy. Allow RCB to run in private windows so it can manage Firefox’s proxy settings. This permission alone leaves routing off.
+
+Open Settings → Overview. In Firefox, Antizapret and Antifilter supply rules. They require a separate connection, such as a proxy server or an app running in local proxy mode. Enter a proxy host and port under Proxy connections, or enable Tor, Tor Browser or WARP under Advanced.
 
 If an image or video is missing, open Website resources from the panel in a regular tab. Select Start capture, repeat the action in the original tab, then select Stop and review. The table shows requests and failures by domain. A failed request alone doesn’t prove the site is blocked. Save only the rules you need. Review all saved changes before selecting Apply.
 
-Permission alone leaves routing off. In Settings → Overview, choose a source. For Antizapret, download the rules or import a compatible PAC file. Auto can also send public sites outside the list through your proxy. Set those sites to Direct if you want to open them without the extension’s proxy. The built-in Anticensority rules can use a compatible local proxy such as Tor.
+Download Antizapret rules or import a trusted PAC file. Auto may also use your proxy for public sites outside the list. Use Direct for exceptions. For Antifilter, allow RCB to use your connections on listed sites. If Antifilter is unavailable or its data is out of date, you can allow RCB to check Rulist on GitHub as a backup. The lists may cover different sites. For Anticensority, start a compatible local service such as Tor Browser.
+
+For a single site, select Choose sites yourself and apply the settings. Open the site tab, click RCB and choose Proxy → This host only → Apply.
 
 Your proxy can see where you connect and the traffic its protocol exposes. Firefox may send saved sign-in details to the configured proxy when it asks for them. If Antizapret needs an IP address, the configured DNS resolver may receive the site name. The extension sends no telemetry to its developer.
 
@@ -64,13 +72,13 @@ Firefox screenshots in English — https://github.com/aVitomin/runet-censorship-
 ## Gallery captions
 
 Firefox Add-ons uses one [shared gallery](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/).
-Keep six 1280 × 800 Russian screenshots in the order below and translate each
-caption. The English listing links to [the English UI](../user/SCREENSHOTS.md#english).
-The opener pairs the routing illustration with the actual Firefox panel. Keep
-the host scope, connection check and private-window prerequisite legible.
-Use a real Firefox view for each task. A standalone Chrome promotion cannot
-replace it. Check the [saved listing](STORE_PUBLICATION_CHECKLIST.md#listing-only-changes)
-and inspect both the full images and the thumbnails after publication.
+The current set has six 1280 × 800 Russian screenshots with localized captions.
+The English listing links to [the English UI](../user/SCREENSHOTS.md#english).
+The current opener pairs an illustration with the Firefox panel. Choose future
+frames for the tasks they explain. Keep each actual Firefox control, site scope
+and relevant prerequisite legible. Update both captions for any changed image.
+Check the [saved listing](STORE_PUBLICATION_CHECKLIST.md#listing-only-changes)
+and verify the affected full images, thumbnail order and captions in both locales.
 
 | № | Русская подпись | English caption |
 | --- | --- | --- |

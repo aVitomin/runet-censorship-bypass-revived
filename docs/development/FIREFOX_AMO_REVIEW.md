@@ -78,6 +78,13 @@ channel is unconfigured. An HTTPS response does not authenticate an author signa
 
 Scheduled checks use the applied source while routing is on and the saved
 selection while off. For Antifilter, Firefox checks the fixed domain-list URL.
+A 304 reuses a reverified local copy. The separate Rulist checkbox is off
+by default. With consent, a failed or stale primary permits a request to
+`api.github.com` for the latest commit touching `bol-van/rulist/reestr_hostname.txt`
+and a download pinned to that revision from `raw.githubusercontent.com`.
+The extension parses only list data. The source name and data date are
+visible in the popup. Checking or downloading from the form uses its current
+choice. Enabling the backup does not authorize proxy use.
 Otherwise it can check Anticensority, including when users choose local
 Antizapret or **Only my rules and connections**. Downloading Antizapret
 rules requires a user action.

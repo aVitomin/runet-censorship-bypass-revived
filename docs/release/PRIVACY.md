@@ -71,10 +71,13 @@ TLS между браузером и сайтом. Расширение не д�
 
 - **Chromium.** Встроенные и пользовательские PAC-источники могут обновляться
   по вашей команде, по расписанию и при повторной попытке. Сервер может
-  получить метки для проверки кэша. Основной адрес Antizapret не допускает
-  перенаправлений. Для обычных резервных и пользовательских адресов браузер
-  может перейти по перенаправлению до проверки конечного адреса. Браузер
-  выполняет загруженный PAC провайдера для выбора маршрута. При этом возможны
+  получить метки для проверки кэша. С версии 1.3.1 при проверке встроенного
+  источника расширение может запросить и резервные адреса. Для встроенных
+  PAC запросы идут без данных входа на сайты и без адреса страницы, с которой
+  начат запрос. Перенаправления отклоняются. В версии 1.3.0 эти ограничения
+  действуют только для основного адреса Antizapret. Для пользовательских
+  адресов браузер может перейти по перенаправлению до проверки конечного адреса.
+  Браузер выполняет загруженный PAC для выбора маршрута. При этом возможны
   DNS-запросы. Для локального импорта Antizapret и списка Antifilter расширение
   формирует PAC из данных по своим правилам.
 - **Firefox.** В расширение входит набор правил Anticensority. Плановая проверка
@@ -103,6 +106,19 @@ TLS между браузером и сайтом. Расширение не д�
   размер, даты, число правил и контрольные суммы SHA-256. Список не содержит
   прокси и не выполняется как код. Использование ваших подключений для
   сайтов из списка требует отдельного разрешения в настройках.
+  В 1.3.1 при повторной проверке RCB может передать Antifilter дату предыдущей
+  версии списка в заголовке `If-Modified-Since`. Если файл не изменился,
+  RCB проверяет сохранённые данные на устройстве.
+- **Rulist (по желанию, с 1.3.1).** Если вы разрешили резерв и Antifilter
+  недоступен или его данным больше 7 дней, RCB запрашивает у `api.github.com`
+  дату и идентификатор последней правки файла `bol-van/rulist/reestr_hostname.txt`.
+  Если нужен файл, RCB получает эту версию с `raw.githubusercontent.com`.
+  GitHub видит сетевой IP-адрес, время и путь запроса. RCB не добавляет
+  историю посещений, ваши правила, данные входа или адрес открытого сайта.
+  Списки могут отличаться. RCB хранит проверенные данные и сведения об
+  источнике локально. Чтобы остановить новые запросы к Rulist, снимите
+  флажок резерва и сохраните настройки. При проверке или загрузке до
+  сохранения в Firefox действует текущий выбор в форме.
 
 Обновление данных не включает выключенную маршрутизацию и не применяет
 ожидающие изменения. Во время работы обновляется действующий источник.
@@ -251,9 +267,11 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
 - **Chromium routing sources** can refresh manually, on a schedule or on retry.
   The source server receives the requested address and ordinary connection
   metadata, including a network-visible IP address and possible cache validators.
-  The primary Antizapret address rejects redirects. For ordinary fallback or
-  custom sources, the browser may follow a redirect before the extension checks
-  the final URL. Chromium runs downloaded provider PAC in its PAC engine, which
+  Starting in 1.3.1, a built-in PAC check can try backup addresses. Built-in
+  PAC requests omit website credentials and the referrer and reject redirects.
+  In 1.3.0 these restrictions apply only to the primary Antizapret URL.
+  For custom sources the browser may follow a redirect before the extension
+  checks the final URL. Chromium runs downloaded provider PAC in its PAC engine, which
   can trigger DNS lookups. For local Antizapret imports and Antifilter, the
   extension generates PAC from parsed data. Keep custom source URLs private
   because they can contain sensitive access information. Provider updates do
@@ -285,7 +303,19 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
   checked before the data is stored locally. No downloaded JavaScript is
   executed to import this list. These checks do not authenticate an author's
   signature. The list includes no proxy service. Using your connections for
-  those sites requires your consent.
+  those sites requires your consent. From 1.3.1, RCB may send the previous
+  Antifilter file date in the `If-Modified-Since` header. When the file is
+  unchanged, RCB verifies the saved data locally.
+- **Rulist (optional, from 1.3.1).** If you enable the backup and Antifilter
+  is unavailable or its list is over 7 days old, RCB asks `api.github.com`
+  for the date and ID of the latest commit to `bol-van/rulist/reestr_hostname.txt`.
+  If needed, RCB downloads that revision from `raw.githubusercontent.com`.
+  GitHub sees the network-visible IP address, request time and path.
+  RCB does not include browsing history, site rules, sign-in details or the
+  current site address. The lists may differ. RCB stores verified data and
+  source metadata locally. Clear the backup checkbox and save to stop new
+  Rulist requests. In Firefox, an explicit source check or download before
+  saving uses the checkbox in the form.
 - **Updating data.** The popup uses the existing updater and adds no
   telemetry or scheduled tasks. It refreshes the applied source without
   applying pending edits or switching routing on. The source date and time

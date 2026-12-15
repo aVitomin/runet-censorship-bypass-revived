@@ -171,6 +171,174 @@ async function runDueAutomaticCheck(harness, clock) {
 
 Mocha.describe('Chromium proxy-health supervisor', function() {
 
+  Mocha.it('accepts reordered storage keys but preserves proxy order and credentials', async () => {
+    const pacMods = createOwnProxyPacMods('synthetic-a');
+    pacMods.ownProxies.push({enabled: true, type: 'PROXY', host: 'second.example', port: 3128});
+    const h = await createRuntimeHarness({pacMods});
+    Chai.expect((await h.audit.applyCookedPacAndPersist({})).ok).to.equal(true);
+    const effective = await h.context.mv3Effective.current();
+    const saved = h.getState();
+    const matches = () => h.context.mv3Effective.sameSaved(saved, effective);
+    Chai.expect(matches()).to.equal(true);
+    effective.config = JSON.parse(JSON.stringify(effective.config, (_key, value) =>
+      value && typeof value === 'object' && !Array.isArray(value) ?
+        Object.fromEntries(Object.entries(value).reverse()) : value));
+    Chai.expect(matches()).to.equal(true);
+    const proxies = effective.config.pacMods.ownProxies;
+    proxies.reverse();
+    Chai.expect(matches()).to.equal(false);
+    proxies.reverse();
+    const password = proxies[0].password;
+    proxies[0].password = 'synthetic-b';
+    Chai.expect(matches()).to.equal(false);
+    proxies[0].password = password;
+    Chai.expect(matches()).to.equal(true);
+    effective.savedRevision += 1;
+    Chai.expect(matches()).to.equal(false);
+  });
+
+  Mocha.it('checks the applied proxy while an auth-only Save is pending', async () => {
+    const clock = {now: NOW};
+    let fetches = 0;
+    const h = await createRuntimeHarness({clock, pacMods: createOwnProxyPacMods('fixture'),
+      fetch: async () => {
+        fetches++;
+        return {status: 200};
+      }});
+    Chai.expect((await h.audit.applyCookedPacAndPersist({})).ok).to.equal(true);
+    const live = await h.context.mv3Effective.current();
+    const probe = () => h.callRpc('checkProxyHealth', {tabUrl: TARGET_URL});
+    Chai.expect((await probe()).status).to.equal('ok');
+    await h.callRpc('setProxyAuthEnabled', {enabled: !live.config.proxyAuth.enabled});
+    Chai.expect((await h.callRpc('getConfigurationStatus')).pending).to.equal(true);
+    Chai.expect((await runDueAutomaticCheck(h, clock)).status).to.equal('ok');
+    Chai.expect(fetches).to.equal(2);
+    Chai.expect(getHealthAlarm(h).when)
+        .to.equal(clock.now + h.context.mv3ProxyHealth.HEALTHY_TTL_MS);
+    const after = await h.context.mv3Effective.current();
+    Chai.expect(after.id).to.equal(live.id);
+    Chai.expect(after.config.proxyAuth.enabled).to.equal(live.config.proxyAuth.enabled);
+    Chai.expect((await h.callRpc('getConfigurationStatus')).pending).to.equal(true);
+  });
+
+  Mocha.it('binds popup health to the checked origin and Effective configuration only', async () => {
+    const pacMods = createTorPacMods();
+    pacMods.exceptions.push({pattern: 'other.example', action: 'PROXY', enabled: true});
+    let requests = 0;
+    const h = await createRuntimeHarness({pacMods, fetch: async () => {
+      requests++;
+      return {status: 200};
+    }});
+    const read = async (tabUrl) => (await h.callRpc('getPopupState', {tabUrl})).proxyHealth;
+    Chai.expect((await h.callRpc('checkProxyHealth', {tabUrl: TARGET_URL})).status).to.equal('ok');
+    const same = await read('https://audit.example:443/elsewhere?test=1');
+    Chai.expect(same.status).to.equal('ok');
+    for (const other of ['https://other.example/', 'http://audit.example/',
+      'https://audit.example:9090/', 'about:blank']) {
+      const result = await read(other);
+      Chai.expect(result.status).to.equal('unknown');
+      Chai.expect(result.lastSuccessAt).not.to.be.ok;
+    }
+    for (const model of [same, await h.callRpc('getProxyHealth')]) {
+      Chai.expect(model).not.to.have.any.keys('targetOrigin', 'effectiveId', 'lastErrorUrl');
+    }
+    const original = h.getState().proxyHealth;
+    for (const effectiveId of [null, 'unrelated']) {
+      await h.context.mv3State.setProxyHealthState(Object.assign({}, original, {effectiveId}));
+      Chai.expect((await read(TARGET_URL)).status).to.equal('unknown');
+    }
+    Chai.expect(requests).to.equal(1);
+  });
+
+  Mocha.it('does not reassign old success to an inconclusive check or shorten retry', async () => {
+    for (const tabUrl of [TARGET_URL, 'https://other.example']) {
+      const pacMods = createTorPacMods();
+      pacMods.exceptions.push({pattern: 'other.example', action: 'PROXY', enabled: true});
+      const clock = {now: NOW};
+      let attempts = 0;
+      const h = await createRuntimeHarness({clock, pacMods, fetch: async () => {
+        if (attempts++) throw new Error('ordinary transport failure');
+        return {status: 200};
+      }});
+      await h.callRpc('checkProxyHealth', {tabUrl: TARGET_URL});
+      const next = await h.callRpc('checkProxyHealth', {tabUrl});
+      Chai.expect(next.status).to.equal('inconclusive');
+      Chai.expect(h.getState().proxyHealth).to.include({status: 'unknown', lastSuccessAt: null});
+      const delay = h.context.mv3ProxyHealth.INCONCLUSIVE_RETRY_MS;
+      Chai.expect(getHealthAlarm(h).when).to.equal(clock.now + delay);
+      for (const origin of [TARGET_URL, tabUrl]) {
+        const view = await h.callRpc('getPopupState', {tabUrl: origin});
+        Chai.expect(view.proxyHealth.status).to.equal('unknown');
+      }
+      Chai.expect(attempts).to.equal(2);
+    }
+  });
+
+  Mocha.it('discards a matching browser error after losing proxy control', async () => {
+    let report;
+    const h = await createRuntimeHarness({pacMods: createTorPacMods(), fetch: async (url) => {
+      h.setProxyDetails({levelOfControl: 'controlled_by_other_extensions', value: {mode: 'direct'}});
+      report = await h.audit.recordProxyHealthFailure({error: 'net::ERR_PROXY_CONNECTION_FAILED', url});
+      throw new Error('inconclusive');
+    }});
+    const result = await h.callRpc('checkProxyHealth', {tabUrl: TARGET_URL});
+    Chai.expect(report.status).to.equal('ignored');
+    Chai.expect(result.status).to.equal('inconclusive');
+    Chai.expect(h.getState().proxyHealth.status).not.to.equal('error');
+  });
+
+  Mocha.it('limits a confirmed proxy warning to the origin that failed', async () => {
+    const pacMods = createTorPacMods();
+    pacMods.exceptions.push({pattern: 'other.example', action: 'PROXY', enabled: true});
+    const probe = createInjectedProbe({now: NOW});
+    probe.result = 'failure';
+    const h = await createRuntimeHarness({clock: {now: NOW}, pacMods, fetch: probe.fetch});
+    probe.harness = h;
+    await h.callRpc('checkProxyHealth', {tabUrl: TARGET_URL});
+    const first = await h.callRpc('getPopupState', {tabUrl: TARGET_URL});
+    const other = await h.callRpc('getPopupState', {tabUrl: 'https://other.example/'});
+    Chai.expect(first.proxyHealth.status).to.equal('error');
+    Chai.expect(other.proxyHealth.status).to.equal('unknown');
+    Chai.expect(JSON.stringify(other.proxyHealth)).not.to.include('audit.example');
+  });
+
+  Mocha.it('does not probe a cooked Saved Proxy rule while Effective still routes Direct',
+      async function() {
+
+        const pacMods = createTorPacMods();
+        pacMods.exceptions[0].action = 'DIRECT';
+        let requests = 0;
+        const h = await createRuntimeHarness({pacMods, fetch: async () => {
+          requests += 1;
+          return {status: 200};
+        }});
+        const effective = await h.context.mv3Effective.current();
+        const draft = await h.callRpc('getPacMods');
+        draft.exceptions[0].action = 'PROXY';
+        await h.callRpc('setPacMods', {expectedRevision: h.getState().savedRevision, pacMods: draft});
+        Chai.expect((await h.callRpc('cookPac')).ok).to.equal(true);
+        const result = await h.callRpc('checkProxyHealth', {tabUrl: TARGET_URL});
+        Chai.expect(requests).to.equal(0);
+        Chai.expect(result.status).to.equal('inconclusive');
+        Chai.expect((await h.context.mv3Effective.current()).id).to.equal(effective.id);
+        Chai.expect(h.counts.proxySettingsWrites).to.equal(0);
+
+      });
+
+  Mocha.it('does not keep a successful health result after losing ownership during fetch',
+      async function() {
+
+        const h = await createRuntimeHarness({pacMods: createTorPacMods(), fetch: async () => {
+          h.setProxyDetails({levelOfControl: 'controlled_by_other_extensions', value: {mode: 'direct'}});
+          return {status: 200};
+        }});
+        const result = await h.callRpc('checkProxyHealth', {tabUrl: TARGET_URL});
+        Chai.expect(result.status).to.equal('inconclusive');
+        Chai.expect(h.getState().proxyHealth.status).not.to.be.oneOf(['ok', 'checking']);
+        Chai.expect(h.counts.proxySettingsWrites).to.equal(0);
+
+      });
+
   Mocha.it('keeps a fresh healthy startup result and schedules its TTL',
       async function() {
 

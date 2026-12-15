@@ -90,7 +90,7 @@ describe('Chromium Saved and Effective generations', function() {
     Assert.equal((await effective(h)).id, before.id);
     Assert.equal(h.counts.proxySettingsWrites, writes);
     Assert.equal(h.counts.pacDownloads, downloads);
-    Assert.equal((await h.callRpc('checkRoutingSource', {providerKey: 'antizapret-local'})).code, 'manual');
+    Assert.equal((await h.callRpc('checkRoutingSource', {providerKey: 'antizapret-local'})).code, 'ready');
     const invalid = await h.callRpcRaw('importLocalAntizapret', {
       text: '<html>Forbidden</html>', expectedRevision: imported.savedRevision,
     });
@@ -102,6 +102,7 @@ describe('Chromium Saved and Effective generations', function() {
     Assert.equal(applied.ok, true);
     const next = await effective(h);
     Assert.equal(next.pacCache.artifactRef, saved.localAntizapretCache.artifactRef);
+    Assert.equal((await h.callRpc('exportConfiguration', {support: true})).diagnostics.sourceAvailable, true);
     const cooked = h.getProxyDetails().value.pacScript.data;
     Assert.doesNotMatch(cooked, /input code|known\.test|synthetic-A/);
     const pac = Vm.createContext({});
@@ -643,6 +644,35 @@ describe('Chromium Saved and Effective generations', function() {
     start(h, 'after-native-rejection');
     Assert.equal((await challenge(h, 'after-native-rejection')).authCredentials.password, 'synthetic-A');
 
+  });
+
+  it('uses the embedded Anticensority date independently of HTTP validators', async function() {
+    const h = await createRuntimeHarness();
+    const key = 'Антицензорити';
+    await h.callRpc('setCurrentPacProvider', {providerKey: key});
+    const sourceUpdatedAt = Date.parse('2025-11-11T08:10:04Z');
+    const mirror = h.context.mv3Providers.getProviderByKey(key).urls[1];
+    const raw = Object.assign(h.createDownloadResult(CHANGED_RAW_PAC), {
+      providerKey: key, url: mirror, sourceUpdatedAt, lastModified: null,
+    });
+    h.setDownloadResult(raw);
+    const prepared = await h.callRpc('downloadPac', {providerKey: key});
+    Assert.equal(prepared.ok, true);
+    const activeStatus = (await h.callRpc('getPopupState', {tabUrl: ''})).routingData;
+    Assert.equal(activeStatus.source, 'antizapret');
+    Assert.equal(activeStatus.sourceUpdatedAt, null);
+    await h.callRpc('clearProxy');
+    const snapshot = await h.callRpc('getState');
+    Assert.equal(snapshot.reliability.autoUpdate.sourceUpdatedAt, sourceUpdatedAt);
+    Assert.equal(h.getState().pacCache.lastModified, null);
+    const popup = await h.callRpc('getPopupState', {tabUrl: ''});
+    Assert.equal(popup.routingData.sourceUpdatedAt, sourceUpdatedAt);
+    Assert.equal(popup.routingData.active, false);
+    await h.context.mv3State.setPacCache({
+      sourceUpdatedAt: null, lastModified: new Date().toUTCString(),
+    });
+    const old = await h.callRpc('getPopupState', {tabUrl: ''});
+    Assert.equal(old.routingData.sourceUpdatedAt, null);
   });
 
   it('keeps scheduled updates on the active source while a local source is pending', async function() {

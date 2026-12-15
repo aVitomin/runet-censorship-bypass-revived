@@ -5,7 +5,9 @@
 
   const runtime = typeof module === 'object' && module.exports ?
     require('../shared/ui-runtime') : root.rucbFirefoxUi;
-  const api = factory(runtime);
+  const data = typeof module === 'object' && module.exports ?
+    require('../../../shared/routing-data-status') : root.rucbRoutingDataStatus;
+  const api = factory(runtime, data);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
@@ -15,7 +17,7 @@
     api.mount(root.document, root.browser);
   });
 
-})(typeof globalThis === 'object' ? globalThis : this, function(Ui) {
+})(typeof globalThis === 'object' ? globalThis : this, function(Ui, DataStatus) {
 
   const SETTINGS_KEYS = Object.freeze([
     'flags', 'localTor', 'ownProxies', 'rules', 'schemaVersion', 'source',
@@ -47,7 +49,7 @@
     'STALE_REVISION',
   ]);
   const SETUP_SOURCES = Object.freeze([
-    ['antizapret-local', 'optionsAntizapretLocalSource', 'optionsAntizapretLocalHelp'],
+    ['antizapret-local', 'optionsAntizapretLocalSource', 'optionsAntizapretLocalHelp', 'setupListHelp'],
     ['anticensority', 'optionsAnticensoritySource', 'quickStartAnticensority'],
     ['antifilter', 'antifilterSourceLabel', 'setupAntifilterHelp'],
     ['manual', 'optionsManualSource', 'setupManualHelp'],
@@ -63,6 +65,7 @@
     ['about', 'optionsNavAbout'],
   ]);
   const UPDATE_STATUS_KEYS = Object.freeze([
+    'providerKey',
     'automaticChecksEnabled',
     'currentDatasetVersion',
     'errorCategory',
@@ -83,7 +86,8 @@
     'UPDATE_AVAILABLE', 'UP_TO_DATE',
   ]);
   const UPDATE_ERROR_CATEGORIES = Object.freeze([
-    'AUTHENTICATION_FAILED', 'DATASET_REJECTED', 'NETWORK_FAILED',
+    'AUTHENTICATION_FAILED', 'CAPACITY_EXCEEDED', 'DATASET_REJECTED', 'NETWORK_FAILED',
+    'OLDER', 'STALE', 'BACKUP_FAILED', 'BACKUP_DISABLED',
     'ROLLBACK_REJECTED', 'SEQUENCE_CONFLICT', 'STORAGE_FAILED',
     'TRUST_NOT_CONFIGURED', 'UPDATE_INTERRUPTED', 'UPDATE_REJECTED',
   ]);
@@ -107,8 +111,9 @@
 
   function validRedactedSettings(value) {
 
-    const flagKeys = value && value.flags && Object.prototype.hasOwnProperty.call(
-        value.flags, 'useProxyRulesForAntifilter') ? [...FLAG_KEYS, 'useProxyRulesForAntifilter'] : FLAG_KEYS;
+    const optional = ['useProxyRulesForAntifilter', 'useRulistFallback'];
+    const flagKeys = FLAG_KEYS.concat(optional.filter((key) =>
+      value && value.flags && Object.prototype.hasOwnProperty.call(value.flags, key)));
     if (!Ui.hasExactKeys(value, SETTINGS_KEYS) ||
         value.schemaVersion !== 1 ||
         !['anticensority', 'manual', 'antifilter', 'antizapret-local'].includes(value.source) ||
@@ -176,9 +181,16 @@
 
   }
 
+  function publicVersion(version, providerKey) {
+    return version === null || typeof version === 'string' &&
+      (PUBLIC_DATASET_VERSION_PATTERN.test(version) ||
+      providerKey === 'antifilter' && /^source-\d{17}-[0-9a-f]{64}$/.test(version));
+  }
+
   function validateProviderUpdateStatus(value) {
 
     if (!Ui.hasExactKeys(value, UPDATE_STATUS_KEYS) ||
+        !['anticensority', 'antifilter'].includes(value.providerKey) ||
         value.schemaVersion !== 1 ||
         typeof value.trustConfigured !== 'boolean' ||
         typeof value.updateConfigured !== 'boolean' ||
@@ -190,14 +202,8 @@
         typeof value.updateAvailable !== 'boolean' ||
         (value.sourceUpdatedAt !== null &&
           (!Number.isSafeInteger(value.sourceUpdatedAt) || value.sourceUpdatedAt < 1)) ||
-        (value.currentDatasetVersion !== null &&
-          (typeof value.currentDatasetVersion !== 'string' ||
-            !PUBLIC_DATASET_VERSION_PATTERN.test(
-                value.currentDatasetVersion))) ||
-        (value.stagedDatasetVersion !== null &&
-          (typeof value.stagedDatasetVersion !== 'string' ||
-            !PUBLIC_DATASET_VERSION_PATTERN.test(
-                value.stagedDatasetVersion))) ||
+        !publicVersion(value.currentDatasetVersion, value.providerKey) ||
+        !publicVersion(value.stagedDatasetVersion, value.providerKey) ||
         (value.lastCheckAt !== null &&
           (!Number.isSafeInteger(value.lastCheckAt) ||
             value.lastCheckAt < 1)) ||
@@ -232,14 +238,28 @@
 
   }
 
-  function canApplySaved(state) {
+  function applyBlockReason(state) {
 
     const {capabilities, configuration} = state;
-    return !state.pending && !state.dirty && !state.stale && state.editable &&
-      !configuration.applying &&
-      capabilities.privateWindowAccess === 'GRANTED' &&
-      capabilities.activationSupported &&
-      (state.settings.source === 'manual' || capabilities.providerDatasetAvailable);
+    if (state.pending || configuration.applying) return 'setupWaiting';
+    if (state.stale) return 'unifiedConflict';
+    if (state.dirty) return 'unifiedSaveFirst';
+    if (capabilities.privateWindowAccess === 'DENIED') return 'popupErrorPrivateAccess';
+    if (capabilities.privateWindowAccess !== 'GRANTED') return 'popupErrorPrivateAccessCheck';
+    if (!state.editable || configuration.blocked || !capabilities.activationSupported) {
+      const reason = firstRunBlockReason(state);
+      return reason === 'setupBlocked' ? 'unifiedUnproven' : reason;
+    }
+    if (state.settings.source === 'manual' || capabilities.providerDatasetAvailable) return null;
+    if (state.settings.source === 'antifilter') return 'antifilterPreparationRequired';
+    if (state.settings.source === 'antizapret-local') return 'antizapretPreparationRequired';
+    return 'setupRepairSource';
+
+  }
+
+  function canApplySaved(state) {
+
+    return !applyBlockReason(state);
 
   }
 
@@ -382,7 +402,6 @@
       applying: false,
     };
 
-    let invalidation = 0;
     let refreshRequested = false;
 
     function finish() {
@@ -395,7 +414,6 @@
 
     function refresh() {
 
-      invalidation += 1;
       refreshRequested = true;
       return load(true);
 
@@ -415,11 +433,13 @@
 
     async function loadNow() {
 
-      const started = invalidation;
-      const result = await rpc.call({type: 'firefox.options.get'});
-      // An event invalidated this bundle while its RPC was in flight.
-      // Do not render that older snapshot; the coalesced trailing read wins.
-      if (started !== invalidation) return;
+      // Every caller, including Save and Apply, needs the latest complete
+      // read before announcing an outcome. Coalesce invalidations in flight.
+      let result;
+      do {
+        refreshRequested = false;
+        result = await rpc.call({type: 'firefox.options.get'});
+      } while (refreshRequested);
       if (!Ui.hasExactKeys(result, ['capabilities', 'settings', 'operational',
         'providerUpdate', 'configuration'])) throw Ui.rpcError('UI_RPC_FAILED');
       const capabilities = Ui.validateCapabilities(result.capabilities);
@@ -427,6 +447,11 @@
       const operational = Ui.validateOperationalStatus(result.operational);
       const providerUpdate = validateProviderUpdateStatus(result.providerUpdate);
       const configuration = Ui.validateConfiguration(result.configuration);
+      const previous = state.configuration;
+      if (previous && (previous.savedRevision !== configuration.savedRevision ||
+          previous.effectiveId !== configuration.effectiveId ||
+          previous.active !== configuration.active ||
+          previous.blocked !== configuration.blocked)) state.notice = null;
       state.capabilities = capabilities;
       state.editable = editableFromCapabilities(capabilities);
       state.operational = operational;
@@ -455,10 +480,7 @@
       }
       emit();
       try {
-        do {
-          refreshRequested = false;
-          await loadNow();
-        } while (refreshRequested);
+        await loadNow();
         return true;
       } catch (error) {
         state.errorCode = Ui.safeErrorCode(error);
@@ -526,6 +548,10 @@
         state.dirty = false;
         state.stale = false;
         await loadNow();
+        if (state.revision !== replaced.revision) {
+          state.errorCode = 'SAVED_REVISION_CHANGED';
+          return false;
+        }
         state.notice = 'SAVED';
         return true;
       } catch (error) {
@@ -551,9 +577,8 @@
 
     async function applySaved() {
 
-      if (state.pending || state.dirty || state.stale || !state.editable ||
-          state.revision === null ||
-          state.capabilities.privateWindowAccess !== 'GRANTED') return false;
+      if (state.revision === null || !canApplySaved(state)) return false;
+      const requestedRevision = state.revision;
       state.pending = true;
       state.providerOperationFailed = false;
       state.errorCode = null;
@@ -564,9 +589,19 @@
       emit();
       try {
         await rpc.call({
-          type: 'firefox.activation.apply', expectedRevision: state.revision,
+          type: 'firefox.activation.apply', expectedRevision: requestedRevision,
         });
         await loadNow();
+        const current = state.configuration;
+        if (current.savedRevision !== requestedRevision || state.revision !== requestedRevision) {
+          state.errorCode = 'SAVED_REVISION_CHANGED';
+          return false;
+        }
+        if (!current.active || !current.effectiveId || current.pending ||
+            current.blocked || current.applying) {
+          state.errorCode = 'APPLY_UNCONFIRMED';
+          return false;
+        }
         state.notice = 'APPLIED';
         return true;
       } catch (error) {
@@ -613,7 +648,7 @@
 
     }
 
-    async function providerUpdateAction(type, notice) {
+    async function providerUpdateAction(type, notice, useRulistFallback = false) {
 
       if (state.pending) {
         return false;
@@ -625,10 +660,16 @@
       state.notice = null;
       emit();
       try {
-        const result = await rpc.call({type});
+        const result = await rpc.call(useRulistFallback ? {type, useRulistFallback: true} : {type});
         await loadNow();
-        state.notice = result && result.status === 'DEFERRED' ? 'UPDATE_CHECKED' :
-          result && result.status === 'INSTALLED' ? 'UPDATE_INSTALLED' : notice;
+        if (notice === 'ANTIFILTER_PREPARED') {
+          state.notice = result && result.fallback === true ? 'RULIST_PREPARED' : notice;
+        } else {
+          const outcome = result && result.status;
+          state.notice = outcome === 'INSTALLED' ? 'UPDATE_INSTALLED' :
+            outcome === 'DEFERRED' ? 'UPDATE_DEFERRED' :
+              outcome === 'UNCHANGED' ? 'UPDATE_UNCHANGED' : 'UPDATE_CHECKED';
+        }
         return true;
       } catch (error) {
         state.providerOperationFailed = true;
@@ -674,10 +715,12 @@
 
     return Object.freeze({
       refresh,
-      prepareAntifilter: () => providerUpdateAction('firefox.antifilter.prepare', 'ANTIFILTER_PREPARED'),
+      prepareAntifilter: (allow) => providerUpdateAction(
+          'firefox.antifilter.prepare', 'ANTIFILTER_PREPARED', allow === true),
       edit(dirty = true) {
 
         state.dirty = dirty;
+        if (dirty && ['APPLIED', 'SAVED'].includes(state.notice)) state.notice = null;
 
       },
       discard() {
@@ -700,10 +743,26 @@
 
   }
 
+  function updateErrorKey(category) {
+    if (['STALE', 'OLDER', 'BACKUP_FAILED', 'BACKUP_DISABLED'].includes(category)) {
+      return 'routingDataResult_' + category;
+    }
+    return category === 'CAPACITY_EXCEEDED' ? 'routingDataResult_CAPACITY' :
+      `providerUpdateError_${category}`;
+  }
+
   function providerUpdateView(state) {
 
     const update = state.providerUpdate;
     const view = {label: 'providerLifecycleUnknown', help: 'providerLifecycleUnknownHelp'};
+    // First-time preparation can fail while another source is still selected.
+    if (state.providerOperationFailed && String(state.errorCode).startsWith('ANTIFILTER_')) {
+      const help = DataStatus.issueKey(state.errorCode) || {
+        ANTIFILTER_NETWORK_FAILED: 'providerUpdateError_NETWORK_FAILED',
+        ANTIFILTER_DATA_REJECTED: 'providerUpdateError_DATASET_REJECTED',
+      }[state.errorCode] || 'providerLifecyclePreparationFailed';
+      return {label: 'providerLifecycleFailed', help};
+    }
     if (!update) return view;
     if (!update.updateConfigured) {
       return {label: 'providerUpdateStatusUnavailable', help: 'providerUpdateError_TRUST_NOT_CONFIGURED'};
@@ -712,9 +771,12 @@
       return {label: state.providerOperation === 'APPLYING' ? 'providerLifecycleApplying' : 'providerLifecycleChecking',
         help: 'providerLifecycleBusyHelp'};
     }
+    if (state.providerOperationFailed && state.configuration && state.configuration.blocked) {
+      return {label: 'unifiedBlocked', help: firstRunBlockReason(state)};
+    }
     if (state.providerOperationFailed || update.status === 'CHECK_FAILED' || update.lastCheckStatus === 'FAILED') {
       return {label: 'providerLifecycleFailed', help: update.errorCategory ?
-        `providerUpdateError_${update.errorCategory}` : 'providerLifecyclePreparationFailed'};
+        updateErrorKey(update.errorCategory) : 'providerLifecyclePreparationFailed'};
     }
     if (update.status === 'CHECKING') {
       return {label: 'providerLifecycleChecking', help: 'providerLifecycleBusyHelp'};
@@ -761,13 +823,16 @@
 
   function userErrorKey(code) {
 
+    const issue = DataStatus.issueKey(code);
+    if (issue) return issue;
     if (code === 'SELECTED_DATASET_UNAVAILABLE') return 'setupRepairSource';
     if (code === 'ANTIFILTER_PROXY_REQUIRED') return 'antifilterProxyRequired';
     if (code === 'ANTIZAPRET_PROXY_REQUIRED') return 'antizapretProxyRequired';
     if (code === 'ANTIFILTER_PREPARATION_REQUIRED') return 'antifilterPreparationRequired';
     if (code === 'ANTIZAPRET_PREPARATION_REQUIRED') return 'antizapretPreparationRequired';
     if (code === 'REQUIRED_CREDENTIAL_MISSING') return 'transferCredentialsRequired';
-    if (code === 'SAVED_REVISION_CHANGED') return 'unifiedConflict';
+    if (code === 'SAVED_REVISION_CHANGED') return 'optionsApplyConflict';
+    if (code === 'APPLY_UNCONFIRMED') return 'unifiedUnproven';
     if (code === 'PRIVATE_ACCESS_REQUIRED') return 'popupErrorPrivateAccess';
     if (code === 'PRIVATE_ACCESS_CHECK_FAILED') return 'popupErrorPrivateAccessCheck';
     if (code === 'SETTINGS_READ_ONLY' ||
@@ -907,16 +972,14 @@
 
     }
 
-    function validateRuleFields(parent) {
+    function validateRuleRow(row) {
 
-      for (const row of parent.querySelectorAll('[data-rule]')) {
-        const host = row.querySelector('[name="ruleHost"]');
-        const scope = row.querySelector('[name="ruleScope"]');
-        const route = row.querySelector('[name="ruleRoute"]');
-        host.required = route.value !== 'AUTO';
-        host.setCustomValidity(host.required && scope.value !== 'PATTERN' &&
-          host.value.includes('*') ? t('rulesHostError') : '');
-      }
+      const host = row.querySelector('[name="ruleHost"]');
+      const scope = row.querySelector('[name="ruleScope"]');
+      const route = row.querySelector('[name="ruleRoute"]');
+      host.required = route.value !== 'AUTO';
+      host.setCustomValidity(host.required && scope.value !== 'PATTERN' &&
+        host.value.includes('*') ? t('rulesHostError') : '');
 
     }
 
@@ -964,7 +1027,7 @@
           ['AUTO', 'rulesAuto'], ['PROXY', 'popupModePROXY'], ['DIRECT', 'popupModeDIRECT'],
           ['WHITELIST', 'rulesWhitelist'],
         ]);
-        const validateHost = () => validateRuleFields(parent);
+        const validateHost = () => validateRuleRow(row);
         host.addEventListener('input', validateHost);
         scope.addEventListener('change', validateHost);
         route.addEventListener('change', validateHost);
@@ -1293,6 +1356,8 @@
       if (form.elements.useProxyRulesForAntifilter.checked) {
         next.flags.useProxyRulesForAntifilter = true;
       } else delete next.flags.useProxyRulesForAntifilter;
+      if (form.elements.useRulistFallback.checked) next.flags.useRulistFallback = true;
+      else delete next.flags.useRulistFallback;
       ruleRows = Array.from(form.querySelectorAll('[data-rule]')).map((row) => ({
         host: row.querySelector('[name="ruleHost"]').value,
         scope: row.querySelector('[name="ruleScope"]').value,
@@ -1569,40 +1634,43 @@
       }
       sourceSelect.value = draft.source;
       const sourceTools = Ui.append(sourceCard, 'div', 'source-tools');
-      const sourceAvailability = Ui.appendText(sourceTools, 'span',
-          state.capabilities.providerDatasetAvailable ? t('valueAvailable') : t('valueUnavailable'),
-          `pill ${state.capabilities.providerDatasetAvailable ? 'success' : 'warning'}`);
+      const sourceAvailability = Ui.append(sourceTools, 'span');
+      const showLocalAvailability = () => {
+        const ready = state.capabilities.providerDatasetAvailable;
+        sourceAvailability.textContent = t(ready ? 'sourceRulesPresent' : 'sourceRulesMissing');
+        sourceAvailability.className = `pill ${ready ? 'success' : 'warning'}`;
+        sourceAvailability.hidden = sourceSelect.value === 'manual' ||
+          sourceSelect.value !== state.settings.source;
+      };
       const checkSource = Ui.appendText(sourceTools, 'button', t('sourceCheckButton'));
       checkSource.type = 'button';
       const sourceCheckStatus = Ui.appendText(sourceCard, 'p', '', 'muted source-check-response');
       sourceCheckStatus.setAttribute('role', 'status');
-      sourceSelect.addEventListener('change', () => {
-        sourceCheckStatus.textContent = '';
-      });
-      checkSource.addEventListener('click', async () => {
-        const source = sourceSelect.value;
-        checkSource.disabled = true;
-        sourceCheckStatus.textContent = t('sourceCheckChecking');
-        try {
-          const result = await transferRpc.call({type: 'firefox.provider.source.check', source});
-          if (sourceSelect.value === source) {
-            const prefix = source === 'antizapret-local' ? 'sourceCheckLocal_' : 'sourceCheck_';
-            sourceCheckStatus.textContent = t(prefix + result.code,
-                result.code === 'http' ? [String(result.httpStatus)] : []);
-          }
-        } catch (_error) {
-          if (sourceSelect.value === source) sourceCheckStatus.textContent = t('sourceCheck_failed');
-        } finally {
-          checkSource.disabled = false;
-        }
-      });
+      const clearSourceCheck = document.defaultView.rucbRoutingDataStatus.bindSourceCheck(
+          checkSource, sourceCheckStatus, {
+            t, selected: () => sourceSelect.value,
+            check: (source) => {
+              const request = {type: 'firefox.provider.source.check', source};
+              if (source === 'antifilter' && reserve.checked) request.useRulistFallback = true;
+              return transferRpc.call(request);
+            },
+          });
+      sourceSelect.addEventListener('change', clearSourceCheck);
       const manualHelp = Ui.appendText(automatic, 'p', t('optionsManualSourceHelp'), 'muted');
+      const serviceHelp = Ui.appendText(automatic, 'p', t('quickStartAnticensority'), 'muted');
       const antifilterHelp = Ui.appendText(automatic, 'p', t('antifilterSourceHelp'), 'muted');
+      const reserveOptions = Ui.append(automatic, 'div', 'flags');
+      const reserve = check(reserveOptions, 'rulistConsent', 'useRulistFallback',
+          draft.flags.useRulistFallback === true);
+      const reserveHelp = Ui.appendText(reserveOptions, 'p', t('rulistHelp'), 'muted');
+      reserveHelp.id = 'rulist-help';
+      reserve.setAttribute('aria-describedby', reserveHelp.id);
+      reserve.addEventListener('change', clearSourceCheck);
       const prepareAntifilter = Ui.append(automatic, 'button', 'secondary');
       prepareAntifilter.type = 'button';
       prepareAntifilter.textContent = t('antifilterPrepare');
       prepareAntifilter.disabled = state.pending;
-      prepareAntifilter.addEventListener('click', () => controller.prepareAntifilter());
+      prepareAntifilter.addEventListener('click', () => controller.prepareAntifilter(reserve.checked));
       const antizapretHelp = Ui.appendText(automatic, 'p', t('optionsAntizapretLocalHelp'), 'muted');
       const antizapretActions = Ui.append(automatic, 'div');
       const fetchAntizapret = Ui.appendText(antizapretActions, 'button', t('antizapretDownload'), 'secondary');
@@ -1655,32 +1723,39 @@
         pacFile.value = '';
         if (file) prepareAntizapret(file);
       });
+      const listOptions = Ui.append(automatic, 'div', 'flags');
+      const consent = check(listOptions, 'antifilterProxyConsent', 'useProxyRulesForAntifilter',
+          draft.flags.useProxyRulesForAntifilter === true);
+      Ui.appendText(listOptions, 'p', t('antifilterProxyHelp'), 'muted');
       const renderSourceHints = () => {
         antizapretHelp.hidden = sourceSelect.value !== 'antizapret-local';
         antizapretActions.hidden = antizapretHelp.hidden;
+        sourceProxyLabel.textContent = t(antizapretHelp.hidden ?
+          'flagUseProviderProxies' : 'flagUseAntizapretProxy');
+        serviceHelp.hidden = sourceSelect.value !== 'anticensority';
         manualHelp.hidden = sourceSelect.value !== 'manual';
         antifilterHelp.hidden = sourceSelect.value !== 'antifilter';
         prepareAntifilter.hidden = sourceSelect.value !== 'antifilter';
+        // Let users review and revoke existing consent after changing source.
+        reserveOptions.hidden = sourceSelect.value !== 'antifilter' && !reserve.checked &&
+          !state.settings.flags.useRulistFallback;
+        listOptions.hidden = sourceSelect.value !== 'antifilter' && !consent.checked &&
+          !state.settings.flags.useProxyRulesForAntifilter;
         // Availability belongs to the verified Saved source, never a new draft.
-        sourceAvailability.hidden = sourceSelect.value !== state.settings.source;
+        showLocalAvailability();
       };
-      renderSourceHints();
       sourceSelect.addEventListener('change', renderSourceHints);
       const automaticFlags = Ui.append(automatic, 'div', 'flags');
-      check(automaticFlags, 'antifilterProxyConsent', 'useProxyRulesForAntifilter',
-          draft.flags.useProxyRulesForAntifilter === true);
-      Ui.appendText(automaticFlags, 'p', t('antifilterProxyHelp'), 'muted');
-      for (const key of [
-        'useProviderProxies',
-        'ownProxiesOnlyForOwnSites',
-      ]) {
-        check(automaticFlags,
-            `flag${key[0].toUpperCase()}${key.slice(1)}`,
-            key, draft.flags[key]);
-      }
-      const nativeHelp = Ui.append(automatic, 'details', 'proxy-editor');
-      Ui.appendText(nativeHelp, 'summary', t('optionsAntizapretNativeSetup'));
-      Ui.appendText(nativeHelp, 'p', t('optionsAntizapretNativeHelp'), 'muted');
+      const useSourceProxy = check(automaticFlags, 'flagUseProviderProxies',
+          'useProviderProxies', draft.flags.useProviderProxies);
+      const sourceProxyLabel = useSourceProxy.nextElementSibling;
+      const limitOwn = check(automaticFlags, 'flagOwnProxiesOnlyForOwnSites',
+          'ownProxiesOnlyForOwnSites', draft.flags.ownProxiesOnlyForOwnSites);
+      const limitNote = Ui.appendText(automaticFlags, 'p', t('ownProxyScopeHelp'), 'muted');
+      limitNote.id = 'own-proxy-scope-help';
+      limitOwn.setAttribute('aria-describedby', limitNote.id);
+      document.defaultView.rucbRoutingDataStatus.appendAntizapretSetup(
+          automatic, document.defaultView.rucbAntizapretPac.SOURCE_URL, t);
 
       const rules = Ui.append(form, 'section', 'card section');
       rules.id = 'site-rules';
@@ -1733,29 +1808,37 @@
         Ui.appendText(
             updateCard, 'p', t('providerUpdateHelp'), 'muted',
         );
+        const listSource = (version) => update.providerKey === 'antifilter' &&
+          version && version.startsWith('rulist-') ? 'rulist' : update.providerKey;
+        const source = listSource(update.currentDatasetVersion);
+        const date = update.sourceUpdatedAt;
+        if (DataStatus.freshness({source, sourceUpdatedAt: date}) === 'OLD') {
+          Ui.appendText(updateCard, 'p', t(DataStatus.ageKey(source)), 'muted');
+        }
         const updateFacts = Ui.append(updateCard, 'dl', 'overview-facts');
-        definition(updateFacts, 'providerLifecycleName', t('antifilterCurrentSource'));
+        definition(updateFacts, 'providerLifecycleName', t(`routingDataSource_${source}`));
         definition(updateFacts, 'providerUpdateChannel', t(`providerUpdateChannel_${update.updateChannel}`));
-        definition(
-            updateFacts,
-            'providerUpdateCurrentVersion',
-            update.currentDatasetVersion || t('providerLifecycleUnknown'),
-        );
-        definition(
-            updateFacts,
-            'providerUpdateAvailableVersion',
-            update.stagedDatasetVersion || t('providerLifecycleUnknown'),
-        );
+        if (update.providerKey === 'antifilter') {
+          if (update.stagedDatasetVersion) {
+            definition(updateFacts, 'rulistStagedSource',
+                t(`routingDataSource_${listSource(update.stagedDatasetVersion)}`));
+          }
+        } else {
+          definition(updateFacts, 'providerUpdateCurrentVersion',
+              update.currentDatasetVersion || t('providerLifecycleUnknown'));
+          definition(updateFacts, 'providerUpdateAvailableVersion',
+              update.stagedDatasetVersion || t('providerLifecycleUnknown'));
+        }
         definition(
             updateFacts,
             'providerUpdateSourceDate',
             update.sourceUpdatedAt ? formatTime(update.sourceUpdatedAt) : t('providerLifecycleUnknown'),
         );
-        definition(
-            updateFacts,
-            'providerUpdateLastCheck',
-            update.lastCheckAt ? formatTime(update.lastCheckAt) : t('providerLifecycleUnknown'),
-        );
+        if (update.lastCheckStatus === 'FAILED' && update.lastCheckAt) {
+          definition(updateFacts, 'providerUpdateLastCheck', formatTime(update.lastCheckAt));
+        }
+        definition(updateFacts, 'routingDataLastCheck', update.lastSuccessfulCheckAt ?
+          formatTime(update.lastSuccessfulCheckAt) : t('providerLifecycleUnknown'));
         const lastCheckKeys = {
           NEVER: 'providerLifecycleUnknown', CHECKING: 'providerLifecycleChecking',
           STAGED: 'providerLifecyclePrepared', UNCHANGED: 'providerLifecycleVerified',
@@ -1767,7 +1850,7 @@
           definition(
               updateFacts,
               'providerUpdateErrorCategory',
-              t(`providerUpdateError_${update.errorCategory}`),
+              t(updateErrorKey(update.errorCategory)),
           );
         }
         const updateActions = Ui.append(updateCard, 'div', 'inline-actions');
@@ -1794,7 +1877,9 @@
               'status warning',
           );
         }
-        Ui.appendText(updateCard, 'p', t('providerUpdateActiveHelp'), 'muted');
+        if (state.configuration && state.configuration.pending) {
+          Ui.appendText(updateCard, 'p', t('providerUpdateActiveHelp'), 'muted');
+        }
         const health = state.operational.health;
         const healthCard = Ui.append(maintenance, 'article', 'subsection');
         const healthHeader = Ui.append(healthCard, 'div', 'section-row');
@@ -1926,11 +2011,12 @@
       Ui.appendText(advanced, 'h2', t('optionsNavAdvanced'));
       Ui.appendText(advanced, 'p', t('optionsAdvancedHelp'), 'muted');
       const advancedFlags = Ui.append(advanced, 'div', 'flags');
-      for (const key of ['replaceDirectWithProxy', 'noDirect']) {
-        check(advancedFlags,
-            `flag${key[0].toUpperCase()}${key.slice(1)}`,
-            key, draft.flags[key]);
-      }
+      check(advancedFlags, 'flagReplaceDirectWithProxy',
+          'replaceDirectWithProxy', draft.flags.replaceDirectWithProxy);
+      const noDirect = check(advancedFlags, 'flagNoDirect', 'noDirect', draft.flags.noDirect);
+      const directNote = Ui.appendText(advancedFlags, 'p', t('noDirectHelp'), 'muted');
+      directNote.id = 'no-direct-help';
+      noDirect.setAttribute('aria-describedby', directNote.id);
 
       renderScoped(advanced, 'optionsLocalTor', 'localTor', draft.localTor);
       renderScoped(
@@ -1963,6 +2049,10 @@
       Ui.appendText(about, 'h2', t('optionsNavAbout'));
       Ui.appendText(about, 'p', t('optionsAboutHelp'), 'muted');
       Ui.appendText(about, 'p', t('permissionRestrictedSitesInfo'), 'muted');
+      const support = Ui.appendText(about, 'a', t('optionsSupportLink'));
+      support.href = transferUi.supportPage(document.documentElement.lang);
+      support.target = '_blank';
+      support.rel = 'noopener noreferrer';
       const manifest = browserApi.runtime.getManifest();
       Ui.appendText(
           about, 'p', t('optionsVersion', [manifest.version]),
@@ -2054,8 +2144,12 @@
         if (permissionRequired) {
           button('setupLater', close);
         } else if (setupStep === 'choose') {
-          const help = Ui.appendText(firstRun, 'p', t('setupSourceHelp'), 'muted');
+          const intro = Ui.append(firstRun, 'div', 'setup-choice-intro');
+          const help = Ui.appendText(intro, 'p', t('setupSourceHelp'), 'muted');
           help.id = 'first-run-source-help';
+          const connections = Ui.append(intro, 'details', 'setup-connection-help');
+          Ui.appendText(connections, 'summary', t('setupConnectionTitle'));
+          Ui.appendText(connections, 'p', t('setupConnectionHelp'), 'muted');
           const choices = Ui.append(firstRun, 'fieldset', 'setup-choice-list');
           choices.setAttribute('aria-labelledby', title.id);
           choices.setAttribute('aria-describedby', help.id);
@@ -2068,7 +2162,7 @@
             changeStep('review');
           }, true);
           next.disabled = current.pending || !setupSource;
-          for (const [source, titleKey, helpKey] of SETUP_SOURCES) {
+          for (const [source, titleKey, helpKey, hint = helpKey] of SETUP_SOURCES) {
             const label = Ui.append(choices, 'label', 'setup-choice');
             const input = Ui.append(label, 'input');
             input.type = 'radio';
@@ -2083,8 +2177,8 @@
               next.disabled = false;
             });
             const copy = Ui.append(label, 'span', 'setup-choice-copy');
-            Ui.appendText(copy, 'strong', t(titleKey));
-            Ui.appendText(copy, 'span', t(helpKey), 'muted');
+            Ui.appendText(copy, 'strong', t(source === 'manual' ? 'setupTaskManual' : titleKey));
+            Ui.appendText(copy, 'span', t(hint), 'muted');
           }
           button('setupSourceSettings', () => navigateTo('automatic-routing'));
           button('setupLater', close);
@@ -2105,12 +2199,13 @@
             hasProxyConnection: proxyCandidateCount > 0,
             antizapretPrepared: antizapretDataReady,
             antifilterPrepared: current.errorCode !== 'ANTIFILTER_PREPARATION_REQUIRED' &&
-              (antifilterPrepared || current.notice === 'ANTIFILTER_PREPARED' ||
+              (antifilterPrepared || ['ANTIFILTER_PREPARED', 'RULIST_PREPARED'].includes(current.notice) ||
                 (current.settings.source === 'antifilter' && current.capabilities.providerDatasetAvailable)),
             antifilterConsent: sourceEnabled && form.elements.useProxyRulesForAntifilter.checked,
           });
           Ui.appendText(firstRun, 'p', t('setupSourceSelected', [t(sourceTitle)]));
-          if (!antizapret || !antizapretDataReady) Ui.appendText(firstRun, 'p', t(sourceHelp));
+          const reviewHelp = antizapret && antizapretDataReady ? 'setupListHelp' : sourceHelp;
+          Ui.appendText(firstRun, 'p', t(reviewHelp));
           const privacy = Ui.append(firstRun, 'details', 'proxy-editor');
           Ui.appendText(privacy, 'summary', t('setupProxyPrivacyTitle'));
           Ui.appendText(privacy, 'p', t('setupProxyPrivacy'));
@@ -2148,7 +2243,7 @@
             });
           } else if (stage === 'prepare') {
             suggest('antifilterPreparationRequired', 'antifilterPrepare', async () => {
-              if (await controller.prepareAntifilter()) {
+              if (await controller.prepareAntifilter(form.elements.useRulistFallback.checked)) {
                 antifilterPrepared = true;
                 renderFirstRun(true);
               }
@@ -2194,31 +2289,41 @@
               Ui.appendText(firstRun, 'p', t(`unifiedCategory_${category}`), 'pill warning');
             }
           }
-          if (setupSource === 'manual') button('optionsNavSiteRules', () => navigateTo('site-rules'));
+          if (setupSource === 'manual') {
+            if (proxyCandidateCount) button('optionsNavSiteRules', () => navigateTo('site-rules'));
+            else button('optionsNavProxyConnections', () => navigateTo('proxy-connections'));
+          }
           button('setupBack', () => changeStep('choose'));
           button('setupLater', close);
         } else {
           if (seenEffectiveId !== configuration.effectiveId) siteResult = null;
           seenEffectiveId = configuration.effectiveId;
+          const help = document.defaultView.rucbRoutingDataStatus.setupGuidance({
+            result: siteResult, manual: current.settings.source === 'manual',
+            hasProxy: current.operational.diagnostics.enabledProxyCount > 0,
+            hasProxyRule: current.settings.rules.proxy.length > 0,
+          });
+          const status = {opened: 'setupSiteConfirmed', failed: 'setupSiteFailed',
+            partial: 'setupSitePartial'};
           Ui.appendText(firstRun, 'p', t('setupApplied'), 'status success');
-          Ui.appendText(firstRun, 'p', t('setupVerifyHelp'));
-          Ui.appendText(firstRun, 'p', t(siteResult === 'opened' ? 'setupSiteConfirmed' :
-            siteResult === 'failed' ? 'setupSiteFailed' : 'setupSiteUnchecked'), 'status')
+          if (!siteResult || help) Ui.appendText(firstRun, 'p', t(help || 'setupVerifyHelp'));
+          Ui.appendText(firstRun, 'p', t(status[siteResult] || 'setupSiteUnchecked'), 'status')
               .setAttribute('role', 'status');
-          if (siteResult === 'failed') {
+          const connections = help === 'setupManualConnectionHelp';
+          if (connections) {
             button('optionsNavProxyConnections', () => navigateTo('proxy-connections'), true);
+          } else if (help === 'optionsSetupSiteFailureHelp') {
+            button('optionsNavSiteRules', () => navigateTo('site-rules'), true);
           }
           if (siteResult !== 'opened') {
-            button('setupSiteOpened', () => {
-              siteResult = 'opened';
-              renderFirstRun(true);
-            }, !siteResult);
-          }
-          if (!siteResult) {
-            button('setupSiteDidNotOpen', () => {
-              siteResult = 'failed';
-              renderFirstRun(true);
-            });
+            for (const [value, key] of [['opened', 'setupSiteOpened'],
+              ['failed', 'setupSiteDidNotOpen'], ['partial', 'setupPartialAction']]) {
+              if (value === siteResult) continue;
+              button(key, () => {
+                siteResult = value;
+                renderFirstRun(true);
+              }, !siteResult && !connections && value === 'opened');
+            }
           }
           button('setupFinish', close);
         }
@@ -2234,6 +2339,9 @@
 
         Ui.clear(actions);
         actions.setAttribute('aria-label', t('unifiedActions'));
+        const configurationStatus = Ui.appendText(actions, 'p', '', 'configuration-status');
+        configurationStatus.id = 'configuration-status';
+        configurationStatus.setAttribute('role', 'status');
         const buttons = Ui.append(actions, 'div', 'form-action-buttons');
         const save = Ui.append(buttons, 'button', 'primary');
         save.type = 'submit';
@@ -2266,19 +2374,22 @@
           statusKey = 'unifiedConflict';
           statusClass = 'status warning';
         } else if (state.notice === 'SAVED') {
-          statusKey = state.configuration && state.configuration.active ? 'unifiedSavedActive' : 'optionsSaved';
+          statusKey = state.configuration.active && state.configuration.pending ? 'unifiedSavedActive' : 'optionsSaved';
           statusClass = 'status success';
         } else if (state.notice === 'APPLIED') {
           statusKey = 'optionsApplied';
           statusClass = 'status success';
-        } else if (state.notice === 'ANTIFILTER_PREPARED') {
-          statusKey = 'antifilterPrepared';
+        } else if (['ANTIFILTER_PREPARED', 'RULIST_PREPARED'].includes(state.notice)) {
+          statusKey = state.notice === 'RULIST_PREPARED' ? 'rulistPrepared' : 'antifilterPrepared';
           statusClass = 'status success';
-        } else if (state.notice === 'UPDATE_CHECKED') {
-          statusKey = providerUpdateView(state).help;
+        } else if (state.notice === 'UPDATE_DEFERRED') {
+          statusKey = 'providerUpdateDeferred';
+          statusClass = 'status warning';
+        } else if (state.notice === 'UPDATE_UNCHANGED') {
+          statusKey = 'providerUpdateUnchanged';
           statusClass = 'status success';
-        } else if (state.notice === 'UPDATE_INSTALLED') {
-          statusKey = providerUpdateView(state).help;
+        } else if (state.notice === 'UPDATE_CHECKED' || state.notice === 'UPDATE_INSTALLED') {
+          statusKey = state.notice === 'UPDATE_INSTALLED' ? 'providerUpdateInstalled' : 'providerUpdateChecked';
           statusClass = 'status success';
         } else if (!state.editable) {
           statusKey = 'optionsReadOnlyShort';
@@ -2286,12 +2397,11 @@
         }
         status = Ui.appendText(actions, 'p', t(statusKey),
             statusKey === 'optionsReady' ? 'muted technical-note' : statusClass);
-        if (state.notice === 'APPLY_FAILED_SAFE' && state.errorCode === 'REQUIRED_CREDENTIAL_MISSING') {
-          status.textContent += ` ${t('transferCredentialsRequired')}`;
+        if (state.notice === 'APPLY_FAILED_SAFE' && userErrorKey(state.errorCode) !== 'optionsErrorGeneric') {
+          status.textContent += ` ${t(userErrorKey(state.errorCode))}`;
         }
         status.setAttribute('aria-live', 'polite');
-        const configurationStatus = Ui.appendText(actions, 'p', '', 'configuration-status');
-        configurationStatus.setAttribute('role', 'status');
+        apply.setAttribute('aria-describedby', configurationStatus.id);
         const categories = state.configuration && state.configuration.pendingCategories || [];
         for (const category of categories) Ui.appendText(actions, 'span', t(`unifiedCategory_${category}`), 'pill warning');
 
@@ -2315,8 +2425,11 @@
               configuration.blocked ? 'unifiedBlocked' : configuration.active ?
                 configuration.pending ? 'unifiedPending' : 'unifiedActive' : 'unifiedInactive');
           if (current.applying && configuration.active) configurationStatus.textContent += ` ${t('unifiedPreparing')}`;
-          apply.disabled = !canApplySaved(current);
-          apply.title = current.dirty ? t('unifiedSaveFirst') : '';
+          const reason = applyBlockReason(current);
+          apply.disabled = Boolean(reason);
+          if (reason && !current.stale && !current.pending && !configuration.applying) {
+            configurationStatus.textContent += ` · ${t(reason)}`;
+          }
           save.disabled = disabled || current.stale || configuration.applying;
           save.classList.toggle('primary', current.dirty && !save.disabled);
           apply.classList.toggle('primary', !apply.disabled);
@@ -2331,10 +2444,7 @@
         state = next;
         disabled = !state.editable || state.pending;
         root.setAttribute('aria-busy', state.pending ? 'true' : 'false');
-        sourceAvailability.textContent = t(state.capabilities.providerDatasetAvailable ?
-          'valueAvailable' : 'valueUnavailable');
-        sourceAvailability.className = `pill ${state.capabilities.providerDatasetAvailable ?
-          'success' : 'warning'}`;
+        showLocalAvailability();
         renderMessages();
         renderOverview();
         renderMaintenance();
@@ -2343,17 +2453,22 @@
       };
       if (!state.dirty) baselineFields = formValues(form);
       if (state.dirty && draftFields) restoreValues(form, draftFields);
-      validateRuleFields(form);
-      form.addEventListener('input', () => {
+      renderSourceHints();
+      form.querySelectorAll('[data-rule]').forEach(validateRuleRow);
+      function recordEdit() {
+
+        const previous = controller.snapshot().notice;
         draftFields = formValues(form);
         controller.edit(JSON.stringify(draftFields) !== JSON.stringify(baselineFields));
+        if (previous && !controller.snapshot().notice) {
+          status.textContent = t('optionsReady');
+          status.className = 'muted technical-note';
+        }
         updateConfigurationActions();
-      });
-      form.addEventListener('change', () => {
-        draftFields = formValues(form);
-        controller.edit(JSON.stringify(draftFields) !== JSON.stringify(baselineFields));
-        updateConfigurationActions();
-      });
+
+      }
+      form.addEventListener('input', recordEdit);
+      form.addEventListener('change', recordEdit);
       updateConfigurationActions();
       renderOverview();
       form.addEventListener('submit', async (event) => {
@@ -2470,6 +2585,7 @@
     CANDIDATE_TYPES,
     NAV_ITEMS,
     appendDefinition,
+    applyBlockReason,
     canApplySaved,
     createController,
     credentialPayload,

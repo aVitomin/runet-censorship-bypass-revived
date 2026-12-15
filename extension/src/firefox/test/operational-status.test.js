@@ -178,10 +178,12 @@ function harness(overrides = {}) {
       },
     },
     activationSnapshot: () => activation,
+    getEffectiveId: async () => overrides.effectiveId || 'a'.repeat(64),
     async fetch(url, init) {
 
       fetchCalls += 1;
       fetchInits.push(init);
+      if (overrides.onFetch) await overrides.onFetch();
       if (overrides.fetchError) {
         throw overrides.fetchError;
       }
@@ -349,6 +351,19 @@ describe('Firefox operational status', function() {
 
   });
 
+  it('discards late results after a generation change without notifying', async function() {
+    for (const fetchError of [null, new Error('test failure')]) {
+      const options = {fetchError, onFetch: () => {
+        options.effectiveId = 'b'.repeat(64);
+      }};
+      const test = harness(options);
+      const result = await test.controller.checkHealth('https://proxy.example/path');
+      Assert.strictEqual(result.code, 'HEALTH_CHECK_SUPERSEDED');
+      Assert.strictEqual(test.notifications.length, 0);
+      Assert.strictEqual(test.fetchCalls(), 1);
+    }
+  });
+
   it('does not check health while protection is OFF', async function() {
 
     const test = harness({
@@ -499,6 +514,17 @@ describe('Firefox operational status', function() {
 
   });
 
+  it('does not move the site failure badge to another tab or generation', async function() {
+    const first = harness({fetchError: new Error('test failure')});
+    await first.controller.checkHealth('https://proxy.example/');
+    for (const [url, id] of [['https://other.example', 'a'], ['https://proxy.example', 'b']]) {
+      const test = harness({stored: first.stored, effectiveId: id.repeat(64)});
+      await test.controller.refreshToolbar({tab: {id: 8, url, active: true}});
+      Assert.strictEqual(test.actionCalls.find((call) => call.method === 'setBadgeText').params.text, 'P');
+      Assert.strictEqual(test.fetchCalls(), 0);
+    }
+  });
+
   it('skips unused site reads but still checks live control', async function() {
     for (const [activation, health, badge] of [
       [{runtimeState: 'OFF'}, 'UNKNOWN', 'OFF'],
@@ -509,7 +535,8 @@ describe('Firefox operational status', function() {
       [{runtimeState: 'READY'}, 'ERROR', '!'],
     ]) {
       const test = harness({activation, stored: {[Operational.STORAGE_KEY]: {
-        schemaVersion: 1, health: {status: health},
+        schemaVersion: 1, health: {status: health, targetOrigin: 'https://proxy.example',
+          effectiveId: 'a'.repeat(64)},
       }}});
       await test.controller.refreshToolbar();
       Assert.strictEqual(test.siteReads(), 0);

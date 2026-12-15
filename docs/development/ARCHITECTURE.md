@@ -67,10 +67,24 @@ generations/fingerprints provide freshness across async boundaries and restarts.
 
 ### Download
 
-Validate the source before fetch and the final URL after redirects. Only HTTPS
-and loopback HTTP are allowed; URLs containing credentials are rejected. The
-deadline includes body consumption, size is limited to 16 MiB, and UTF-8 decoding
-is strict. Source URLs are tried sequentially in configured order.
+The built-in Antizapret and Anticensority PAC sources use pinned HTTPS
+addresses. Omit credentials and referrers, reject redirects and unexpected
+final URLs, and require a complete HTTP 200 response or a usable 304. A fresh
+check follows the same ordered addresses without writing data. Only the
+fallback flag and validated source time accompany a successful check.
+
+The fixed list shares a 30-second network budget including body reads and
+conditional recovery. Allow five seconds without progress on the primary and
+the first Antizapret mirror. Its three older endpoints each get two seconds
+without progress. The raw GitHub mirror can use the remaining budget.
+Downloads are limited to 16 MiB and strict UTF-8. Before hashing, check the
+known entry declaration and parse the provider's expected data. These static
+checks do not guarantee runtime behavior or authenticate the author's code.
+Store the Anticensority revision separately from HTTP cache validators.
+
+Custom PACs retain ordered user-defined addresses and per-address deadlines.
+A custom check contacts only the first address. Validate the requested and
+final URLs, allowing HTTPS or loopback HTTP without URL credentials.
 
 ### Store
 
@@ -80,12 +94,24 @@ non-destructive artifact migration succeeds.
 
 The raw cache binds the provider key, type and ordered URL list by a local
 digest. Reusing an imported key does not authorize a different source. Older
-custom caches without proof of that list require a fresh download. A fixed
-built-in endpoint or the separately verified local file can retain its original
-identity. A conditional 304 requires matching validators and a readable,
-hash-verified body. If that body is missing or corrupt, the existing operation
-may retry once at the same endpoint without validators. Save and import do
-not contact the source.
+custom caches without proof of that list require a fresh download. The fixed
+PAC digest also binds the validation policy. A legacy online PAC must pass a
+new full download before a fresh Apply or conditional reuse. Recovery keeps
+the already verified Effective generation. Local files keep their identity.
+A conditional 304 requires matching validators and a readable, hash-verified
+body. If that body is missing or corrupt, retry the same address once without
+validators. Only built-in PACs continue to subsequent pinned mirrors after
+that retry fails. Save and import do not contact the source.
+
+Antifilter has a separate [exact-host downloader](DOMAIN_SOURCE_PREFLIGHT.md#https-download-and-isolated-candidate-staging).
+Only Antifilter receives its own If-Modified-Since value. A confirmed 304 can
+reuse the verified data document and cooked PAC if their identities and
+bytes match. Repair missing raw data from the verified compact copy. Rulist
+is a separate opt-in list, with its own commit-pinned URL and date. The
+setting is independent of permission to use Proxy connections. It affects
+cache eligibility and workflow freshness without changing PAC output for
+the same input. A Saved grant cannot widen an active refresh. A saved
+revocation prevents new Rulist requests.
 
 Keep full addresses and validators in private cache metadata. General provider
 responses expose URL counts. Only the matching Options editor reads the stored
@@ -237,7 +263,12 @@ without calling `settings.set`.
 
 ## Proxy health
 
-Health binds to the exact candidate, revision, target origin and browser session.
+Health uses a single candidate, revision, target origin, Effective ID and
+browser session. The popup shows a site result only for the matching origin
+and live Effective generation. A site change does not trigger a new fetch.
+A legacy record without this binding stays neutral in the popup. An
+inconclusive transport result clears earlier success and retains the
+one-hour retry deadline.
 After startup reconstruction, checks are delayed 30 seconds. Success has a one-hour
 TTL; proxy-specific failures back off 1/5/15/30/60 minutes, then at most hourly.
 Old-session failure becomes neutral/stale pending a new check. Alarms and durable

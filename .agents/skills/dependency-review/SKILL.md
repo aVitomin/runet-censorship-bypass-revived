@@ -22,10 +22,10 @@ alone does not authorize installation, an upgrade or publication.
   transitive/optional additions and removals. Reject unexplained git/file/URL
   sources, registry/ownership changes and integrity churn.
 - Apply the [review policy](../../../AGENTS.md#hard-supply-chain-invariants).
-  Record an early decision once for the exact archive. Check the source
-  commit, publication and review times, and every affected lock slot.
-  Reassess new advisories or use outside the reviewed scope. Do not request
-  a second age waiver for an approved and fully reviewed release.
+  For early adoption record the exact archive review once. Check its source
+  commit, publication and review times and every affected lock slot. A matching
+  record permits immediate use in the reviewed scope. Reassess new advisories,
+  changed bytes, ownership or wider use.
 - For Actions, verify the full SHA against the official release and inspect the
   executable bundle/dependencies; minimize permissions and disable checkout
   credentials unless write access is required.

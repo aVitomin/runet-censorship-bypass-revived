@@ -366,7 +366,7 @@
     if (ifLegacyUseWarp) {
       warp.enabled = true;
     }
-    return {
+    return Object.assign({
       usePacScriptProxies: normalizeBoolean(
           source.usePacScriptProxies,
           normalizeBoolean(source.ifUsePacScriptProxies, true),
@@ -388,7 +388,7 @@
           false,
       ),
       noDirect: normalizeBoolean(source.noDirect, false),
-    };
+    }, source.useRulistFallback === true ? {useRulistFallback: true} : {});
 
   }
 

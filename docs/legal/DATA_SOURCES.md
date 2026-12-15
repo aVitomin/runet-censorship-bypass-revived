@@ -1,5 +1,15 @@
 # Data sources and attribution
 
+## Optional lists fetched by the browser
+
+Both browsers support the [Antifilter list](https://antifilter.download/list/domains.lst).
+With separate consent RCB can use [Rulist](https://github.com/bol-van/rulist)
+as a backup. The browser requests the latest revision of `reestr_hostname.txt`
+and downloads that exact file from GitHub if needed. The two lists can differ.
+RCB never merges them and does not bundle, mirror or redistribute either list.
+See the [source checks](../development/DOMAIN_SOURCE_PREFLIGHT.md#runtime-integration)
+and [request disclosures](../release/PRIVACY.md).
+
 ## Bundled Anticensority routing data (Firefox)
 
 This extension includes routing data generated from the Anticensority project.
@@ -31,11 +41,15 @@ the pinned commit's identity merely because it comes from the same project.
 
 ## Runtime Anticensority source refresh
 
-Firefox can refresh routing data from the fixed
+Both browsers can refresh Anticensority data from the fixed
 [GitHub Pages source](https://anticensority.github.io/generated-pac-scripts/anticensority.pac)
 and [raw GitHub fallback](https://raw.githubusercontent.com/anticensority/generated-pac-scripts/master/anticensority.pac).
-The runtime extracts the same bounded static hostname format without executing
-downloaded JavaScript. HTTPS provenance, source-date checks and locally computed
+The [shared parser](../../extension/src/shared/anticensority-source.js) checks
+the embedded update timestamp and expected data layout. The time of an HTTP
+response does not establish the age of the list. Firefox uses the static
+hostname dataset without executing downloaded JavaScript. Chromium can install
+the checked and wrapped PAC in its browser PAC engine.
+HTTPS provenance, source-date checks and locally computed
 hashes are distinct from an author signature; the separate signed update channel
 remains unconfigured. The source may contain unchanged older data, and refreshing
 it does not verify proxy availability. See the

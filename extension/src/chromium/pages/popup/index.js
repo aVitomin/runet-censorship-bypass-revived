@@ -423,6 +423,7 @@
           t('popupChooseRoutingSource'),
           'ui-button primary',
       );
+      choose.dataset.focusKey = 'choose-provider';
       choose.onclick = openFullSettings;
       ifActionAdded = true;
     } else if (primaryAction === 'apply' && !siteChangePending) {
@@ -436,6 +437,7 @@
       const candidateMissing = !(state.configuration && state.configuration.pending) &&
         draft.siteMode === 'proxy' &&
         getDraftProxyMethodCount(state) === 0;
+      applyButton.dataset.focusKey = 'apply-routing';
       applyButton.disabled = candidateMissing;
       if (candidateMissing) {
         applyButton.title = t('popupNoProxyCandidate');
@@ -460,6 +462,7 @@
           t('popupTurnOffProxy'),
           'ui-button quiet',
       );
+      clearButton.dataset.focusKey = 'turn-off';
       clearButton.className = 'ui-button quiet turn-off';
       clearButton.title = t('popupTurnOffProxyHelp');
       clearButton.onclick = clearProxy;
@@ -580,10 +583,10 @@
         if (input.disabled || !input.checked) {
           return;
         }
+        // A new rule may cover subdomains. Expose both scopes before Apply.
+        if (draft.siteMode === 'auto' && state.mode === 'auto') scopeOpen = true;
+        if (mode === 'auto') scopeOpen = false;
         draft.siteMode = mode;
-        if (mode === 'auto') {
-          scopeOpen = false;
-        }
         markDraftPending(`mode-${mode}`);
       };
       label.appendChild(input);
@@ -602,10 +605,13 @@
     if (review) description.className = 'ui-sr-only';
 
     if (draft.siteMode === 'proxy' && getDraftProxyMethodCount(state) === 0) {
+      const sourceProxy = state.routingData && state.routingData.source === 'antizapret' &&
+        state.routingData.active && draft.quickProxies.usePacScriptProxies &&
+        !(state.configuration && state.configuration.pending);
       const warning = appendText(
           card,
           'p',
-          t('popupProxyRouteNeedsMethod'),
+          t(sourceProxy ? 'popupAntizapretAuto' : 'popupProxyRouteNeedsMethod'),
           'status-message warning',
       );
       warning.id = 'popup-site-warning';
@@ -754,6 +760,7 @@
     );
     const candidateMissing = draft.siteMode === 'proxy' &&
       getDraftProxyMethodCount(state) === 0;
+    applyButton.dataset.focusKey = 'apply-site';
     applyButton.disabled = ifDisabled || candidateMissing || Boolean(confirmation);
     if (confirmation) {
       confirmation.onchange = () => {
@@ -1201,6 +1208,7 @@
     }
     const code = operation.error && operation.error.code || '';
     if (
+      code === 'ANTIFILTER_CAPACITY_EXCEEDED' ||
       code === 'PROXY_RULE_NO_CANDIDATE' ||
       code === 'PROVIDER_NOT_SELECTED' ||
       !draft.providerKey && ['apply', 'updatePac'].includes(operation.kind)
@@ -1247,6 +1255,7 @@
       latestState = result.popupState || latestState;
       lastOperation = Object.assign({kind: operation}, result);
       if (result.ok !== false) {
+        scopeOpen = false;
         draft = createDraft(latestState);
       }
     } catch (err) {
@@ -1338,6 +1347,8 @@
       return t('popupStaleOperation');
     }
     const code = operation.error && operation.error.code || '';
+    const issue = window.rucbRoutingDataStatus.issueKey(code);
+    if (issue) return t(issue);
     if (code === 'PROXY_RULE_NO_CANDIDATE') {
       return t('popupNoProxyCandidate');
     }
@@ -1361,7 +1372,10 @@
       const detail = getSafeOperationMessage(operation);
       return detail === t('popupOperationFailed') ? summary : summary + ' ' + detail;
     }
-    if (operation.previousActive === true) return t('unifiedApplyFailed');
+    if (operation.previousActive === true) {
+      const issue = operation.error && window.rucbRoutingDataStatus.issueKey(operation.error.code);
+      return t('unifiedApplyFailed') + (issue ? ' ' + t(issue) : '');
+    }
     return operation.status === 'stale' ? t('unifiedPopupConflict') : getSafeOperationMessage(operation);
 
   }
@@ -1443,6 +1457,7 @@
 
     const link = append(parent, 'a', className || 'settings-link');
     link.textContent = text;
+    link.dataset.focusKey = `options-${section}-${className || 'link'}`;
     link.href = `${chrome.runtime.getURL('pages/options/index.html')}#${section}`;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';

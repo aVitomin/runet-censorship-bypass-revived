@@ -319,6 +319,10 @@ ul:last-child {
   background: var(--ui-color-surface-subtle);
 }
 
+.source-connection > .check-row {
+  margin-top: var(--ui-space-1-5);
+}
+
 .connection-card:focus-within,
 .compact-proxy-row:focus-within,
 .connection-card:has([aria-expanded="true"]),
@@ -786,6 +790,12 @@ details.disclosure[open] > summary {
   border: 1px solid var(--ui-color-border);
   border-radius: var(--ui-radius-large);
   background: var(--ui-color-surface);
+}
+
+.source-choice-group .global-action-bar {
+  margin: 0 0 var(--ui-space-1-5);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
 }
 
 .global-action-copy {

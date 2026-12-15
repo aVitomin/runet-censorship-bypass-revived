@@ -293,6 +293,27 @@ describe('Chromium configuration transfer RPC', function() {
     });
   }
 
+  it('does not visit another custom URL while repairing an unusable 304', async function() {
+    const h = await createRuntimeHarness();
+    await h.callRpc('clearProxy');
+    const urls = ['https://first.example/src', 'https://other.example/src'];
+    const providerKey = await importChromiumCustomSource(h, urls);
+    const raw = h.createDownloadResult('function FindProxyForURL() { return "DIRECT"; }');
+    h.setDownloadResult(Object.assign({}, raw, {providerKey, url: urls[0]}));
+    Assert.equal((await h.callRpc('downloadPac')).ok, true);
+    await h.context.mv3PacArtifacts.deleteRawPacArtifact({providerKey, sha256: raw.sha256});
+    let retried;
+    h.setDownloadResult((provider, cache) => {
+      if (cache) {
+        return {ok: true, status: 'not_modified', providerKey, httpStatus: 304, url: urls[0]};
+      }
+      retried = Array.from(provider.urls);
+      return {ok: false, status: 'error', providerKey, error: {code: 'PAC_TIMEOUT'}};
+    });
+    Assert.equal((await h.callRpc('downloadPac')).ok, false);
+    Assert.deepEqual(retried, [urls[0]]);
+  });
+
   it('refetches a legacy custom cache with an unproven mirror list', async function() {
     const h = await createRuntimeHarness();
     const url = 'https://legacy.invalid/test.pac';
@@ -441,6 +462,89 @@ describe('Chromium configuration transfer RPC', function() {
     Assert.equal(lost.diagnostics.settings.effective, null);
   });
 
+  it('checks local source data offline and distinguishes missing files from manual routing', async function() {
+    const h = await createRuntimeHarness();
+    const exported = await h.callRpc('exportConfiguration');
+    const before = await h.context.mv3Effective.current();
+    for (const id of ['antizapret-local', 'manual']) {
+      exported.configuration.source = {kind: 'builtin', id};
+      const text = JSON.stringify(exported);
+      const preview = await h.callRpc('previewConfigurationImport', {text});
+      await h.callRpc('importConfiguration', {text, expectedRevision: preview.expectedRevision});
+      if (id === 'antizapret-local') {
+        const live = (await h.callRpc('exportConfiguration', {support: true})).diagnostics;
+        Assert.equal(live.sourceAvailable, true);
+        Assert.equal((await h.context.mv3Effective.current()).id, before.id);
+        await h.callRpc('clearProxy');
+      }
+      h.resetCounts();
+      const report = (await h.callRpc('exportConfiguration', {support: true})).diagnostics;
+      Assert.equal(report.active, false);
+      Assert.equal(report.settings.saved.source, id);
+      Assert.equal(report.sourceAvailable, id === 'manual');
+      const checked = await h.callRpc('checkRoutingSource', {providerKey: h.getState().currentPacProviderKey});
+      Assert.equal(checked.code, id === 'manual' ? 'manual' : 'unavailable');
+      Assert.equal(h.counts.pacDownloads, 0);
+      Assert.equal(h.counts.proxySettingsWrites, 0);
+    }
+  });
+
+  it('does not turn a nonmatching site into a new route on export, even beside a valid rule', async function() {
+    const h = await createRuntimeHarness();
+    const settings = await h.callRpc('exportConfiguration');
+    settings.configuration.routes = [];
+    settings.configuration.allowlist = [{host: 'one.example', scope: 'host', enabled: true}];
+    const text = JSON.stringify(settings);
+    for (const host of ['192.0.513...', '127.1', '*.', '*..', '[*]']) {
+      const mods = await h.callRpc('getPacMods');
+      mods.exceptions = [];
+      mods.rules = [];
+      mods.whitelist = [{pattern: host, enabled: true}, {pattern: 'One.example', enabled: true}];
+      await h.callRpc('setPacMods', {pacMods: mods});
+      const preview = await h.callRpc('previewConfigurationImport', {text});
+      Assert.equal(preview.summary.rulesChanged, 1, host);
+      const exported = await h.callRpcRaw('exportConfiguration');
+      Assert.equal(exported.ok, false, host);
+      Assert.equal(exported.error.code, 'TRANSFER_INVALID');
+    }
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+  });
+
+  it('previews valid replacements even when old rules cannot be exported', async function() {
+    const h = await createRuntimeHarness();
+    const replacement = await h.callRpc('exportConfiguration');
+    replacement.configuration.routes = [];
+    const text = JSON.stringify(replacement);
+    for (const [pattern, count] of [['*.example.test..', 1], ['*.', 1], ['one.example', Format.MAX_RULES + 1]]) {
+      const mods = await h.callRpc('getPacMods');
+      mods.exceptions = [];
+      mods.rules = Array.from({length: count}, () => ({pattern, action: 'DIRECT', enabled: true}));
+      await h.callRpc('setPacMods', {pacMods: mods});
+      const before = h.getState().savedRevision;
+      const preview = await h.callRpc('previewConfigurationImport', {text});
+      Assert.equal(preview.summary.rulesChanged, count);
+      Assert.equal(preview.expectedRevision, before);
+      Assert.equal(h.getState().savedRevision, before);
+      if (pattern === '*.example.test..') {
+        const saved = await h.callRpc('exportConfiguration');
+        Assert.equal(Format.pattern(saved.configuration.routes[0]), '*.example.test');
+      } else {
+        const bad = await h.callRpcRaw('exportConfiguration');
+        Assert.equal(bad.error.code, count > Format.MAX_RULES ? 'TRANSFER_LIMIT' : 'TRANSFER_INVALID');
+      }
+    }
+    const invalid = copy(replacement);
+    invalid.configuration.routes = Array(Format.MAX_RULES + 1).fill({
+      scope: 'host', host: 'one.example', enabled: true, mode: 'direct',
+    });
+    const blocked = await h.callRpcRaw('previewConfigurationImport', {text: JSON.stringify(invalid)});
+    Assert.equal(blocked.error.code, 'TRANSFER_LIMIT');
+    const p = await h.callRpc('previewConfigurationImport', {text});
+    await h.callRpc('importConfiguration', {text, expectedRevision: p.expectedRevision});
+    Assert.equal(h.getState().pacMods.rules.length, 0);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+  });
+
   it('omits Effective settings while Chromium proxy control is off', async function() {
     const h = await createRuntimeHarness();
     await h.callRpc('clearProxy');
@@ -534,6 +638,12 @@ describe('Chromium configuration transfer RPC', function() {
 });
 
 describe('Shared Options transfer controller', function() {
+  it('keeps Help on the canonical support page for both UI languages', function() {
+    const page = 'https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md';
+    Assert.equal(Ui.supportPage('ru'), page);
+    Assert.equal(Ui.supportPage('en'), page + '#english');
+    Assert.equal(Ui.supportPage('invalid#fragment'), page + '#english');
+  });
   for (const support of [false, true]) {
     const kind = support ? 'support' : 'settings';
     const failure = support ? 'TRANSFER_SUPPORT_EXPORT_FAILED' : 'TRANSFER_SETTINGS_EXPORT_FAILED';

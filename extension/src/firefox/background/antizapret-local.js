@@ -14,8 +14,7 @@
     artifactSha256: 'fb194cb34c6a0d33b9842bf306dd93f0c54847c773e7fd412fb5249d70d53d93',
   });
   const ASSET = 'provider-data/antizapret-local.json';
-  const {MAX_BYTES, ipv4, parsePac, invalidPac} = Parser;
-  const SOURCE_URL = 'https://p.thenewone.lol:8443/proxy.pac';
+  const {SOURCE_URL, MAX_BYTES, ipv4, parsePac, invalidPac} = Parser;
   const RESULTS = Object.freeze({DIRECT: 'DIRECT', PROXY: 'PROXY', BLOCK: 'BLOCK'});
 
   function isIdentity(value) {

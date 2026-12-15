@@ -28,7 +28,7 @@
 
   }
 
-  function fromState(state) {
+  function projectSaved(state) {
 
     const mods = Mods.normalizePacMods(state.pacMods);
     const profile = (value, kind, index) => ({name: `${kind}-${index + 1}`, kind,
@@ -54,18 +54,50 @@
     // export them or arbitrary labels/notes; the receiver explicitly chooses a source.
     const source = selected ? {kind: 'builtin', id: selected} :
       {kind: state.currentPacProviderKey ? 'omitted' : 'none'};
-    const routes = mods.exceptions.map((rule) =>
-      Format.fromPattern(rule.pattern, rule.action.toLowerCase(), rule.enabled));
-    routes.push(...mods.rules.map((rule) =>
-      Format.fromPattern(rule.pattern, rule.action.toLowerCase(), rule.enabled)));
-    return Format.configuration({routes,
-      allowlist: mods.whitelist.map((rule) => Format.fromPattern(rule.pattern, null, rule.enabled)),
+    // Split the scope before stripping trailing dots, exactly as the PAC
+    // does. An empty domain must never turn into the global "*" rule.
+    const projectRule = (rule) => {
+      const row = Format.fromPattern(rule.pattern.trim().toLowerCase(),
+          rule.action && rule.action.toLowerCase(), rule.enabled);
+      row.host = row.host.replace(/\.+$/, '');
+      if (row.scope === 'host' && row.host.includes(':')) {
+        row.host = row.host.replace(/^\[(.*)\]$/, '$1');
+      }
+      return row;
+    };
+    const projected = {routes: mods.exceptions.concat(mods.rules).map(projectRule),
+      allowlist: mods.whitelist.map(projectRule),
       proxies, routing: {providerProxies: mods.usePacScriptProxies,
         useProxyRulesForAntifilter: mods.useProxyRulesForAntifilter === true,
         proxyAuthentication: !state.proxyAuth || state.proxyAuth.enabled !== false,
         ownProxiesOnlyForOwnSites: mods.ownProxiesOnlyForOwnSites,
         replaceDirectWithProxy: mods.replaceDirectWithProxy, noDirect: mods.noDirect},
-      source, ui: {language: ['ru', 'en'].includes(state.uiLanguage) ? state.uiLanguage : 'auto'}});
+      source, ui: {language: ['ru', 'en'].includes(state.uiLanguage) ? state.uiLanguage : 'auto'}};
+    if (!projected.routing.useProxyRulesForAntifilter) {
+      delete projected.routing.useProxyRulesForAntifilter;
+    }
+    return projected;
+
+  }
+
+  function fromState(state) {
+
+    const before = projectSaved(state);
+    const portable = Format.configuration(before);
+    for (const key of ['routes', 'allowlist']) {
+      // URL parsing can expand shorthand IPv4 or transform an inert literal.
+      // Refuse to export a rule that would match a different set of hosts.
+      if (portable[key].some((row, i) => row.host !== before[key][i].host)) Format.fail();
+    }
+    return portable;
+
+  }
+
+  function preview(state, incoming, unsupported) {
+
+    // The local side of a diff may predate the portable format or exceed
+    // its limits. Only counts reach the UI. Both import and export stay strict.
+    return Format.preview(projectSaved(state), incoming, unsupported);
 
   }
 
@@ -133,6 +165,6 @@
 
   }
 
-  return Object.freeze({fromState, toPatch, supportSettings});
+  return Object.freeze({fromState, preview, toPatch, supportSettings});
 
 });

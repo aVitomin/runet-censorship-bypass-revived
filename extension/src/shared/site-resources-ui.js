@@ -14,6 +14,9 @@
     let lastPhase = '';
     let noticeKey = '';
     const selection = new Set();
+    const hiddenHosts = new Set();
+    const visibleSelection = () => Array.from(selection).filter((item) => !hiddenHosts.has(item));
+    let filterButton = null;
     const append = (parent, tag, text = '', className = '') => {
       const node = doc.createElement(tag);
       node.textContent = text;
@@ -92,6 +95,8 @@
       snapshot = null;
       prerequisite.textContent = '';
       selection.clear();
+      hiddenHosts.clear();
+      filterButton = null;
       results.replaceChildren();
       saveButton = null;
     }
@@ -152,7 +157,10 @@
       reload.disabled = busy || !active;
       clear.disabled = busy || clear.hidden;
       settings.disabled = busy;
-      if (saveButton) saveButton.disabled = busy || !snapshot || !snapshot.canProxy || !selection.size;
+      if (filterButton) filterButton.disabled = busy;
+      if (saveButton) {
+        saveButton.disabled = busy || !snapshot || !snapshot.canProxy || !visibleSelection().length;
+      }
       const needsConnection = snapshot && !snapshot.canProxy;
       if (controls.children[0] !== (needsConnection ? settings : start)) {
         // Keep keyboard order aligned with the next step without replacing the results.
@@ -265,7 +273,30 @@
         prerequisite.textContent = t('resourcesProxyRequired');
         heading.setAttribute('aria-describedby', prerequisite.id);
       }
+      const failedCount = view.rows.filter((row) => row.failures > 0).length;
+      if (failedCount && failedCount < view.rows.length) {
+        const tools = append(results, 'div', '', 'resource-filter');
+        filterButton = button(tools, t('resourcesOnlyErrors'), () => {
+          if (busy) return;
+          const errorsOnly = !hiddenHosts.size;
+          hiddenHosts.clear();
+          view.rows.forEach((row, index) => {
+            const hidden = errorsOnly && !row.failures;
+            body.children[index].hidden = hidden;
+            if (hidden) hiddenHosts.add(row.host);
+          });
+          filterButton.setAttribute('aria-pressed', String(errorsOnly));
+          summary.textContent = errorsOnly ?
+            t('resourcesFiltered', [String(failedCount), String(view.rows.length)]) : '';
+          updateControls();
+        });
+        filterButton.setAttribute('aria-pressed', 'false');
+        filterButton.setAttribute('aria-controls', 'resource-table');
+        const summary = append(tools, 'span', '', 'resource-note');
+        summary.setAttribute('role', 'status');
+      }
       const table = append(results, 'table', '', 'resource-table');
+      table.id = 'resource-table';
       const columns = append(append(table, 'thead'), 'tr');
       append(columns, 'th', t('resourcesDomainColumn')).setAttribute('scope', 'col');
       for (const key of ['resourcesRequestsColumn', 'resourcesFailuresColumn']) {
@@ -308,7 +339,9 @@
     async function save() {
       if (busy || !snapshot || !capture || capture.snapshot().phase !== 'STOPPED') return;
       const current = capture;
-      const selected = Array.from(selection);
+      // Keep choices when toggling the filter but commit only visible rows.
+      const selected = visibleSelection();
+      if (!selected.length) return;
       const previous = doc.activeElement;
       const restore = previous === saveButton;
       let next = stop;

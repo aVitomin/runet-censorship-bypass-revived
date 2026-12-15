@@ -2,8 +2,8 @@
 
 function createDomainStreamImporter(codec, policy) {
   const LIMITS = Object.freeze({sourceBytes: 64 * 1024 * 1024,
-    chunkBytes: 1024 * 1024, lineBytes: 4096, lines: 2500000,
-    runRecords: 8192, pageRecords: 128});
+    chunkBytes: 1024 * 1024, lineBytes: 4096, lines: codec.MAX_RULES + 100000,
+    runRecords: 8192, pageRecords: 512});
   const ROW_ERRORS = ['NON_HOST_SYNTAX', 'INVALID_DNS_HOSTNAME', 'IP_OR_PUBLIC_SUFFIX'];
   function fail(code) {
     const error = new Error(code);

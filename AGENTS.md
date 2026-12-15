@@ -68,10 +68,10 @@ Language cleanup must not rename stored keys, change stable APIs or alter behavi
   its Gulp rules exclude tests and scoped instructions.
   Shared modules have target-specific copy rules; Firefox uses explicit Gulp
   allowlists. Do not broaden package globs or assume identical package contents.
-- For user-facing copy, lead with what the reader can do. Match the labels in
-  the released or changed UI and explain a failure with a useful next action.
-  Review Russian and English independently for natural wording. Check both
-  locale catalogs for each affected target and keep identifiers and placeholders.
+- For interface work, follow the [user task](docs/development/DESIGN.md#user-tasks)
+  from the actual entry point to an observable result. Make the current state,
+  scope, next action and recovery clear. Match released or changed labels.
+  Check affected Russian and English strings in context and preserve placeholders.
 - Build output, `dist`, `node_modules`, coverage, archives, profiles, logs,
   `.tmp`, and `.local` are generated/local-only. Do not broadly inspect
   minified vendor files or recreate the removed nested Options package.
@@ -93,12 +93,14 @@ A satisfactory review of an established package's exact release permits
 immediate use. For early adoption, record the version, integrity and evidence
 once in [the review list](scripts/reviewed-dependencies.json). Reuse it for
 unchanged bytes in the same scope. A different version, source, digest or
-use requires a new decision. Leave expired records in Git history.
+use requires a new decision. Remove retired entries from the active list.
+The record for a still-selected archive does not expire by age.
 
-Without a matching review, CI uses a 168-hour fallback from registry
-publication. This does not delay Dependabot proposals. Age alone never proves
-safety. Stop on unresolved risk even after the time window. A bot proposal or
-a complete record cannot replace a maintainer's review of the evidence.
+The 168-hour fallback applies only to newly selected npm releases without
+matching review records. CI counts from registry publication. It does not
+delay Dependabot proposals, reviewed updates or unrelated work. A proposal,
+a passing time check or a complete record cannot replace human review. Stop
+on unresolved risk regardless of age.
 
 Verify registry/source identity, license, ownership, lifecycle scripts,
 integrity, and the complete lock delta before installation. Reject unexplained non-registry sources or integrity/ownership
@@ -143,22 +145,18 @@ credentials disabled unless write access is required. Never run
 
 ## Select checks once
 
-Plan one integrated gate after related edits. Record the source SHA, relevant
-input changes, command, exit status and evidence path. Reuse passing evidence
-only while its inputs and environment remain applicable; identify the original
-run instead of claiming a new one. Documentation or instruction edits alone do
-not invalidate unchanged runtime tests. Release artifact/source hashes and the
-required trusted-main CI must still match the final release commit.
+Choose checks by the failure a change can introduce. Trace shared consumers.
+Run the applicable final gate once after related edits. Reuse earlier results
+for unchanged relevant inputs and environments. A new task, unrelated edit
+or prose change alone does not require rerunning a suite. Record the source,
+command, result and evidence. The final artifacts and required trusted-main CI
+must still match the release commit.
 
-For timeout-only failures, inspect the failed case and machine load before
-retrying. A justified process-local test timeout may accommodate a slow host;
-do not change product timeouts, skip assertions, or repeat whole suites without
-a diagnosed reason. Preserve the failed and successful results.
-
-Focused commands are optional development feedback; a final local gate is the
-completion evidence. Do not repeat a focused command after an unchanged final
-gate that already includes it. See `docs/development/TESTING.md` only when the
-detailed command or browser-QA matrix is needed.
+For real browser behavior use [Browser QA](docs/development/TESTING.md#browser-qa).
+Apply the [upgrade decision](docs/development/TESTING.md#existing-profiles-and-upgrades)
+before installing a previous release. On timeout, check the failed case
+and host load before retrying. Adjust a test process timeout only for a
+diagnosed cause. Preserve failed evidence, assertions and product timeouts.
 
 Run commands from the repository root in PowerShell after setting:
 
@@ -211,8 +209,7 @@ The docs gate includes new, non-ignored files without staging.
 
 Before handoff, review the complete relevant diff, run the applicable final
 gate, and confirm no generated/profile/secret material is staged or packaged.
-Summarize changed files, security/routing impact, each check and exit status,
-failures/blockers, browser gaps, generated artifacts, and final
-`git status --short`. Keep successful logs summarized; retain full command
-output in the transcript and quote enough failure output to diagnose it. If a
-required gate cannot run, report the work incomplete and name the blocker.
+Lead with the result and material limits. Group successful checks and link
+the relevant evidence. Include outstanding risk, failed checks and the next
+decision when applicable. Keep raw logs private. If a required check cannot
+run, name the gap and its effect on the conclusion.

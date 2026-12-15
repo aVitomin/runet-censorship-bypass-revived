@@ -84,7 +84,7 @@
 
       function canonicalHttpsSource(value, providerKey) {
 
-        if (value && value.sourceId === 'antifilter-domains') {
+        if (value && ['antifilter-domains', 'rulist-domains'].includes(value.sourceId)) {
           if (providerKey !== 'antifilter' || !Antifilter) {
             throw storeError('INVALID_HTTPS_SOURCE');
           }
@@ -108,7 +108,7 @@
             left.sourceSha256 !== right.sourceSha256 || left.updatedAt !== right.updatedAt) {
           return false;
         }
-        if (left.sourceId !== 'antifilter-domains') return true;
+        if (left.sourceId === 'anticensority-pac') return true;
         try {
           const expected = canonicalHttpsSource(left, 'antifilter');
           const actual = canonicalHttpsSource(right, 'antifilter');
@@ -1227,14 +1227,15 @@
             let snapshot;
             try {
               const bytes = input && input.artifactBytes;
-              if (bytes && bytes.byteLength > Dataset.LIMITS.MAX_ARTIFACT_BYTES) {
+              const envelope = structuredClone(input && input.envelope);
+              if (bytes && bytes.byteLength > Dataset.artifactByteLimit(envelope)) {
                 throw storeError('ARTIFACT_TOO_LARGE');
               }
               snapshot = {
-                envelope: structuredClone(input && input.envelope),
+                envelope,
                 artifactBytes: copyBytes(bytes),
                 source: canonicalHttpsSource(input && input.source,
-                    input && input.envelope && input.envelope.providerKey),
+                    envelope && envelope.providerKey),
               };
             } catch (error) {
               return Promise.resolve(rejection(error.code || 'INVALID_HTTPS_SOURCE'));

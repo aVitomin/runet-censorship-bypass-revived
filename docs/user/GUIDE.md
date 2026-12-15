@@ -10,6 +10,20 @@
 
 ## Первый запуск
 
+**Нет своего прокси?** В Chromium выберите онлайн-источник **Antizapret**.
+Если он доступен и маршруты источника включены, достаточно режима **Авто**.
+Переключать сайт на **Через прокси** для этого не нужно.
+
+**Хотите сами выбирать сайты?** В мастере нажмите **Выбирать сайты вручную**
+(в 1.3.0 — **Только мои правила и подключения**). Для режима **Через прокси**
+[настройте подключение](#добавить-свой-прокси), сохраните и примените настройки.
+Затем [выберите сайт в панели](#выбрать-маршрут-сайта).
+
+**Что такое своё подключение?** Подойдёт готовый прокси, адрес и порт которого
+вы знаете, или запущенная на компьютере программа с локальным прокси.
+Свой сервер создавать не обязательно. Источник задаёт правила выбора сайтов.
+Подключение определяет, через что пойдёт запрос.
+
 ### Chromium
 
 1. Нажмите значок расширения и откройте **Настройки → Обзор**. В мастере выберите
@@ -17,18 +31,21 @@
    **Продолжить**. Дополнительные источники можно настроить в разделе
    **Источник правил**.
 2. Проверьте требования выбранного источника.
-   - **Antizapret** может использовать прокси этого провайдера для подходящих
-     сайтов. Если прокси источника включены, свой сервер добавлять не нужно.
-     Если выключены, включите их или настройте свой прокси и правила.
+   - **Antizapret** может использовать прокси самого сервиса. Если этот способ
+     выключен, откройте **Прокси-подключения**, включите **Использовать маршруты
+     источника** (в 1.3.0 — **Использовать прокси от источника**) и сохраните настройки.
    - Если хотите открывать сайты из списка **Anticensority** через прокси,
      запустите совместимую локальную службу, например Tor. Чтобы использовать
      свой прокси, добавьте собственные правила.
-   - **Antifilter** даёт список точных имён сайтов. [Настройте подключение](#добавить-свой-прокси)
-     и включите **Использовать подключения для правил «Через прокси» на сайтах из списка Antifilter**.
+   - **Antifilter** даёт список точных имён сайтов. [Настройте подключение](#добавить-свой-прокси).
+     В **Прокси-подключениях** включите **Использовать маршруты источника**
+     и **Использовать подключения для правил «Через прокси» на сайтах из списка Antifilter**.
      Если списка ещё нет, расширение загрузит его при применении.
-   - **Только мои правила и подключения** подходит для ручного выбора сайтов.
-     Для правила **Через прокси** нужно включённое подключение.
-3. Сохраните изменения и нажмите **Применить**. Новые правила начнут действовать после применения.
+   - **Выбирать сайты вручную** подходит для отдельных сайтов.
+     Для правила **Напрямую** прокси не требуется.
+3. Сохраните настройки. Проверьте выбранный источник и другие сохранённые изменения.
+   Если маршрутизация выключена, нажмите **Применить и включить**. В мастере
+   и при включённой маршрутизации кнопка называется **Применить**.
 
 ### Firefox
 
@@ -40,15 +57,17 @@
      Нажмите **Загрузить правила Antizapret**. Если сервер не выдаёт файл с
      вашего подключения, нажмите **Импортировать PAC-файл** и выберите
      поддерживаемый файл Antizapret до 2 МиБ. Включите своё прокси-подключение
-     и параметр **Использовать прокси провайдера**. В этом режиме **Авто** направляет публичные домены через
-     ваш прокси, в том числе домены вне списка. Для исключения добавьте правило
+     и параметр **Использовать мой прокси для правил Antizapret**
+     (в 1.3.0 — **Использовать прокси провайдера**). В режиме **Авто**
+     через ваш прокси идут и публичные домены вне списка. Для исключения добавьте правило
      **Напрямую**.
    - Для прокси-маршрутов **Anticensority** запустите совместимую службу,
      например Tor, и подтвердите её запуск.
-   - Для **Antifilter** нажмите **Загрузить список Antifilter**.
-     [Настройте подключение](#добавить-свой-прокси) и включите
-     **Использовать подключения для правил «Через прокси» на сайтах из списка Antifilter**.
-   - Для собственных правил выберите **Только мои правила и подключения**.
+   - **Antifilter** поставляет список без прокси. Нажмите **Загрузить список Antifilter**.
+     [Настройте подключение](#добавить-свой-прокси). В разделе **Источник правил**
+     включите **Использовать маршруты источника** (в 1.3.0 — **Использовать прокси провайдера**)
+     и **Использовать подключения для правил «Через прокси» на сайтах из списка Antifilter**.
+   - Для собственных правил выберите **Выбирать сайты вручную**.
 3. Сохраните настройки и нажмите **Применить**. Загрузка и импорт Antizapret
    подготавливают правила. Пока идёт загрузка, можно менять настройки или
    выключить маршрутизацию. Только **Применить** переключает действующую
@@ -58,30 +77,77 @@
 
 ### Добавить свой прокси
 
+Если используете Tor, Tor Browser или WARP в режиме локального прокси, запустите
+программу. В Chromium откройте **Прокси-подключения**, в Firefox — **Дополнительно**.
+Включите использование программы для правил **Через прокси**, сохраните и
+примените настройки. Для Antifilter дополнительно разрешите использовать
+подключения для списка. Вводить тот же адрес второй раз не нужно.
+
+Если у вас есть адрес и порт отдельного сервера, выполните следующие шаги.
+
 1. В настройках откройте **Прокси-подключения**. В Chromium нажмите
    **Добавить пользовательский прокси-сервер**, в Firefox — **Добавить свой прокси**.
 2. Укажите тип прокси, хост и порт. Если сервер требует авторизации, введите
    данные для этого прокси. Включите **Использовать для правил «Через прокси»**
    и сохраните подключение.
-3. Проверьте остальные сохранённые изменения и нажмите **Применить**.
+3. Если в Chromium появилась кнопка **Выбрать источник**, нажмите её и выберите
+   источник правил. Для ручной настройки подходит **Только мои правила и подключения**.
+   Проверьте все сохранённые изменения и нажмите **Применить** или **Применить и включить**.
    Чтобы использовать подключение на одном сайте, [выберите маршрут в панели](#выбрать-маршрут-сайта).
 
 ### Antizapret через настройки браузера
 
-Если хотите использовать исходный PAC Antizapret, отключите маршрутизацию
-в RCB и укажите `https://p.thenewone.lol:8443/proxy.pac` в системных настройках
-прокси Chromium или в настройках соединения Firefox. Доступ к файлу зависит от IP-адреса вашего подключения. Если текущая сеть или VPN не даёт доступа,
-проверьте подключение либо выберите другой источник в расширении. Правила
-RCB действуют только при включённой маршрутизации в расширении.
+Чтобы использовать исходный PAC АнтиЗапрета, выключите маршрутизацию RCB.
+Скопируйте адрес `https://p.thenewone.lol:8443/proxy.pac`. С версии 1.3.1 он
+также доступен в настройках RCB под надписью **Настроить Antizapret отдельно
+в браузере**. В Firefox вставьте адрес в поле автоматической настройки прокси.
+Chromium использует системную настройку, которая может затронуть и другие программы.
+
+АнтиЗапрет рассчитан на подключения через российских провайдеров. При HTTP 403
+проверьте, через какую сеть или VPN браузер обращается к источнику.
+Правила сайтов RCB действуют только при включённой маршрутизации расширения.
 [Официальная инструкция Antizapret](https://antizapret.prostovpn.org/).
 
 ### Проверка источника и локальный PAC
 
-В разделе **Источник правил** нажмите **Проверить источник**. Если сетевой источник недоступен, расширение покажет причину ошибки или HTTP-код. В Chromium проверяется
-первый адрес. Действующие правила сохраняются. Обновление базы
-и применение настроек остаются отдельными действиями.
-Для Antizapret в Firefox проверка показывает, готовы ли правила в расширении.
-Чтобы обратиться к серверу источника, нажмите **Загрузить правила Antizapret**.
+В разделе **Источник правил** нажмите **Проверить источник**. Кнопка
+проверяет данные. Маршрутизация остаётся прежней. Соединение через прокси
+проверяется отдельно. При ошибке запишите сообщение или HTTP-код.
+
+- **Antizapret в Chromium и Anticensority в обоих браузерах.** Если основной
+  адрес не отвечает, RCB может получить правила с резервного. С версии 1.3.1
+  в результате проверки видно, когда помог резерв. В Chromium 1.3.0 проверка
+  обращается только к первому адресу. Для пользовательского PAC проверяется
+  только первый адрес и в новой версии.
+- **Antizapret в Firefox.** Проверка показывает, есть ли готовые правила на
+  этом устройстве. Для обращения к серверу нажмите **Загрузить правила Antizapret**.
+- **Anticensority.** Сверьте дату списка. Даже если проверка прошла сегодня,
+  поставщик мог вернуть старые правила. Если нужного сайта в списке нет,
+  настройте подключение и выберите для этого сайта **Через прокси**.
+- **Antifilter.** Если список слишком велик для вашей версии RCB, проверьте
+  обновления расширения. Смена прокси не уменьшит список. При ошибке загрузки
+  RCB не заменяет прежние правила неполным списком.
+
+**Резерв Antifilter в 1.3.1.** Для этого списка резерв по умолчанию выключен.
+Выберите Antifilter и включите
+**Использовать Rulist как резерв для Antifilter**. В Chromium нажмите
+**Источник правил → Резерв Rulist**. В Firefox флажок находится рядом с
+кнопкой загрузки списка. Для разовой проверки в Firefox достаточно отметить
+флажок и нажать **Проверить источник**. Для последующих обновлений сохраните
+настройки. Если маршрутизация уже работает, проверьте остальные изменения
+перед тем, как нажать **Применить**.
+
+RCB сначала проверяет Antifilter. Если он недоступен или данным больше
+7 дней, с вашего разрешения RCB проверит Rulist на GitHub. Состав сайтов
+может отличаться. RCB использует один список и ваши прежние подключения.
+Список старше 14 дней или старее уже проверенной копии RCB не примет.
+При следующей проверке RCB снова начнёт с Antifilter. Снимите флажок
+и сохраните настройки, чтобы прекратить новые запросы к Rulist.
+
+В панели расширения есть два поля — **Дата данных источника** и **Успешная проверка**.
+Если список не изменился, RCB может проверить локальную копию без повторного
+скачивания всего файла. Дата данных при этом останется прежней. Отключение
+резерва само по себе не стирает ранее загруженные правила.
 
 В Chromium откройте **Источник правил**. В разделе **Антизапрет (локальный файл)**
 найдите **Импортировать доверенный PAC-файл Антизапрета** и выберите файл
@@ -112,6 +178,17 @@ PAC для выбора маршрута, поэтому используйте 
 режим сайта в панели расширения и убедитесь, что страница загружается.
 В мастере можно отметить результат своей проверки.
 
+В 1.3.1 результат в панели относится только к проверенному сайту с тем же
+протоколом, хостом и портом при тех же действующих настройках. Хранится
+только последняя проверка. Если результата нет, это не означает сбой.
+**Проверить источник** проверяет данные. Доступность прокси и воспроизведение
+видео нужно проверять отдельно.
+
+В Chromium раздел **Обслуживание** повторяет проверку последнего сайта,
+для которого вы применили режим **Через прокси** из панели на вкладке.
+Одного сохранения правила в настройках недостаточно. Ответ сайта не
+показывает, какое именно подключение сработало.
+
 В Firefox откройте обычную вкладку с сайтом, для которого уже действует
 явное правило **Через прокси**. В панели расширения нажмите
 **Проверить соединение**. В разделе **Обслуживание** можно повторить проверку последнего
@@ -137,15 +214,15 @@ PAC для выбора маршрута, поэтому используйте 
 2. Выберите **Через прокси** для настроенного подключения или **Напрямую**,
    чтобы сайт обходил прокси расширения. **Авто** снимает выбранное исключение.
    Другие подходящие правила и источник по-прежнему могут направить сайт через прокси.
-3. Чтобы изменить только один хост, выберите **Только этот хост** в Chromium
-   или **Точный хост** в Firefox. Перед подтверждением сверьте область правила.
+3. Чтобы изменить только один хост, выберите **Только этот хост**
+   (в Firefox 1.3.0 — **Точный хост**). Сверьте область перед подтверждением.
 4. Нажмите **Применить** или, если маршрутизация выключена, **Применить и включить**.
    Обновите вкладку и проверьте действующий режим в панели.
 
-Если вы уже сохранили нужное правило в настройках, повторно выбирать режим
-и область не нужно. Кнопка **Применить все сохранённые изменения** включает
-и ожидающие изменения для других сайтов. Если вы ещё не проверили их,
-выберите **Проверить в настройках** и просмотрите список.
+Если в панели есть **Проверить в настройках**, сначала посмотрите, какие
+изменения ожидают применения. **Применить все сохранённые изменения** может
+включить и другие правила сайтов, новый источник или подключения.
+Если правило уже сохранено, выбирать режим и область заново не нужно.
 
 Если для сайта подходят несколько правил, приоритет у режима **Напрямую**.
 Откройте **Правила сайтов** и проверьте каждую запись. Перед удалением или
@@ -159,12 +236,32 @@ PAC для выбора маршрута, поэтому используйте 
 Firefox не принимает такой шаблон при импорте. Проверьте правила в исходном
 профиле, прежде чем переносить настройки.
 
+### Когда обычные сайты тоже идут через прокси
+
+По умолчанию собственные прокси ограничены вашими правилами. Если снять это
+ограничение, они могут использоваться даже для сайтов, для которых источник
+выбрал прямое соединение. В Firefox при отказе такого прокси сайт может
+не открыться.
+
+В разделе **Дополнительно** удаление DIRECT затрагивает даже ответ с одним
+прямым маршрутом. Без другого варианта Firefox остановит такой запрос.
+Chromium может выбрать собственный прямой маршрут. Явное правило
+**Напрямую** остаётся в силе. Для настройки одного сайта эти переключатели
+менять не нужно.
+
 ### Обновить данные маршрутизации
 
 Откройте подробности в панели или раздел **Обслуживание** в настройках.
 Дата данных относится к самой базе, время успешной проверки — к обращению
-за обновлением. Проверка источника, обновление данных и применение сохранённых
-настроек — отдельные действия.
+за обновлением. Когда маршрутизация включена, обновление использует
+действующие настройки. Отдельно примените сохранённые изменения, если они нужны.
+
+В Chromium **Проверить обновления** подготавливает данные. Кнопка
+**Обновить правила** (в 1.3.0 — **Применить обновление**) повторно проверяет
+источник и по возможности обновляет действующие правила.
+В Firefox **Обновить данные** может сразу установить проверенные правила.
+Состояние маршрутизации смотрите в **Обзоре**. Обновление самого расширения
+из магазина происходит отдельно.
 
 ### Если сайт загружается не полностью
 
@@ -178,7 +275,10 @@ Firefox не принимает такой шаблон при импорте. �
    самой страницы исключены, поэтому список может быть пустым. В списке может
    появиться хост, на который перенаправлен ресурс. Если на другой хост
    перенаправилась сама страница, начните новый сбор с конечной страницы.
-3. По числу ошибок видно, запросы к каким доменам стоит проверить. Причину и маршрут
+3. Если часть запросов завершилась ошибками, включите **Только с ошибками**
+   (с версии 1.3.1). Повторный сбор не нужен. Скрытые строки не сохранятся.
+   Отключите фильтр, чтобы снова видеть все отмеченные хосты.
+   По числу ошибок видно, запросы к каким доменам стоит проверить. Причину и маршрут
    проверяйте отдельно. Если ресурсу нужен прокси, откройте **Прокси-подключения**,
    включите нужное подключение для правил **Через прокси** и сохраните настройки.
    Вернитесь в **Ресурсы сайта**. Если доступна кнопка **Проверить ещё раз**, нажмите её.
@@ -223,43 +323,62 @@ this edition. If the labels look different, [check your extension version](INSTA
 If several rules already match a site, review them in Settings before
 changing its mode.
 
+**No proxy of your own?** In Chromium, select the online **Antizapret**
+source. Leave the site in **Auto** to use the service’s proxies when the
+service is reachable and source routes are enabled. Selecting **Proxy**
+instead requires a connection you configure.
+
+**Want to pick sites yourself?** Select **Choose sites yourself** in the
+wizard (**Only my rules and connections** in 1.3.0).
+[Enable a connection](#add-your-own-proxy) for **Proxy** rules, save and apply,
+then [set the site rule in the popup](#site-rules-and-routing-data).
+
+**What counts as your own connection?** You can use a proxy host and port
+you already have or an app that runs a proxy on your computer. You don't
+need to run your own server. A source supplies rules for choosing sites.
+A connection carries the requests.
+
 ### Chromium
 
 1. Open the extension panel and select **Settings → Overview**. In the guide, select
    a source such as Antizapret if it works on your connection. Select
    **Continue**. Open **Routing source** for the full source settings.
 2. Check what the selected source requires.
-   - **Antizapret** can use its provider's proxies for matching sites. With
-     source proxies enabled, you can start without adding your own server.
-     If source proxies are off, turn them on or set up a proxy and site rules.
+   - **Antizapret** can provide proxies for matching sites. If this is off,
+     go to **Proxy connections**, enable **Use routes from the source**
+     (**Use source-provided proxies** in 1.3.0) and save.
    - For **Anticensority** proxy routes, start a compatible local service such
      as Tor. Use your own site rules with your own proxy.
-   - **Antifilter** provides an exact-host list. [Set up a connection](#add-your-own-proxy)
-     and turn on **Use the connections enabled for Proxy rules on sites in the Antifilter list**.
+   - **Antifilter** provides an exact-host list. [Set up a connection](#add-your-own-proxy).
+     Under **Proxy connections**, enable **Use routes from the source**
+     and **Use the connections enabled for Proxy rules on sites in the Antifilter list**.
      Applying the settings downloads the list if needed.
-   - **Only my rules and connections** lets you control routes with your own
-     site rules. A **Proxy** rule needs an enabled connection.
-3. Save changes and select **Apply**. Routing stays off until you apply.
+   - **Choose sites yourself** lets you set rules for individual sites.
+     A **Direct** rule does not require a proxy.
+3. Save the settings and review all pending changes. Choose **Apply and turn on**
+   when routing is off. In the setup guide and when routing is already on,
+   the button is labeled **Apply**.
 
 ### Firefox
 
 1. Open **Settings → Overview** from the extension panel. On a new installation, allow the extension
    to run in private windows. Firefox requires this for browser-wide proxy
-   settings. If Firefox closes Options, reopen it from the extension.
+   settings. If Firefox closes Settings, reopen it from the extension.
 2. Choose a source and select **Continue**.
    - **Antizapret** uses the source rules, Firefox DNS and your own proxy.
      Select **Download Antizapret rules**. If the server cannot serve the file
      on your connection, select **Import PAC file** and choose a supported
      Antizapret file up to 2 MiB. Enable your own proxy connection and turn on
-     **Use provider proxies**. In
-     this mode, **Auto** sends public domains through your proxy, including
-     domains outside the list. Add a **Direct** rule for any exception.
+     **Use my proxy for Antizapret rules** (**Use provider proxies** in
+     1.3.0). In this mode, **Auto** sends public domains through your proxy,
+     including domains outside the list. Add a **Direct** rule for exceptions.
    - For **Anticensority** proxy routes, start a compatible service such as Tor
      and confirm that it is running.
-   - For **Antifilter**, select **Download Antifilter list**.
-     [Set up a connection](#add-your-own-proxy) and turn on
-     **Use the connections enabled for Proxy rules on sites in the Antifilter list**.
-   - To set your own rules, choose **Only my rules and connections**.
+   - **Antifilter** supplies a list without proxies. Select **Download Antifilter list**.
+     [Set up a connection](#add-your-own-proxy). Under **Routing source**, enable
+     **Use routes from the source** (**Use provider proxies** in 1.3.0)
+     and **Use the connections enabled for Proxy rules on sites in the Antifilter list**.
+   - For manual rules, select **Choose sites yourself**.
 3. Save settings and select **Apply**. Downloading or importing Antizapret
    prepares the rules. You can change settings or turn routing off while the
    download runs. **Apply** switches active routing. An unavailable or
@@ -268,32 +387,73 @@ changing its mode.
 
 ### Add your own proxy
 
+If you use Tor, Tor Browser or WARP in local proxy mode, start the app. In
+Chromium, open **Proxy connections**. In Firefox, open **Advanced**. Enable
+the app for **Proxy** rules, then save and apply. Antifilter also needs
+permission to use these connections for its list. There is no need to enter
+the same address twice.
+
+If you have the host and port of a separate server, follow these steps.
+
 1. In Settings, open **Proxy connections**. Choose **Add custom proxy server**
    in Chromium or **Add own proxy** in Firefox.
 2. Enter the proxy type, host and port. Enter the proxy credentials if required.
    Enable **Use for Proxy rules** in Chromium or **Use for explicit Proxy rules**
    in Firefox. Save the connection.
-3. Review all saved changes and select **Apply**.
+3. If Chromium shows **Choose source**, select it and choose a routing source.
+   For manual routing, choose **Only my rules and connections**. Review all
+   saved changes and select **Apply** or **Apply and turn on**.
    To use this connection for a site, [set a rule in the popup](#site-rules-and-routing-data).
 
 ### Antizapret through browser settings
 
-To use the original Antizapret PAC, turn off routing in RCB and enter
-`https://p.thenewone.lol:8443/proxy.pac` in Chromium's system proxy settings
-or Firefox's connection settings. Availability depends on the IP address
-the browser uses to fetch it. If your current network or VPN cannot reach
-the PAC, check the connection or select another source in the extension.
-RCB's site rules apply when routing in the extension is enabled.
+To use the original Antizapret PAC, turn off routing in RCB. Copy
+`https://p.thenewone.lol:8443/proxy.pac`. In 1.3.1 and later you can also
+copy it from **Set up Antizapret in the browser separately** in RCB settings.
+In Firefox, paste it into **Automatic proxy configuration URL**. Chromium
+uses your system proxy settings, which can affect other apps.
+
+Antizapret is intended for connections through Russian providers. If the
+server returns HTTP 403, check which network or VPN your browser uses.
+RCB site rules apply only when routing is on in the extension.
 [Official Antizapret setup](https://antizapret.prostovpn.org/).
 
 ### Source check and local PAC
 
-Open **Routing source** and select **Check source**. For an online source,
-a failed check shows the HTTP status or the reason it failed. Chromium checks
-the first address. Active rules stay in place. Updating routing
-data and applying settings remain separate actions.
-For Antizapret in Firefox, the check shows whether rules are ready in the
-extension. Select **Download Antizapret rules** to contact the source server.
+Open **Routing source** and select **Check source**. This does not turn
+routing on or test your proxy. If the check fails, note the message or HTTP status.
+
+- **Antizapret in Chromium and Anticensority in either browser.** RCB can try
+  a backup address if the primary one is unavailable. Starting in 1.3.1 the
+  check tells you when it used a backup. Chromium 1.3.0 checks only the first
+  address. Checks for a custom PAC still use only its first address.
+- **Antizapret in Firefox.** This checks the rules already on your device.
+  Select **Download Antizapret rules** to contact the server.
+- **Anticensority.** Look at the date on the list. A check today may return
+  old rules. If a site is missing, set up a connection and select **Proxy**
+  for that site.
+- **Antifilter.** If the list is too large for your version of RCB, check
+  for an extension update. Switching proxies will not reduce the list size.
+  A failed download never replaces the previous rules with a partial list.
+
+**Antifilter backup in 1.3.1.** The backup is off by default. To allow
+a second source, select Antifilter and enable **Use Rulist as a backup for
+Antifilter**. In Chromium, go to **Routing source → Rulist backup**. In Firefox,
+the checkbox sits next to the download button. For a one-time check in Firefox,
+tick the box and select **Check source**. Save the setting for future updates.
+If routing is on, review any other pending edits before you select **Apply**.
+
+RCB tries Antifilter first. If it is unavailable or its data is over 7 days old,
+RCB can check Rulist on GitHub with your permission. The two lists may cover
+different sites. RCB uses one list at a time with the same connections.
+It rejects a backup over 14 days old or older than the verified local copy.
+The next check starts with Antifilter again. Clear the checkbox and save to
+stop further requests to Rulist.
+
+In the popup, compare the source date with the last successful check. If the
+list is unchanged, RCB can verify its local copy without downloading the full
+file again. The source date stays the same. Disabling the backup does not
+erase the rules already downloaded.
 
 In Chromium, open **Routing source**. Under **Antizapret (local file)**,
 use **Import a trusted Antizapret PAC file** and choose a supported file up to
@@ -322,6 +482,16 @@ Wait for routing to turn on, then open or reload a site covered by the source
 or one of your rules. Check its mode in the popup and confirm the page loads.
 You can record the result of your check in the setup guide.
 
+In 1.3.1 the popup shows a connection result only for the checked site
+with the same protocol, host, port and active configuration. Only the last
+check is kept. No result does not imply failure. **Check source** validates
+rule data. Check proxy connectivity and video playback separately.
+
+In Chromium, **Maintenance** repeats the check for the last site where you
+applied **Proxy** from the extension popup on that tab. Saving a rule in
+Settings alone does not set the check target. A response from the site
+does not identify the proxy used.
+
 In Firefox, open a regular tab with an active explicit **Proxy** rule for
 the site. Open the extension popup and select **Check connection**.
 Under **Maintenance**, you can retry the last target while it still qualifies.
@@ -347,14 +517,16 @@ developer telemetry or cloud synchronization.
 2. Choose **Proxy** to use an enabled connection or **Direct** to bypass the
    extension’s proxy. **Auto** removes the selected override. Other matching
    rules and the selected source can still send the site through a proxy.
-3. To change one host, select **This host only** in Chromium or **Exact host**
-   in Firefox. Check the scope before confirming.
+3. Select **This host only** (**Exact host** in Firefox 1.3.0) to change a
+   single host. Check the scope before confirming.
 4. Select **Apply** or, if routing is off, **Apply and turn on**.
    Reload the tab and check the active mode in the popup.
 
-If you saved the rule in Settings, leave the popup mode and scope unchanged.
-**Apply all saved changes** also activates pending changes for other sites.
-Select **Review in Options** first if you need to check those changes.
+If you see **Review in Settings** (**Review in Options** in 1.3.0),
+check the pending changes first.
+**Apply all saved changes** can also activate rules for other sites, a new
+source or different proxy connections. If you already saved the rule,
+leave its mode and scope unchanged.
 
 If several rules match, **Direct** takes priority. Open **Site rules** to
 review the entries individually. Before changing or removing a wildcard,
@@ -366,8 +538,24 @@ Chromium also lists imported entries in **Site rules**. The `*` pattern
 covers all sites. Edit it only in that section. Firefox does not accept
 this pattern on import. Review the original rules before transferring settings.
 
+By default your proxies are limited to your rules. Turning off that limit
+can send even sites the source routes directly through your proxy. In Firefox
+the site may stop loading if that proxy fails.
+
+In **Advanced**, removing DIRECT affects a source result even when Direct is
+the only route. With no alternative, Firefox stops that request. Chromium may
+still connect directly. Explicit **Direct** rules take precedence. Leave these
+switches at their defaults to set up a single site.
+
 Use the popup details or **Maintenance** for routing data. The source date
-and the last successful check describe different events.
+and the last successful check describe different events. An update uses
+the settings already in effect. Apply pending changes separately.
+
+In Chromium, **Check for updates** prepares data. **Update routing data**
+(**Apply update** in 1.3.0) checks the source again and updates active
+rules when possible. In Firefox,
+**Update routing data** can install verified data immediately. Check **Overview**
+for the routing status. The browser store updates the extension itself separately.
 
 ### When a page loads only partially
 
@@ -381,7 +569,10 @@ the bottom of the panel.
    own host is excluded, so the list can be empty. A resource redirect can add
    its destination host to the list. If the page itself redirects to a different
    host, start a new capture from the destination page.
-3. Failure counts show which domains to investigate. Check the cause and
+3. If some requests failed, select **Errors only** (1.3.1 and later).
+   This filters existing results. Hidden rows will not be saved. Turn the
+   filter off to see all your selections again.
+   Failure counts show which domains to investigate. Check the cause and
    route separately. If a resource needs a proxy, enable a connection for
    **Proxy** rules under **Proxy connections** and save your settings. Return
    to **Website resources**. If **Review again** is available, select it.

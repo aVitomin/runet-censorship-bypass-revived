@@ -324,21 +324,28 @@ function writeReleaseBuffers(release) {
 
 }
 
+function verifiedBuild(args, build, collect, compare) {
+
+  // A direct invocation must never package an old ignored build under a new HEAD.
+  if (args.length && (args.length !== 1 || args[0] !== '--verify-rebuild')) {
+    throw new Error('Unsupported release option. Use --verify-rebuild or no arguments.');
+  }
+  build();
+  const first = collect();
+  build();
+  compare(first, collect());
+  return first;
+
+}
+
 function main() {
 
   assertCleanTrackedTree();
-  const verifyRebuild = process.argv.slice(2).includes('--verify-rebuild');
-  if (verifyRebuild) {
-    runFirefoxBuild();
-  }
-  const first = createReleaseBuffers();
-  if (verifyRebuild) {
-    runFirefoxBuild();
-    compareReleaseBuffers(first, createReleaseBuffers());
-  }
+  const first = verifiedBuild(process.argv.slice(2), runFirefoxBuild, createReleaseBuffers,
+      compareReleaseBuffers);
   writeReleaseBuffers(first);
   console.log(JSON.stringify({
-    deterministicRebuilds: verifyRebuild ? 2 : 1,
+    deterministicRebuilds: 2,
     outputDirectory: Path.relative(REPOSITORY_ROOT, RELEASE_ROOT)
         .split(Path.sep).join('/'),
     sourceArchive: {
@@ -372,4 +379,5 @@ module.exports = Object.freeze({
   listDirectoryEntries,
   listTrackedSourceEntries,
   normalizeArchiveName,
+  verifiedBuild,
 });

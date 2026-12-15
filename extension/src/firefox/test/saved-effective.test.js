@@ -407,18 +407,24 @@ describe('Firefox Saved and Effective generations', function() {
     Assert.strictEqual(test.control.clears, 0);
   });
 
-  for (const mode of ['OFF_MANUAL', 'ACTIVE_PROVIDER_PENDING_MANUAL', 'ACTIVE_MANUAL_PENDING_PROVIDER']) {
-    it(`defers provider promotion while ${mode}, preserving source and candidate`, async function() {
-      const test = await fixture();
-      let settings = authenticatedSettings();
-      settings.source = mode === 'ACTIVE_PROVIDER_PENDING_MANUAL' ? 'anticensority' : 'manual';
-      await test.settings.replace(0, settings);
-      if (mode !== 'OFF_MANUAL') {
+  for (const [source, pending] of [
+    ['manual', null],
+    ['anticensority', 'manual'],
+    ['manual', 'anticensority'],
+    ['anticensority', 'antizapret-local'],
+    ['antizapret-local', null],
+    ['antizapret-local', 'antizapret-local'],
+  ]) {
+    it(`defers provider promotion with ${source} and pending ${pending}, preserving source and candidate`, async function() {
+      const test = await fixture({loadAntizapret: async () => Antizapret.createLookup({
+        domains: {}, patterns: {}, suffixLabels: [], short: [], ipv4: [],
+      })});
+      await test.settings.replace(0, Object.assign(authenticatedSettings(), {source}));
+      if (pending) {
         const prepared = await test.prepare(1);
         Assert.strictEqual((await test.activation.activatePrepared(prepared)).ok, true);
-        settings = authenticatedSettings('pending-password');
-        settings.source = mode === 'ACTIVE_PROVIDER_PENDING_MANUAL' ? 'manual' : 'anticensority';
-        await test.settings.replace(1, settings);
+        const saved = Object.assign(authenticatedSettings('pending-password'), {source: pending});
+        await test.settings.replace(1, saved);
       }
       const promotion = await stagedUpdate(test, {}, 'HTTPS');
       const before = structuredClone(test.values);

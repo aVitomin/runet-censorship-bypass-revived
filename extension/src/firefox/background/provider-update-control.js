@@ -7,7 +7,9 @@
     require('./provider-updater') : root.rucbFirefoxProviderUpdater;
   const sourceUpdater = typeof module === 'object' && module.exports ?
     require('./provider-source-updater') : root.rucbFirefoxProviderSourceUpdater;
-  const api = factory(updater, sourceUpdater);
+  const domainSource = typeof module === 'object' && module.exports ?
+    require('../../shared/antifilter-source') : root.rucbAntifilterSource;
+  const api = factory(updater, sourceUpdater, domainSource);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
@@ -15,7 +17,7 @@
   root.rucbFirefoxProviderUpdateControl = api;
 
 })(typeof globalThis === 'object' ? globalThis : this,
-    function(ProviderUpdater, SourceUpdater) {
+    function(ProviderUpdater, SourceUpdater, domainSource) {
 
       const STORAGE_KEY = 'firefoxMv3ProviderUpdateStatus';
       const STORAGE_SCHEMA_VERSION = 1;
@@ -43,10 +45,23 @@
         INVALID_DEPENDENCIES: 'INVALID_UPDATE_CONTROL_DEPENDENCIES',
         STATE_UNAVAILABLE: 'UPDATE_STATE_UNAVAILABLE',
         TRUST_NOT_CONFIGURED: 'UPDATE_TRUST_NOT_CONFIGURED',
+        CAPACITY: 'ANTIFILTER_CAPACITY_EXCEEDED',
+        OLDER: 'ANTIFILTER_BACKUP_OLDER',
+        STALE: 'ANTIFILTER_STALE',
+        BACKUP_FAILED: 'ANTIFILTER_BACKUP_FAILED',
+        BACKUP_DISABLED: 'ANTIFILTER_BACKUP_DISABLED',
+        ANTIFILTER_NETWORK: 'ANTIFILTER_NETWORK_FAILED',
+        ANTIFILTER_DATA: 'ANTIFILTER_DATA_REJECTED',
+        ANTIFILTER_PREPARATION: 'ANTIFILTER_PREPARATION_FAILED',
         UPDATE_FAILED: 'PROVIDER_UPDATE_FAILED',
       });
       const ERROR_CATEGORIES = Object.freeze({
         AUTHENTICATION_FAILED: 'AUTHENTICATION_FAILED',
+        CAPACITY_EXCEEDED: 'CAPACITY_EXCEEDED',
+        OLDER: 'OLDER',
+        STALE: 'STALE',
+        BACKUP_FAILED: 'BACKUP_FAILED',
+        BACKUP_DISABLED: 'BACKUP_DISABLED',
         DATASET_REJECTED: 'DATASET_REJECTED',
         NETWORK_FAILED: 'NETWORK_FAILED',
         ROLLBACK_REJECTED: 'ROLLBACK_REJECTED',
@@ -67,6 +82,9 @@
         'UPDATE_KEY_ID_MISMATCH',
       ]);
       const NETWORK_CODES = new Set([
+        'ANTIFILTER_FETCH_FAILED',
+        'ANTIFILTER_HTTP_REJECTED',
+        'ANTIFILTER_TIMEOUT',
         'SOURCE_TIMEOUT',
         'SOURCE_FETCH_FAILED',
         'SOURCE_RESPONSE_REJECTED',
@@ -243,6 +261,8 @@
         if (STORAGE_CODES.has(code)) {
           return ERROR_CATEGORIES.STORAGE_FAILED;
         }
+        if (['ANTIFILTER_QUALITY_REJECTED', 'ANTIFILTER_SIZE_REJECTED',
+          'ANTIFILTER_DATE_REJECTED'].includes(code)) return ERROR_CATEGORIES.DATASET_REJECTED;
         if (typeof code === 'string' && (
           code.includes('DATASET') || code.includes('ARTIFACT') ||
           code.includes('MANIFEST') || code.includes('PROVIDER') ||
@@ -306,6 +326,7 @@
         let state = initialState();
         let checking = false;
         let inFlight = null;
+        let pendingFallback = false;
         let updater = null;
 
         async function persistState(next) {
@@ -435,7 +456,7 @@
 
         }
 
-        async function runCheck() {
+        async function runCheck(useRulistFallback, confirmRulist) {
 
           const checkedAt = now();
           if (!configured) {
@@ -462,8 +483,14 @@
           let result;
           try {
             const productionUpdater = createProductionUpdater();
-            result = sourceConfigured ? await productionUpdater.fetchAndStage() :
-              await productionUpdater.fetchAndStage({manifestUrl: trust.manifestUrl, providerKey});
+            if (sourceConfigured) {
+              result = providerKey === 'antifilter' && useRulistFallback ?
+                await productionUpdater.fetchAndStage({useRulistFallback: true, confirmRulist}) :
+                await productionUpdater.fetchAndStage();
+            } else {
+              result = await productionUpdater.fetchAndStage({manifestUrl: trust.manifestUrl,
+                providerKey});
+            }
           } catch (_error) {
             result = {ok: false, code: 'UPDATE_REJECTED'};
           } finally {
@@ -471,7 +498,11 @@
           }
           if (!result || result.ok !== true ||
               !['STAGED', 'UNCHANGED'].includes(result.status)) {
-            const category = errorCategory(result && result.code);
+            const capacity = providerKey === 'antifilter' && result && result.code === ERRORS.CAPACITY;
+            const issue = providerKey === 'antifilter' && result &&
+              domainSource.problem(result.code);
+            const category = capacity ? ERROR_CATEGORIES.CAPACITY_EXCEEDED :
+              issue || errorCategory(result && result.code);
             await persistState({
               schemaVersion: STORAGE_SCHEMA_VERSION,
               lastCheckStatus: 'FAILED',
@@ -479,7 +510,18 @@
               lastSuccessfulCheckAt: state.lastSuccessfulCheckAt,
               lastErrorCategory: category,
             });
-            return Object.freeze({ok: false, code: ERRORS.UPDATE_FAILED});
+            let code = ERRORS.UPDATE_FAILED;
+            if (providerKey === 'antifilter') {
+              // Prepare may run before this provider is selected. Its caller
+              // must not use another provider's stored error for this attempt.
+              const causes = {
+                CAPACITY_EXCEEDED: ERRORS.CAPACITY,
+                NETWORK_FAILED: ERRORS.ANTIFILTER_NETWORK,
+                DATASET_REJECTED: ERRORS.ANTIFILTER_DATA,
+              };
+              code = causes[category] || ERRORS[issue] || ERRORS.ANTIFILTER_PREPARATION;
+            }
+            return Object.freeze({ok: false, code});
           }
           await persistState({
             schemaVersion: STORAGE_SCHEMA_VERSION,
@@ -488,14 +530,25 @@
             lastSuccessfulCheckAt: checkedAt,
             lastErrorCategory: null,
           });
-          return Object.freeze({ok: true, status: result.status});
+          const outcome = {ok: true, status: result.status};
+          if (providerKey === 'antifilter') {
+            if (result.revalidated === true) outcome.revalidated = true;
+            if (result.fallback === true) outcome.fallback = true;
+          }
+          return Object.freeze(outcome);
 
         }
 
-        function check() {
+        function check(useRulistFallback = false, confirmRulist) {
 
+          const allowed = providerKey === 'antifilter' && useRulistFallback === true;
+          const policy = allowed && (confirmRulist || 'explicit');
+          if (inFlight && pendingFallback !== policy) {
+            return Promise.resolve({ok: false, code: ERRORS.ANTIFILTER_PREPARATION});
+          }
           if (!inFlight) {
-            inFlight = runCheck().finally(() => {
+            pendingFallback = policy;
+            inFlight = runCheck(allowed, confirmRulist).finally(() => {
               inFlight = null;
             });
           }
@@ -504,6 +557,9 @@
         }
 
         async function markInstalled() {
+
+          // Installing a previous candidate must not complete a newer check.
+          if (inFlight) return publicStatus();
 
           await persistState({
             schemaVersion: STORAGE_SCHEMA_VERSION,

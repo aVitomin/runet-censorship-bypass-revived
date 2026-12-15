@@ -24,6 +24,7 @@ const EXPECTED_CHROMIUM_VERSION = Templates.contexts.chromium.storeVersion;
 const EXPECTED_CHROMIUM_VERSION_NAME = Templates.contexts.chromium.version;
 const NOTICE_SOURCES = distributionNoticeSources('chromium');
 const PACKAGE_SOURCE_COPIES = Object.freeze({
+  'background/common/anticensority-source.js': '../shared/anticensority-source.js',
   'background/common/routing-contract.js': '../shared/routing-contract.js',
   'pages/shared/popup-surface.css': '../shared/popup-surface.css',
   'pages/shared/warp-proxy.js': 'pages/shared/warp-proxy.js',

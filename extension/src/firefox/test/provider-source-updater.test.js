@@ -2,7 +2,7 @@
 
 const Assert = require('node:assert/strict');
 const Crypto = require('node:crypto');
-const Source = require('../background/anticensority-source');
+const Source = require('../../shared/anticensority-source');
 const Updater = require('../background/provider-source-updater');
 const Generator = require('../../tooling/firefox-provider/generate-provider-dataset');
 
@@ -78,7 +78,8 @@ describe('Firefox fixed HTTPS provider source', function() {
   it('checks the source and reports HTTP status without staging an artifact', async function() {
 
     const valid = createHarness();
-    Assert.deepEqual(await valid.updater.check(), {ok: true});
+    Assert.deepEqual(await valid.updater.check(), {ok: true, fallback: false,
+      sourceUpdatedAt: Date.parse('2026-09-08T00:00:00Z')});
     Assert.deepEqual(valid.staged, []);
     const denied = createHarness((url) => response(url, pac(), {status: 403}));
     Assert.deepEqual(await denied.updater.check(), {
@@ -132,6 +133,77 @@ describe('Firefox fixed HTTPS provider source', function() {
       Assert.equal((await h.updater.fetchAndStage()).status, 'STAGED');
       Assert.deepEqual(h.calls.map((call) => call.url), Updater.SOURCE_URLS);
     }
+
+  });
+
+  it('reserves time for the fixed fallback on a stalled primary without staging a probe', async function() {
+
+    for (const phase of ['headers', 'body']) {
+      const stalled = new Promise(() => undefined);
+      const h = createHarness((url) => {
+        if (url !== Updater.SOURCE_URLS[0]) return response(url);
+        return phase === 'headers' ? stalled :
+          response(url, pac(), {body: {getReader: () => ({read: () => stalled})}});
+      }, {deadlineMs: 200});
+      const checkOnly = phase === 'headers';
+      const result = await (checkOnly ? h.updater.check() : h.updater.fetchAndStage());
+      Assert.deepEqual(h.calls.map((call) => call.url), Updater.SOURCE_URLS);
+      Assert.equal(h.calls[0].settings.signal.aborted, true);
+      Assert.equal(result.ok, true);
+      Assert.equal(h.staged.length, checkOnly ? 0 : 1);
+      if (checkOnly) Assert.equal(result.fallback, true);
+    }
+
+  });
+
+  it('allows a progressing primary beyond half the deadline without extending the total', async function() {
+
+    const bytes = pac();
+    const run = async (mode) => {
+      const h = createHarness((url, {signal}) => {
+        if (url !== Updater.SOURCE_URLS[0]) return response(url, bytes, {status: 503});
+        let index = 0;
+        return response(url, bytes, {body: {getReader: () => ({
+          async read() {
+
+            if (index === 3 && mode !== 'endless') return {done: true};
+            await new Promise((resolve) => setTimeout(resolve, 160));
+            if (signal.aborted) return {done: true};
+            const chunk = index === 2 ? bytes.slice(2) : bytes.slice(index, index + 1);
+            ++index;
+            return {done: false, value: mode === 'empty' ? new Uint8Array() : chunk};
+
+          },
+        })}});
+      }, {deadlineMs: 800});
+      const result = await h.updater.fetchAndStage();
+      return {result, calls: h.calls.length, stored: h.staged.length};
+    };
+    const [active, empty, endless] = await Promise.all(['active', 'empty', 'endless'].map(run));
+    Assert.deepEqual(active, {result: {ok: true, status: 'STAGED'}, calls: 1, stored: 1});
+    Assert.equal(empty.result.code, 'SOURCE_HTTP_REJECTED');
+    Assert.equal(empty.calls, 2);
+    Assert.equal(empty.stored, 0);
+    Assert.equal(endless.result.code, 'SOURCE_TIMEOUT');
+    Assert.equal(endless.calls, 1);
+    Assert.equal(endless.stored, 0);
+
+  });
+
+  it('treats a failed read as transport loss and keeps invalid fallback data rejected', async function() {
+
+    const h = createHarness((url) => url === Updater.SOURCE_URLS[0] ?
+      response(url, pac(), {body: {getReader: () => ({
+        read: async () => {
+          throw Object.assign(new Error('private details'), {code: 20});
+        },
+      })}}) : response(url, new Uint8Array([0xff])));
+    const result = await h.updater.check();
+    Assert.deepEqual(h.calls.map((call) => call.url), Updater.SOURCE_URLS);
+    Assert.equal(result.ok, false);
+    Assert.equal(typeof result.code, 'string');
+    Assert.notEqual(result.code, 'SOURCE_FETCH_FAILED');
+    Assert.equal(h.staged.length, 0);
 
   });
 

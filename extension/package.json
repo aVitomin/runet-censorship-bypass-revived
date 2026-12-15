@@ -1,12 +1,12 @@
 {
   "name": "runet-censorship-bypass",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Development tools for the Chromium and Firefox extension",
   "scripts": {
-    "lint:chromium": "eslint ./src/chromium/**/*.js ./src/shared/**/*.js",
-    "lint:firefox": "eslint ./src/firefox/**/*.js ./src/shared/**/*.js",
-    "lint:tooling": "eslint ./gulpfile.js ./build-cleanup.js ./scripts/*.js ./src/tooling/**/*.js",
-    "lint": "eslint ./gulpfile.js ./build-cleanup.js ./scripts/*.js ./src/tooling/**/*.js ./src/chromium/**/*.js ./src/firefox/**/*.js ./src/shared/**/*.js",
+    "lint:chromium": "eslint ./src/chromium ./src/shared",
+    "lint:firefox": "eslint ./src/firefox ./src/shared",
+    "lint:tooling": "eslint ./gulpfile.js ./build-cleanup.js ./scripts ./src/tooling",
+    "lint": "eslint ./gulpfile.js ./build-cleanup.js ./scripts ./src",
     "build:chromium": "node ./node_modules/gulp/bin/gulp.js buildChromium && node ./src/chromium/test/verify-runtime-icons.js && node ./src/chromium/test/verify-package-integrity.js",
     "build:firefox": "node ./node_modules/gulp/bin/gulp.js buildFirefox && node ./src/firefox/test/verify-package.js",
     "audit:prod": "npm audit --omit=dev",

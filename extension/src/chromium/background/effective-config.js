@@ -102,10 +102,23 @@
 
   }
 
+  function sameValue(left, right) {
+
+    // Chrome storage can reorder object keys. Preserve the order of every
+    // array, including rule precedence and proxy priority.
+    if (left === right) return true;
+    if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+    if (Array.isArray(left) !== Array.isArray(right)) return false;
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length && keys.every((key) =>
+      Object.prototype.hasOwnProperty.call(right, key) && sameValue(left[key], right[key]));
+
+  }
+
   function sameSaved(state, record) {
 
     return state.savedRevision === record.savedRevision &&
-      JSON.stringify(configuration(state)) === JSON.stringify(record.config);
+      sameValue(configuration(state), record.config);
 
   }
 
@@ -259,15 +272,30 @@
 
   }
 
-  async function current() {
+  function readLive(project) {
 
     return enqueue(async () => {
       const store = await read();
       if (!store || store.transaction || store.blocked) return null;
       const record = recordFor(store);
-      const matched = await matchesBrowser(record, await mv3ProxySettings.getProxySettings());
-      return matched ? clone(record) : null;
+      const details = await mv3ProxySettings.getProxySettings();
+      return project(await matchesBrowser(record, details) ? record : null, details);
     });
+
+  }
+
+  function current() {
+
+    return readLive(clone);
+
+  }
+
+  function confirmControl(id) {
+
+    return readLive((record, details) => ({
+      matches: Boolean(record && record.id === id),
+      control: mv3ProxySettings.normalizeControl(details),
+    }));
 
   }
 
@@ -519,9 +547,9 @@
   exports.mv3Effective = Object.freeze({
     STORAGE_KEY, SESSION_KEY, MAX_REQUESTS, MAX_GENERATIONS,
     abortPrepared, authState, beginSwitch, bindRequest, collectArtifacts, commit, completeClear,
-    current, getBindingStatus,
+    confirmControl, current, getBindingStatus,
     hasHistory, isInactiveApplyState, overlay, prepare, protectsArtifact, recover, releaseRequest,
-    retained, sameSaved,
+    retained, sameSaved, sameValue,
   });
 
 })(self);

@@ -37,16 +37,23 @@ list the literal grants once per pattern, including overlaps.
 | --- | --- | --- | --- | --- |
 | `<all_urls>` | Both | Route/authenticate user-selected normal web destinations. Firefox's request guard and proxy decisions require coverage; Chromium also supports user-chosen PAC hosts and connection checks. | Request metadata/destinations, current-site host, matching proxy challenges; permitted source/check requests. | No injected analytics or bulk page-content/history upload. Does not override browser restrictions on privileged pages. |
 | `https://p.thenewone.lol:8443/*` | Chromium | Primary built-in Antizapret PAC endpoint. | Ordinary request metadata and possible cache validators. Chromium downloads the PAC. | The primary PAC URL rejects redirects. No upload of local rules or proxy passwords. |
-| `https://e.cen.rodeo:8443/*` | Chromium | First fallback for the built-in Antizapret PAC. | Ordinary connection metadata and possible cache validators when downloading PAC. | A redirect can contact another server before final URL validation. No upload of rules or proxy passwords. |
+| `https://e.cen.rodeo:8443/*` | Chromium | First fallback for the built-in Antizapret PAC. | Ordinary connection metadata and possible cache validators when downloading PAC. | The fixed fallback rejects redirects. No upload of rules or proxy passwords. |
 | `https://antizapret.prostovpn.org/*` | Chromium | Built-in Antizapret fallback PAC host. | Same source-fetch data as above. | No upload of local rule lists or proxy-password records. |
 | `https://antizapret.prostovpn.org:8443/*` | Chromium | Alternate configured Antizapret endpoint. | Same source-fetch data as above. | No upload of local rule lists or proxy-password records. |
 | `https://antizapret.prostovpn.org:18443/*` | Chromium | Alternate configured Antizapret endpoint. | Same source-fetch data as above. | No upload of local rule lists or proxy-password records. |
 | `https://anticensority.github.io/*` | Chromium | Built-in Anticensority PAC endpoint. | Same source-fetch data as above. | No upload of local rule lists or proxy-password records. |
-| `https://raw.githubusercontent.com/*` | Chromium | Built-in Anticensority PAC fallback on GitHub's raw-content host. | Same source-fetch data as above. | No repository-account access or upload of local rule/password records. |
+| `https://raw.githubusercontent.com/*` | Chromium | Built-in Anticensority PAC fallback. With separate consent, both browsers can download a pinned Rulist revision under existing host access. | Same source-fetch data as above. | No repository-account access or upload of local rule/password records. |
 
-Source mapping: [Chromium providers](../../extension/src/chromium/background/pac-providers.js).
+The [Chromium provider list](../../extension/src/chromium/background/pac-providers.js)
+uses the same [Antizapret address](../../extension/src/shared/antizapret-pac.js)
+and [Anticensority mirrors](../../extension/src/shared/anticensority-source.js)
+as Firefox, plus four Antizapret fallbacks. Starting in 1.3.1, Chromium's
+built-in PAC checks can try these backups. Each fixed request omits credentials
+and referrer and rejects redirects. In 1.3.0 only the primary Antizapret
+request has this stricter policy and the check uses only the first address.
+
 Firefox uses its existing `<all_urls>` grant for source downloads. Its two fixed
-[Anticensority HTTPS source URLs](../../extension/src/firefox/background/provider-source-updater.js)
+[Anticensority HTTPS source URLs](../../extension/src/shared/anticensority-source.js)
 are on `anticensority.github.io` and `raw.githubusercontent.com`. The Anticensority downloader omits website
 credentials/referrer and permits at most three redirects only between those two
 exact URLs; the final URL must also be approved and match the validated request.
@@ -119,6 +126,17 @@ optional Antifilter exact-host list from `https://antifilter.download/list/domai
 using their existing host access. The list is parsed as bounded data; importing
 it does not execute downloaded code. Applying its Proxy candidates requires
 explicit consent. Refresh keeps OFF off and uses Effective settings while active.
+
+A matching local copy permits an Antifilter `If-Modified-Since` request with the
+source file date. There is no profile identifier. A separate, default-off
+Rulist grant permits a request to `api.github.com` for the latest commit to
+`bol-van/rulist/reestr_hostname.txt` and a pinned file on `raw.githubusercontent.com`
+when the primary is unreachable or stale. These requests use the existing
+`<all_urls>` permission, omit credentials and referrers, and send no browsing
+history, proxy passwords or user rules. GitHub sees normal network metadata
+and the requested repository, file and revision. No GitHub token or account
+is required. The optional grant is local to the profile and is not exported.
+See [source checks](../development/DOMAIN_SOURCE_PREFLIGHT.md#runtime-integration).
 
 The optional [Website resources page](../development/SITE_RESOURCES.md) uses existing `webRequest` access only after
 Start, filtered to one non-private source tab. It retains hostnames, coarse

@@ -200,6 +200,11 @@
 
   }
 
-  return Object.freeze({createController, mount, download});
+  function supportPage(language) {
+    const page = 'https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md';
+    return language === 'ru' ? page : page + '#english';
+  }
+
+  return Object.freeze({createController, mount, download, supportPage});
 
 });

@@ -1,11 +1,10 @@
 # Testing
 
-Run commands from repository root. The only npm root is `extension`:
-
-```powershell
-$Project = '.\extension'
-npm ci --prefix $Project --ignore-scripts
-```
+Run commands from the repository root with `$Project = '.\extension'` in
+PowerShell. Reuse an up-to-date reviewed install. If a selected check needs
+packages and the install is missing or stale, follow the
+[dependency policy](../../AGENTS.md#hard-supply-chain-invariants) before
+running `npm ci --prefix $Project --ignore-scripts`. The docs gate needs no install.
 
 ## Select one final gate
 
@@ -83,14 +82,19 @@ including transitive dependencies and selections changed by overrides. PRs use
 the target base commit. Pushes compare against the pre-push commit. Manual
 dispatches and new-branch pushes without a previous commit use the published
 dependency baseline. That commit must match the release tag recorded in
-`docs/release-current.json` and be an ancestor of the checkout.
+`docs/release-current.json` and be an ancestor of the checkout. When a change
+edits that record, the same tag and ancestry check runs alongside the explicit
+dependency comparison. For a local comparison that edits the record, fetch the
+specific tag and enough history to establish its ancestry. A separately
+recorded Firefox release may be older.
 
 Moving or deduplicating the same locked release requires no lookup. A source
 or integrity change for an existing release fails the gate before age review.
 The [review policy](../../AGENTS.md#hard-supply-chain-invariants) applies
-to every selection. GitHub reviews dependency changes before the time check.
-The fallback reports the first eligible UTC time for each unreviewed archive.
-A verified record for an exact release removes that wait. Set
+to every selection. On pull requests GitHub's automated dependency review
+runs before the supply-chain verifier. A matching exact-archive review
+allows immediate adoption. For other new selections the verifier reports
+the first eligible UTC time if the archive is still too young. Set
 `SUPPLY_CHAIN_BASE_SHA` to the actual PR base to test a local delta.
 An unqualified local run checks static inputs only.
 
@@ -101,7 +105,9 @@ Verify source and ownership, archive contents, code changes, license,
 registry signatures, provenance, advisories and the complete lock delta.
 The verifier checks metadata and byte binding. It cannot authenticate the
 reviewer or judge whether the analysis was sufficient. Missing or future
-publication times still block CI. Prune expired records when updating the list.
+publication times still block CI. A matching record for a release still in
+the lockfile has no time-based expiry. Remove retired entries when updating
+the selection. Git retains their evidence.
 
 A package-root move requires reviewed tooling/CI/build updates. Base comparison
 recognizes only paired Git manifest/lock renames from one root with unchanged
@@ -138,7 +144,10 @@ runtime bytes stay unchanged. Never use unreviewed major overrides or
 | `npm --prefix $Project run verify:firefox` | Firefox lint/tests/verified build |
 | `npm --prefix $Project run verify` | One aggregate lint, one all-suite Mocha run, both builds |
 
-Target/aggregate lint includes `src/shared/**/*.js`. Shared ES2018 modules use
+The lint commands pass directories to ESLint so shell expansion cannot omit
+top-level files or nested browser pages. Aggregate lint includes both targets,
+shared modules, the build entry points, packaging scripts and tooling.
+Each browser lint command also covers `src/shared`. Shared ES2018 modules use
 correctness rules without browser-UI style rules; the `no-control-regex` exception
 is limited to two input validators intentionally rejecting control characters.
 Tooling tests are in aggregate verification, not duplicated in target gates.
@@ -189,19 +198,44 @@ leakage absence or machine policy behavior.
 
 ## Browser QA
 
-Fakes do not prove a particular browser's behavior. Use disposable profiles,
-synthetic data and an authorized test proxy account; record exact browser versions:
+Choose the smallest case that can expose the failure. For a release, include
+all changes since the distributed version. Trace consumers in both targets.
+Reuse checks for overlapping cases.
 
-1. Install, cold start and background stop/restart.
-2. Source selection and unified Apply.
-3. Auto/Proxy/Direct with exact and domain/subdomain scope.
-4. Turn off, reapply, external control takeover/release.
-5. Changed/unchanged data refresh; OFF must stay OFF.
-6. Tor/WARP/own proxy when the test environment provides them.
-7. Real authenticated proxy challenge.
-8. PAC/proxy errors, health status and recovery.
-9. IndexedDB/state after restart and existing-profile upgrade.
-10. EN/RU UI, keyboard, narrow and desktop layouts.
+| Changed behavior | Focus |
+| --- | --- |
+| Guide, listing, repository art or instructions | Check the changed claim, link or rendered placement. No extension build for prose alone. |
+| Label, layout or control | Check the [affected task](DESIGN.md#visual-acceptance), keyboard path and resulting state in both locales. |
+| Source, proxy, rule or credentials | Exercise the affected route and a relevant failure. Check scope, ownership, authentication, redaction and retained settings as applicable. |
+| Worker or event-page lifecycle | Recreate the background context or restart. Verify OFF, restored control or pending edits as affected. |
+| Earlier data or replacement | Use the [upgrade decision](#existing-profiles-and-upgrades). |
+
+Use disposable profiles, synthetic data and authorized proxies. Record browser
+versions. Native behavior needs native evidence. Each shipping package still
+needs [verification and a clean start](RELEASE_PROCESS.md#4-inspect-the-trusted-artifact).
+
+### Existing profiles and upgrades
+
+Ask what could fail **only because the extension was installed before**.
+
+1. **Same path for new and existing users.** Skip the transition. A new
+   version, archive hash or routine signature alone does not require two
+   installs. The same applies to a label, image or transport timeout.
+2. **Old state matters.** Exercise the affected reader, migration, default or
+   recovery path with representative earlier data. Use a fixture for pure
+   data conversion. Use a real restart for browser-owned state and recovery.
+3. **Replacement matters.** Test an in-place update for changed update
+   handlers, permission prompts on replacement, signing or distribution
+   mechanisms, or an upgrade-only regression. Also use it when the task
+   explicitly asks for proof of that transition. Choose only the affected
+   browser and starting versions. Trace unclear paths before expanding scope.
+
+For an in-place test, keep the same disposable profile and extension ID.
+Update without uninstalling or resetting preferences. Restart and check the
+relevant result, such as OFF staying off or an Effective route remaining
+active while a Saved edit waits. A temporary overlay can show data
+compatibility. Claims about signed replacement or automatic delivery
+require observing that process. Record material gaps in the existing note.
 
 Focused checklists: [Action status](qa/ACTION_STATUS_BROWSER_QA.md),
 [Apply freshness](qa/PAC_APPLY_FRESHNESS_BROWSER_QA.md),
@@ -213,7 +247,10 @@ history and screenshots before sharing.
 
 ### Visual layout matrix
 
-Build both packages, then pass the installed browsers to the screenshot runner:
+Use the full matrix for cross-cutting layout changes or a requested visual
+audit. For a local label or panel change inspect the affected view directly.
+Reuse existing captures when the rendered inputs, state and environment
+match. The full runner needs both current packages and installed browsers.
 
 ```powershell
 node ./scripts/cross-browser-visual-qa.mjs --chromium-bin '<Chrome executable>' --firefox-bin '<Firefox executable>'
@@ -232,7 +269,9 @@ first-run actions.
 
 ## Firefox browser smoke
 
-After `verify:firefox`, select installed Firefox with optional `FIREFOX_BIN`:
+For changes to authentication, takeover or recovery, use the relevant mode
+below on the verified Firefox package. Select Firefox with `FIREFOX_BIN`
+if needed.
 
 ```powershell
 node .\extension\src\firefox\test\firefox-auth-control-smoke.js
@@ -294,6 +333,19 @@ override for an unpacked run. Run `firefox-lifecycle-smoke.js`,
 from `extension/src/firefox/test` without `--quick`. Record OS, browser,
 commit, package hash, exit codes, manual results and untested cases. A
 temporary installation cannot prove a signed upgrade across restart.
+
+## Antifilter and optional backup in both browsers
+
+Use a disposable profile for [list refresh](DOMAIN_SOURCE_PREFLIGHT.md#runtime-integration).
+Keep tests of the real feed separate from controlled network failures.
+Verify no GitHub request for this list without consent, then test a primary
+outage with explicit opt-in. Confirm the commit-pinned Rulist source and
+date, same-revision reuse, return to a newer primary, and an actual 304 with
+a readable, verified local copy. Check that the successful check time advances
+while the file date, artifact and active generation stay unchanged on reuse.
+A missing local candidate allows one unconditional retry. Cover stale or
+older data, revocation and pending edits without replacing known-good rules.
+Record which paths ran in a browser and which used deterministic fixtures.
 
 ## Firefox data refresh
 

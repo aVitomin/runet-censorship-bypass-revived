@@ -5,39 +5,60 @@ the [current release](../release/README.md). Check the candidate separately.
 The [browser matrix](#popup-and-controls) describes implementation differences.
 A shared workflow does not imply identical browser APIs, storage or recovery.
 
+## User tasks
+
+Start at the screen a person actually opens. Identify what they want to
+change, what is in effect now and how they will recognize the result. If
+the current path already makes those clear, keep it.
+
+| Situation | What the person needs at the decision point |
+| --- | --- |
+| First setup | Show the next available action beside the choice. Ask for a proxy, file, consent or permission only when that path needs it. Say what is missing and how to continue. |
+| Returning to a site | Show the hostname, current mode and scope before secondary detail. Explain an overriding rule or pending change when it affects the outcome. Keep turning routing off easy to find. |
+| Editing settings | Distinguish saving from applying. Say what stays active. If applying one change would also activate other pending edits, show that consequence and require confirmation. |
+| Failure or interruption | Name the operation that failed, what still works when known, and one reachable recovery action. Preserve edits and context. Distinguish a source check, a data update and applying settings. |
+| Support | Explain the visible symptom first. Keep diagnostic codes and optional details available on demand. A resource error alone cannot identify a block or a route. |
+
+Give the likely next step the most emphasis. Keep real alternatives, scope,
+consent, and consequences visible before the choice. Move repeated explanations
+and advanced details out of the way. Remove a step only if it adds no decision,
+safety, feedback or recovery. Never shorten a path by silently applying settings.
+
+Use actual control names. Write Russian first and check English independently.
+For example, after Save, direct the reader to the next available control. If
+Apply is disabled, show the prerequisite there instead of asking the reader
+to click it. After success, show the resulting state rather than a generic
+success message.
+
 ## Identity and layout
 
-- In the panel and in full wordmarks, set **RCB** first, *Revived* smaller on
-  the same line and the localized project name below. Keep the full
-  localized extension name in browser and store titles.
-  Reuse the [shield artwork](DEVELOPMENT.md#icons). The red cross and green
-  check identify the two routes in the brand. Display live routing status
-  separately in words.
-- Start from the [shared palette](../../extension/src/shared/ui-theme.css).
-  Use the canvas, surface, text, accent, success, warning and error variables.
-  In the light theme, canvas, text and accent are `#f4f6fa`, `#142035` and
-  `#1e54b7`. In dark mode they are `#10141d`, `#f0f4fc` and `#99bfff`.
-  Preserve the system theme and use a label or shape in addition to color.
-- Use the existing [Chromium](../../extension/src/chromium/pages/shared/ui-tokens.css)
-  and [Firefox](../../extension/src/firefox/pages/shared/ui-tokens.css) tokens.
-  Both use Segoe UI Variable Text with system fallbacks, 12 px captions,
-  14 px body and controls, 17 px headings and 20 px titles. The spacing
-  scale is 4, 8, 12, 16, 24 and 32 px. Default controls are 40 px high.
-- The [shared popup](../../extension/src/shared/popup-surface.css) is a single
-  column. Wrap long hosts. Keep the active rule, pending edits and next action
-  distinguishable at narrow widths. Use [shared setup styles](../../extension/src/shared/options-setup.css)
-  for first run. Preserve focus when status changes and make errors actionable.
+The current panel leads with **RCB**, with *Revived* beside it and the
+localized name below. Keep full browser and store names. The current
+[shield](DEVELOPMENT.md#icons) identifies the product. A live routing
+state needs its own text. A brand mark cannot confirm a connection.
+
+Reuse the [palette](../../extension/src/shared/ui-theme.css) and existing
+[Chromium](../../extension/src/chromium/pages/shared/ui-tokens.css) and
+[Firefox](../../extension/src/firefox/pages/shared/ui-tokens.css) tokens
+for consistent contrast, spacing and type. Support the system theme.
+The [popup](../../extension/src/shared/popup-surface.css) wraps long hosts
+in a single column. Use [shared setup styles](../../extension/src/shared/options-setup.css)
+for first run. Keep the primary action and its reason together at narrow widths.
 
 ## Artwork by destination
 
-Start with the existing [shield](DEVELOPMENT.md#icons) and the actual controls
-for the browser being shown. The illustration shows a blocked path ending
-at a red cross and a second path passing through the shield to one globe.
-Keep the gap after the cross and the arrowheads on the successful route so
-the distinction survives grayscale. This is a concept illustration. It does
-not report a live connection, guarantee access or equate Direct with failure.
+Choose the image for the question it answers at its actual display size.
+A real screenshot can teach a step. An illustration can explain a concept.
+A text change may need no new image. The shield is optional in promotional
+art and instructions. Do not add a logo to a screenshot or force the same
+composition into every slot.
 
-| Destination | Content | Check before replacing |
+The table describes current assets. Preserve approved placements until a
+replacement is agreed. The current illustration uses a stopped path and a
+path reaching a globe. If used, keep them distinct without color. Neither
+Direct nor Proxy implies failure or success.
+
+| Destination | Current use | Check before replacing |
 | --- | --- | --- |
 | [README header](../assets/rcb-header.png) | Russian wordmark on the left, routing illustration on the right, 1600 × 402 | Keep the stable file path and meaningful alt text. Check the rendered README at phone width. |
 | [GitHub social preview](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview) | Independent 1280 × 640 composition under 1 MB. Russian first, English name below, both desktop browser families. | Check a 320 px preview. Update the repository setting separately and verify the image returned to link readers. |
@@ -51,12 +72,20 @@ image does not require changing the toolbar icons, a package or a version.
 
 ## Visual acceptance
 
-Compare the same state, language, viewport and scale before and after a change.
-Use the [visual runner](TESTING.md#visual-layout-matrix) first. Check light,
-dark and system themes, keyboard focus, 200% zoom, long hostnames and the
-loading, disabled, empty, pending and error states. Record clipping, horizontal
-overflow and any inaccessible controls. Verify real toolbar behavior separately.
-Never present fixture traffic or a status icon as proof of a real network route.
+Walk the affected task without coaching. Can a reader identify what is
+active, what changes on the next action and how to recover? Check the first
+point of confusion and a relevant alternative, such as a denied permission.
+A walkthrough supports a design judgment. A claim that users found the
+task easier needs observations under comparable conditions.
+
+Check changed controls with the keyboard, including visible focus, useful
+names, status announcements and recovery after refresh. Test the affected
+languages, text enlargement and narrow layouts where text or geometry
+changed. Check contrast and non-color cues in affected themes, including
+forced colors. Do not infer spoken output from the DOM or contrast from a
+screenshot. Use a matching capture for unchanged views. Reserve the
+[full matrix](TESTING.md#visual-layout-matrix) for wider layout changes or
+an explicit review. Check native toolbar behavior when it is at issue.
 
 The tables distinguish shared behavior (`PARITY`), comparable outcomes
 (`EQUIVALENT`), intentional differences and absent controls. See

@@ -6,7 +6,7 @@
   const commonJs = typeof module === 'object' && module.exports;
   const api = factory(
       commonJs ? require('../../shared/provider-dataset') : root.mv3ProviderDataset,
-      commonJs ? require('./anticensority-source') : root.rucbFirefoxAnticensoritySource,
+      commonJs ? require('../../shared/anticensority-source') : root.rucbAnticensoritySource,
       root,
   );
   if (commonJs) {
@@ -18,12 +18,9 @@
 })(typeof globalThis === 'object' ? globalThis : this, function(Dataset, Source, root) {
 
   const SOURCE_ID = 'anticensority-pac';
-  const SOURCE_URLS = Object.freeze([
-    'https://anticensority.github.io/generated-pac-scripts/anticensority.pac',
-    'https://raw.githubusercontent.com/anticensority/generated-pac-scripts/master/anticensority.pac',
-  ]);
+  const {SOURCE_URLS, MAX_FUTURE_SKEW_MS} = Source;
   const DEFAULT_DEADLINE_MS = 30000;
-  const MAX_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
+  const PRIMARY_IDLE_MS = 5000;
   const MAX_REDIRECTS = 3;
   const REDIRECTS = Object.freeze([301, 302, 303, 307, 308]);
 
@@ -63,7 +60,7 @@
 
   }
 
-  async function readBody(response, signal) {
+  async function readBody(response, signal, onProgress) {
 
     const length = response.headers && response.headers.get('content-length');
     if (length !== null && length !== undefined &&
@@ -80,14 +77,21 @@
       const chunks = [];
       let size = 0;
       while (true) {
-        const part = await reader.read();
+        let part;
+        try {
+          part = await reader.read();
+        } catch (_error) {
+          throw sourceError(signal.aborted ? 'SOURCE_TIMEOUT' : 'SOURCE_FETCH_FAILED');
+        }
         if (signal.aborted) throw sourceError('SOURCE_TIMEOUT');
         if (part.done) break;
         if (!(part.value instanceof Uint8Array)) {
           throw sourceError('INVALID_SOURCE_BYTES');
         }
+        if (!part.value.byteLength) continue;
         size += part.value.byteLength;
         if (size > Source.MAX_SOURCE_BYTES) throw sourceError('INVALID_SOURCE_SIZE');
+        if (onProgress) onProgress();
         chunks.push(part.value.slice());
       }
       if (!size) throw sourceError('INVALID_SOURCE_SIZE');
@@ -103,7 +107,7 @@
       if (!complete) {
         // Cancellation errors must not replace the bounded-data rejection.
         try {
-          await reader.cancel();
+          Promise.resolve(reader.cancel()).catch(() => undefined);
         } catch (_error) {
           // Keep the original bounded-data rejection.
         }
@@ -165,7 +169,7 @@
       throw sourceError('INVALID_SOURCE_UPDATER_DEPENDENCIES');
     }
 
-    async function download(initialUrl, signal) {
+    async function download(initialUrl, signal, onProgress) {
 
       let current = safeUrl(initialUrl);
       for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
@@ -178,6 +182,7 @@
           throw sourceError(signal.aborted ? 'SOURCE_TIMEOUT' : 'SOURCE_FETCH_FAILED');
         }
         try {
+          if (signal.aborted) throw sourceError('SOURCE_TIMEOUT');
           if (!response || !Number.isInteger(response.status)) {
             throw sourceError('SOURCE_RESPONSE_REJECTED');
           }
@@ -198,7 +203,8 @@
             safeUrl(response.url).href !== current.href) {
             throw sourceError('SOURCE_FINAL_URL_REJECTED');
           }
-          return await readBody(response, signal);
+          return {bytes: await readBody(response, signal, onProgress),
+            fallback: current.href !== SOURCE_URLS[0]};
         } catch (error) {
           cancelBody(response);
           throw error;
@@ -208,23 +214,51 @@
 
     }
 
+    async function downloadPrimary(signal) {
+
+      // Reset the primary idle timer on body bytes. The shared deadline
+      // still covers both attempts and validation.
+      const primary = new AbortControllerImpl();
+      const abort = () => primary.abort();
+      let timer;
+      const resetIdleTimer = () => {
+        root.clearTimeout(timer);
+        timer = root.setTimeout(abort, Math.min(PRIMARY_IDLE_MS, Math.floor(deadlineMs / 2)));
+      };
+      signal.addEventListener('abort', abort, {once: true});
+      try {
+        resetIdleTimer();
+        return await Promise.race([
+          // A stalled fetch or reader may ignore its abort signal.
+          new Promise((_resolve, reject) => {
+            primary.signal.addEventListener('abort', () => {
+              reject(sourceError(signal.aborted ? 'SOURCE_TIMEOUT' : 'SOURCE_FETCH_FAILED'));
+            }, {once: true});
+          }),
+          download(SOURCE_URLS[0], primary.signal, resetIdleTimer),
+        ]);
+      } finally {
+        root.clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+      }
+
+    }
+
     async function prepare(signal) {
 
-      let bytes;
-      for (let index = 0; index < SOURCE_URLS.length; index += 1) {
-        try {
-          bytes = await download(SOURCE_URLS[index], signal);
-          break;
-        } catch (error) {
-          // An invalid payload or redirect never silently selects another source.
-          if (index === SOURCE_URLS.length - 1 ||
-              !['SOURCE_FETCH_FAILED', 'SOURCE_HTTP_REJECTED'].includes(error.code)) throw error;
-        }
+      let received;
+      try {
+        received = await downloadPrimary(signal);
+      } catch (error) {
+        // Invalid payloads, unsafe redirects and total expiry are terminal.
+        if (signal.aborted ||
+            !['SOURCE_FETCH_FAILED', 'SOURCE_HTTP_REJECTED'].includes(error.code)) throw error;
+        received = await download(SOURCE_URLS[1], signal);
       }
       if (signal.aborted) throw sourceError('SOURCE_TIMEOUT');
-      const candidate = await createCandidate(bytes, sha256, now());
+      const candidate = await createCandidate(received.bytes, sha256, now());
       if (signal.aborted) throw sourceError('SOURCE_TIMEOUT');
-      return candidate;
+      return {candidate, fallback: received.fallback};
 
     }
 
@@ -232,9 +266,9 @@
 
       const controller = new AbortControllerImpl();
       let timer;
-      let candidate;
+      let prepared;
       try {
-        candidate = await Promise.race([
+        prepared = await Promise.race([
           prepare(controller.signal),
           new Promise((_resolve, reject) => {
             timer = root.setTimeout(() => {
@@ -251,7 +285,11 @@
         root.clearTimeout(timer);
         controller.abort();
       }
-      if (checkOnly) return Object.freeze({ok: true});
+      const {candidate, fallback} = prepared;
+      if (checkOnly) {
+        return Object.freeze({ok: true, fallback,
+          sourceUpdatedAt: Date.parse(candidate.source.updatedAt)});
+      }
       // The deadline bounds network/parse work. Only its completed result may
       // enter the store's serialized transaction; a late fetch cannot stage data.
       try {

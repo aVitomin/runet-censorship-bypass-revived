@@ -11,12 +11,14 @@
   }
   root.rucbDomainBlockCodec = api;
 })(typeof globalThis === 'object' ? globalThis : this, createDomainBlockCodec);
-function createDomainBlockCodec() {
+function createDomainBlockCodec(embeddedPac = false) {
 
   const FORMAT = 'REVERSED_DOMAIN_BLOCKS_V1';
   const BLOCK_SIZE = 128;
-  const MAX_RULES = 2000000;
-  const MAX_BYTES = 16 * 1024 * 1024;
+  // V1 remains byte-compatible. Only the exact-host dataset uses this larger
+  // budget. The browser-specific PAC wrapper has a separate final limit.
+  const MAX_RULES = 3000000;
+  const MAX_BYTES = 30 * 1024 * 1024;
   // Markers never overlap DNS characters, so records need no separator byte.
   const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,/:;<=>?@[]^`{}~';
   const POLICIES = ['EXACT_HOST', 'DOMAIN_AND_SUBDOMAINS'];
@@ -32,6 +34,9 @@ function createDomainBlockCodec() {
     return value.split('').reverse().join('');
   }
 
+  // This ASCII grammar is symmetric: each label has identical constraints
+  // on both ends. Validate reversed records in place instead of allocating
+  // a string and a character array per domain on every storage verification.
   function validHost(host) {
     return typeof host === 'string' && host.length <= 253 &&
       /^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/.test(host);
@@ -101,7 +106,7 @@ function createDomainBlockCodec() {
       while (offset < block.length) {
         const record = readRecord(block, offset, previous);
         if (++count > BLOCK_SIZE || record.value <= previousGlobal ||
-            !validHost(reverse(record.value)) ||
+            !validHost(record.value) ||
             record.prefix !== commonPrefix(previous, record.value)) {
           fail('INVALID_RECORD_ORDER_OR_HOST');
         }
@@ -142,9 +147,9 @@ function createDomainBlockCodec() {
     let finished = false;
     function addReversed(host) {
       if (finished) fail('ENCODER_FINISHED');
-      if (!validHost(reverse(host)) || host < previousGlobal) fail('INVALID_SORTED_HOST');
+      if (!validHost(host) || host < previousGlobal) fail('INVALID_SORTED_HOST');
       if (host === previousGlobal) return;
-      if (count >= MAX_RULES) fail('INVALID_RULE_COUNT');
+      if (count >= MAX_RULES) fail('TOO_MANY_RULES');
       if (count % BLOCK_SIZE === 0) {
         if (block) blocks.push(block);
         block = '';
@@ -173,7 +178,11 @@ function createDomainBlockCodec() {
   }
 
   function createLookup(payload) {
-    const keys = validate(payload);
+    // The extension validates every record before serializing a generated PAC.
+    // Each native resolver needs only the independent first record of each block.
+    // The module API always performs the full check for its callers.
+    const keys = embeddedPac ?
+      payload.blocks.map((block) => readRecord(block, 0, '').value) : validate(payload);
     // Own the immutable index so caller mutations cannot change lookup results.
     const blocks = payload.blocks.slice();
     const subdomains = payload.policy === 'DOMAIN_AND_SUBDOMAINS';
