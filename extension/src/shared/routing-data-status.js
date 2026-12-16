@@ -8,9 +8,17 @@
 
   const SOURCES = ['none', 'manual', 'antifilter', 'rulist', 'anticensority', 'antizapret', 'antizapret-local', 'custom'];
   const ISSUES = ['CAPACITY', 'STALE', 'OLDER', 'BACKUP_FAILED', 'BACKUP_DISABLED'];
-  const RESULTS = ['UNCHANGED', 'APPLIED', 'PREPARED', 'DEFERRED', 'FAILED', ...ISSUES, 'UNAVAILABLE'];
+  const RESULTS = ['UNCHANGED', 'APPLIED', 'PREPARED', 'DEFERRED', 'FAILED', 'COOLDOWN',
+    ...ISSUES, 'UNAVAILABLE'];
+
+  function antizapretWait(t, seconds) {
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 60) return t('routingDataResult_COOLDOWN');
+    const retryTime = new Date(Date.now() + seconds * 1000).toTimeString().slice(0, 8);
+    return t('antizapretRetryAt', [retryTime]);
+  }
 
   function issueKey(code) {
+    if (code === 'ANTIZAPRET_COOLDOWN') return 'routingDataResult_COOLDOWN';
     if (code === 'ANTIFILTER_CAPACITY_EXCEEDED') return 'routingDataResult_CAPACITY';
     if (code === 'ANTIFILTER_BACKUP_OLDER' || code === 'ANTIFILTER_PRIMARY_OLDER') {
       return 'routingDataResult_OLDER';
@@ -104,6 +112,9 @@
   function sourceCheckSuccess(source, reply, status, t) {
     const anticensority = source === 'anticensority' || source === 'Антицензорити';
     const backup = reply.fallback === true && (anticensority || source === 'Антизапрет');
+    if (source === 'Антизапрет' && reply.reused === true) {
+      return t(backup ? 'sourceCheckRecentBackup' : 'sourceCheckRecent');
+    }
     const list = source === 'antifilter';
     let outcome = t(backup ? 'sourceCheck_fallback' : 'sourceCheck_ready');
     if (list) {
@@ -150,6 +161,8 @@
         const {code, httpStatus} = reply;
         if (source === 'antizapret-local') {
           if (['ready', 'unavailable'].includes(code)) message = t(`sourceCheckLocal_${code}`);
+        } else if (code === 'cooldown') {
+          message = antizapretWait(t, reply.retryAfterSeconds);
         } else if (source === 'antifilter' && ISSUES.some(issue => issue.toLowerCase() === code)) {
           message = t('routingDataResult_' + code.toUpperCase());
         } else if (code === 'http' && Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599) {
@@ -231,5 +244,5 @@
   }
 
   return Object.freeze({validate, freshness, render, autoDescription, bindSourceCheck, appendAntizapretSetup,
-    setupGuidance, ageKey, issueKey, RESULTS, OLD_AFTER_MS});
+    setupGuidance, ageKey, issueKey, antizapretWait, RESULTS, OLD_AFTER_MS});
 });

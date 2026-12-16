@@ -992,7 +992,7 @@ describe('Chromium options UI', function() {
       const sources = getSection(h.root, 'routing-sources');
       const check = findButton(sources, t('sourceCheckButton'));
       await check.onclick();
-      expect(sources.textContent).to.include(t('sourceCheckMirrorsHelp'));
+      expect(sources.textContent).to.include(t('sourceCheckAntizapretHelp'));
       expect(sources.textContent).to.include(t('sourceCheck_network'));
       const address = sources.querySelectorAll('input').find((input) =>
         input.value === require('../../shared/antizapret-pac').SOURCE_URL);
@@ -1001,6 +1001,12 @@ describe('Chromium options UI', function() {
       result = {code: 'ready', fallback: true};
       await check.onclick();
       expect(sources.textContent).to.include(t('sourceCheck_fallback'));
+      result = {code: 'ready', fallback: true, reused: true};
+      await check.onclick();
+      expect(sources.textContent).to.include(t('sourceCheckRecentBackup'));
+      result = {code: 'cooldown', retryAfterSeconds: 42};
+      await check.onclick();
+      expect(sources.textContent).to.match(/\d\d:\d\d:\d\d/);
       expect(sources.textContent).not.to.match(/VPN/);
       result = {code: 'http', httpStatus: 'untrusted text'};
       await check.onclick();

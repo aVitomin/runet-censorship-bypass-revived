@@ -23,8 +23,8 @@
   "antizapretImportRetained": {"message": "Пока шла загрузка, вы импортировали файл. Расширение оставило правила из этого файла."},
   "antizapretStaged": {"message": "Правила готовы. Сохраните настройки и нажмите «Применить»."},
   "antizapretPreparationRequired": {"message": "Сначала загрузите правила Antizapret или импортируйте PAC-файл."},
-  "antizapretDownloadFailed": {"message": "Не удалось загрузить правила Antizapret. Повторите загрузку или импортируйте PAC-файл."},
-  "antizapretDownloadForbidden": {"message": "Сервер Antizapret отклонил запрос (HTTP 403). Повторите загрузку или импортируйте PAC-файл."},
+  "antizapretDownloadFailed": {"message": "Не удалось загрузить правила Antizapret. Повторите загрузку через минуту или импортируйте PAC-файл."},
+  "antizapretDownloadForbidden": {"message": "Сервер Antizapret отклонил запрос (HTTP 403). Повторите загрузку через минуту или импортируйте PAC-файл."},
   "antizapretImportFailed": {"message": "Не удалось импортировать файл. Выберите другой PAC-файл Antizapret."},
   "antizapretActiveRulesContinue": {"message": "Применённые правила продолжают работать."},
   "sourceRulesPresent": {
@@ -43,6 +43,17 @@
   "sourceCheckLocal_unavailable": {"message": "На устройстве нет готовых правил Antizapret. Загрузите правила или импортируйте PAC-файл."},
   "sourceCheck_fallback": {
     "message": "Правила получены с резервного адреса. Настройки не изменились. Прокси не проверялся."
+  },
+  "antizapretRetryAt": {
+    "message": "Снова загрузить правила Antizapret можно после $TIME$. Импорт файла доступен сейчас.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "routingDataResult_COOLDOWN": {
+    "message": "RCB запрашивает правила Antizapret не чаще раза в минуту. Повторите попытку чуть позже."
   },
   "sourceCheckRevision": {
     "message": "Список от $DATE$.",

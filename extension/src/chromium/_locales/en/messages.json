@@ -53,6 +53,26 @@
   "sourceCheck_fallback": {
     "message": "Rules received from a backup address. Settings are unchanged. The proxy was not tested."
   },
+  "antizapretRetryAt": {
+    "message": "You can request Antizapret rules again after $TIME$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "routingDataResult_COOLDOWN": {
+    "message": "RCB requests Antizapret rules at most once a minute. Try again shortly."
+  },
+  "sourceCheckAntizapretHelp": {
+    "message": "If the check fails, try again in a minute. RCB will try another Antizapret address."
+  },
+  "sourceCheckRecent": {
+    "message": "RCB checked the rules less than a minute ago. No new request was sent. The connection was not tested."
+  },
+  "sourceCheckRecentBackup": {
+    "message": "RCB checked the backup address less than a minute ago. No new request was sent."
+  },
   "sourceCheckRevision": {
     "message": "List dated $DATE$.",
     "placeholders": {

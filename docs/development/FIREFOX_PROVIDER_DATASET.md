@@ -265,6 +265,12 @@ the parser and starts without prepared Antizapret data. **Check source** reads
 local readiness. The 12-hour provider updater leaves Antizapret preparation to
 the download and import controls.
 
+The explicit download shares one in-flight request. Reserve a 60-second
+interval in local storage before fetching, including attempts that fail.
+An early retry returns a bounded wait time without reading or restaging
+an earlier response. Checking local readiness and importing a file remain
+available. An intervening successful import supersedes a slower download.
+
 Successful preparation keeps the verified candidate available for selecting
 Antizapret in Saved. If Antizapret is already selected in Saved, a new candidate
 can be applied without changing the other settings. Apply verifies the exact

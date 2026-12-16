@@ -1,6 +1,6 @@
 'use strict';
 
-/* global mv3Hash, mv3Providers, rucbAntizapretPac, rucbAnticensoritySource */
+/* global mv3Hash, mv3Providers, mv3Storage, rucbAntizapretPac, rucbAnticensoritySource */
 
 (function(exports) {
 
@@ -610,7 +610,77 @@
 
   }
 
-  async function downloadPac(providerOrKey, cache, deadlineAt = Date.now() + FETCH_TIMEOUT_MS) {
+  let requestAntizapret;
+  let recentCheck;
+
+  function isAntizapretUrl(url) {
+
+    try {
+      const parsed = new URL(url);
+      const endpoint = parsed.origin + parsed.pathname;
+      return mv3Providers.getProviderByKey('Антизапрет').urls.includes(endpoint);
+    } catch (_error) {
+      return false;
+    }
+
+  }
+
+  async function downloadAntizapret(provider, urls, cache, expiresAt, options) {
+
+    const builtIn = provider.key === 'Антизапрет';
+    const identity = builtIn && mv3Providers.cacheDefinition(provider);
+    try {
+      if (!requestAntizapret) {
+        requestAntizapret = rucbAntizapretPac.createRequestGate(mv3Storage);
+      }
+      let index;
+      const prepare = async (next) => {
+        index = builtIn && Number.isSafeInteger(next) && next >= 0 && next < urls.length ?
+          next : 0;
+        // A 304 cannot be followed by an immediate second request. Omit
+        // validators if we cannot verify the body behind this exact address.
+        if (hasReusableRawArtifact(provider.key, urls[index], cache) && options.verifyCache &&
+            !await options.verifyCache(cache).catch(() => null)) cache = null;
+      };
+      const attempt = await requestAntizapret(async () => {
+        recentCheck = null;
+        const value = await downloadUrl(provider, urls[index], cache, expiresAt);
+        // All pinned addresses serve one PAC. Advance on the next eligible
+        // attempt, never by starting a second fetch in the same minute.
+        return {value, next: builtIn && !value.ok ? (index + 1) % urls.length : 0};
+      }, prepare);
+      if (attempt.retryAfterSeconds) {
+        if (identity && recentCheck && recentCheck.identity === identity &&
+            recentCheck.startedAt === attempt.startedAt) {
+          const result = Object.assign({}, recentCheck.value, {checkedAt: recentCheck.checkedAt});
+          if (!options.checkOnly) recentCheck = null;
+          return result;
+        }
+        const error = createError('ANTIZAPRET_COOLDOWN', 'Wait before requesting Antizapret again.',
+            {retryAfterSeconds: attempt.retryAfterSeconds});
+        return createFailure(provider.key, null, error);
+      }
+      const value = attempt.value;
+      if (identity && options.checkOnly && value.ok && value.status === 'success') {
+        // Check never writes the body to storage. Apply still validates the
+        // current workflow, source and digest before it can change routing.
+        const {startedAt} = attempt;
+        recentCheck = {identity, startedAt, checkedAt: Date.now(), value: Object.assign({}, value)};
+        const timer = setTimeout(() => {
+          if (recentCheck && recentCheck.startedAt === startedAt) recentCheck = null;
+        }, 60000);
+        if (timer.unref) timer.unref();
+      }
+      return value;
+    } catch (_error) {
+      return createFailure(provider.key, null,
+          createError('PAC_ARTIFACT_STORE_FAILED', 'Could not verify the request interval.'));
+    }
+
+  }
+
+  async function downloadPac(providerOrKey, cache, deadlineAt = Date.now() + FETCH_TIMEOUT_MS,
+      options = {}) {
 
     const provider = resolveProvider(providerOrKey);
     const providerKey = provider ? provider.key : String(providerOrKey || '');
@@ -624,13 +694,19 @@
 
     const expiresAt = mv3Providers.isFixedPacKey(providerKey) ? deadlineAt : null;
     let failure = null;
-    for (const url of provider.urls) {
+    const urls = options.checkOnly && !expiresAt ? provider.urls.slice(0, 1) : provider.urls;
+    for (const url of urls) {
       if (expiresAt && Date.now() >= expiresAt) {
         return createFailure(providerKey, null,
             createError('PAC_TIMEOUT', 'PAC download timed out.'));
       }
-      const result = await downloadUrl(provider, url, cache, expiresAt);
-      if (result.ok) return result;
+      if (providerKey === 'Антизапрет') {
+        return downloadAntizapret(provider, urls, cache, expiresAt, options);
+      }
+      const result = isAntizapretUrl(url) ?
+        await downloadAntizapret(provider, [url], cache, expiresAt, options) :
+        await downloadUrl(provider, url, cache, expiresAt);
+      if (result.ok || result.error.code === 'ANTIZAPRET_COOLDOWN') return result;
       // Preserve the main server's diagnostic if every built-in mirror fails.
       if (!failure || !expiresAt) failure = result;
     }
@@ -646,10 +722,9 @@
     MAX_PAC_BYTES,
     FETCH_TIMEOUT_MS,
     downloadPac,
-    // Check built-in mirrors the same way as a fresh download. Do not visit
-    // additional user-specified hosts or persist anything during a check.
-    checkPac: (provider) => mv3Providers.isFixedPacKey(provider.key) ?
-      downloadPac(provider, null) : downloadUrl(provider, provider.urls[0], null),
+    // Checks share the request interval but never install or persist PAC
+    // bodies. Only the first address of a custom source is checked.
+    checkPac: (provider) => downloadPac(provider, null, undefined, {checkOnly: true}),
   });
 
 })(self);

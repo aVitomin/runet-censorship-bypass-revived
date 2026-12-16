@@ -119,6 +119,8 @@ For Antizapret, download the source or import a compatible saved PAC file. Use
 **Check source** to verify the locally stored rules. Configure a reviewer-controlled
 proxy and test hostname, enable source routing, then save and apply. Check that
 an invalid import or failed source download leaves existing rules active.
+Antizapret downloads are limited to once a minute. An early retry displays
+the next eligible time. The limit does not apply to a local import.
 
 
 Use a fresh disposable desktop profile, the exact candidate XPI, and only

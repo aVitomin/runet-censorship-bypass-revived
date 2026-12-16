@@ -880,6 +880,7 @@
     let antizapretPrepared = false;
     let antizapretBusy = false;
     let antizapretResult = '';
+    let antizapretWait = '';
     let siteResult = null;
     let seenEffectiveId = null;
     const openProxyEditors = new Set();
@@ -1673,8 +1674,9 @@
       prepareAntifilter.addEventListener('click', () => controller.prepareAntifilter(reserve.checked));
       const antizapretHelp = Ui.appendText(automatic, 'p', t('optionsAntizapretLocalHelp'), 'muted');
       const antizapretActions = Ui.append(automatic, 'div');
-      const fetchAntizapret = Ui.appendText(antizapretActions, 'button', t('antizapretDownload'), 'secondary');
-      const importAntizapret = Ui.appendText(antizapretActions, 'button', t('antizapretImport'), 'secondary');
+      const fileActions = Ui.append(antizapretActions, 'div', 'inline-actions');
+      const fetchAntizapret = Ui.appendText(fileActions, 'button', t('antizapretDownload'), 'secondary');
+      const importAntizapret = Ui.appendText(fileActions, 'button', t('antizapretImport'), 'secondary');
       fetchAntizapret.type = importAntizapret.type = 'button';
       const pacFile = Ui.append(antizapretActions, 'input');
       pacFile.type = 'file';
@@ -1683,6 +1685,7 @@
       const antizapretStatus = Ui.appendText(antizapretActions, 'p', '', 'muted');
       antizapretStatus.setAttribute('role', 'status');
       function antizapretStatusText(configuration, fallback = '') {
+        if (!antizapretBusy && antizapretWait) return antizapretWait;
         const label = antizapretBusy ? 'sourceCheckChecking' : antizapretResult || fallback;
         const failed = label === 'antizapretDownloadFailed' ||
           label === 'antizapretDownloadForbidden' || label === 'antizapretImportFailed';
@@ -1698,12 +1701,18 @@
       async function prepareAntizapret(file) {
         if (antizapretBusy) return;
         antizapretBusy = true;
+        antizapretWait = '';
         renderAntizapretStatus();
         try {
           if (file && (!file.size || file.size > 2 * 1024 * 1024)) throw new Error('PAC_SIZE');
           const message = file ? {type: 'firefox.antizapret.import', text: await file.text()} :
             {type: 'firefox.antizapret.fetch'};
           const prepared = await transferRpc.call(message);
+          if (!file && prepared.code === 'cooldown') {
+            antizapretWait = DataStatus.antizapretWait(t, prepared.retryAfterSeconds);
+            return;
+          }
+          if (!['staged', 'superseded'].includes(prepared.code)) throw Ui.rpcError('UI_RPC_FAILED');
           antizapretPrepared = true;
           antizapretResult = prepared.code === 'superseded' ?
             'antizapretImportRetained' : 'antizapretStaged';

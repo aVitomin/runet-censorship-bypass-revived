@@ -161,6 +161,9 @@
   function getSafeError(error, context) {
 
     const code = error && error.code || '';
+    if (code === 'ANTIZAPRET_COOLDOWN') {
+      return window.rucbRoutingDataStatus.antizapretWait(t, error.retryAfterSeconds);
+    }
     const issue = window.rucbRoutingDataStatus.issueKey(code);
     if (issue) return t(issue);
     if (code === 'ANTIFILTER_PROXY_REQUIRED' || code === 'DOMAIN_PROVIDER_PROXY_REQUIRED') {
@@ -626,6 +629,9 @@
         const operationError = new Error('Operation rejected.');
         operationError.code = result.error && result.error.code ||
           result.code || result.status;
+        if (operationError.code === 'ANTIZAPRET_COOLDOWN' && result.error && result.error.details) {
+          operationError.retryAfterSeconds = result.error.details.retryAfterSeconds;
+        }
         throw operationError;
       }
       state.retry = null;
@@ -636,8 +642,9 @@
       const message = getSafeError(error, options.context);
       setMessage(
           message,
-          'error',
-          options.retry ? () => options.retry() : null,
+          state.lastErrorCode === 'ANTIZAPRET_COOLDOWN' ? 'warning' : 'error',
+          options.retry && state.lastErrorCode !== 'ANTIZAPRET_COOLDOWN' ?
+            () => options.retry() : null,
       );
       if (/stale|revision/i.test(String(error && error.code || '')) ||
           /stale|revision/i.test(String(error && error.message || '')) ||
@@ -1619,7 +1626,7 @@
     }
     const applyError = state.lastErrorContext === 'apply' && state.lastErrorCode;
     const issue = window.rucbRoutingDataStatus.issueKey(applyError);
-    if (provider.key === 'antifilter' && issue) return t(issue);
+    if (issue && (provider.key === 'antifilter' || applyError === 'ANTIZAPRET_COOLDOWN')) return t(issue);
     if (provider.key === 'Антизапрет' &&
         ['PAC_DOWNLOAD_FAILED', 'PAC_TIMEOUT'].includes(applyError)) {
       return t('optionsSetupAntizapretUnavailable');
@@ -1736,8 +1743,9 @@
       reserve.onclick = () => navigateTo('proxy-rulist');
     }
     if (selectedProvider && selectedProvider.urlCount > 1) {
-      appendText(checkCard, 'p', t(selectedProvider.type === 'custom' ?
-        'sourceCheckPrimaryHelp' : 'sourceCheckMirrorsHelp'), 'field-help');
+      const help = selectedProvider.type === 'custom' ? 'sourceCheckPrimaryHelp' :
+        selectedProvider.key === 'Антизапрет' ? 'sourceCheckAntizapretHelp' : 'sourceCheckMirrorsHelp';
+      appendText(checkCard, 'p', t(help), 'field-help');
     }
     const status = appendText(checkCard, 'p', '', 'source-check-response');
     status.setAttribute('role', 'status');
@@ -4204,8 +4212,13 @@
     if (result) {
       await refresh();
       const view = providerDataView();
-      setMessage(t(result.status === 'skipped' ? 'optionsUpdateSkipped' : view.help),
-          result.status === 'skipped' ? 'warning' : 'success');
+      if (result.error && result.error.code === 'ANTIZAPRET_COOLDOWN') {
+        const seconds = result.error.details && result.error.details.retryAfterSeconds;
+        setMessage(window.rucbRoutingDataStatus.antizapretWait(t, seconds), 'warning');
+      } else {
+        setMessage(t(result.status === 'skipped' ? 'optionsUpdateSkipped' : view.help),
+            result.status === 'skipped' ? 'warning' : 'success');
+      }
     } else {
       const periodic = state.snapshot.periodicUpdate &&
         state.snapshot.periodicUpdate.periodicUpdate || {};

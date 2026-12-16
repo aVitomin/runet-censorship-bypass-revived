@@ -23,8 +23,8 @@
   "antizapretImportRetained": {"message": "You imported a file during the download. The rules from that file were kept."},
   "antizapretStaged": {"message": "Rules ready. Save your settings and select Apply to use them."},
   "antizapretPreparationRequired": {"message": "Download Antizapret rules or import a PAC file first."},
-  "antizapretDownloadFailed": {"message": "Could not download Antizapret rules. Try again or import a PAC file."},
-  "antizapretDownloadForbidden": {"message": "The Antizapret server denied the request (HTTP 403). Try again or import a PAC file."},
+  "antizapretDownloadFailed": {"message": "Could not download Antizapret rules. Try again in a minute or import a PAC file."},
+  "antizapretDownloadForbidden": {"message": "The Antizapret server denied the request (HTTP 403). Try again in a minute or import a PAC file."},
   "antizapretImportFailed": {"message": "Could not import this file. Choose another Antizapret PAC file."},
   "antizapretActiveRulesContinue": {"message": "Your applied rules are still in effect."},
   "sourceRulesPresent": {
@@ -43,6 +43,17 @@
   "sourceCheckLocal_unavailable": {"message": "No Antizapret rules are ready on this device. Download the rules or import a PAC file."},
   "sourceCheck_fallback": {
     "message": "Rules received from a backup address. Settings are unchanged. The proxy was not tested."
+  },
+  "antizapretRetryAt": {
+    "message": "You can download Antizapret rules again after $TIME$. You can import a file now.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "routingDataResult_COOLDOWN": {
+    "message": "RCB requests Antizapret rules at most once a minute. Try again shortly."
   },
   "sourceCheckRevision": {
     "message": "List dated $DATE$.",
