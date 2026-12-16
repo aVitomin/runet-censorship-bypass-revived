@@ -2,13 +2,13 @@
 
 [English](#english-summary) · [Из магазина](#установить-из-магазина) · [Вручную для Chromium](#ручная-установка-chromium-zip) · [Вручную для Firefox](#ручная-установка-firefox-подписанный-xpi) · [Обновление](#обновить-расширение)
 
-В Firefox Add-ons доступна **1.3.1**. В Chrome Web Store пока доступна **1.3.0**, версия **1.3.1** проходит проверку. Если расширение уже установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.3.1** и **подписанный Firefox XPI 1.3.1**.
+Версия **1.3.1** доступна в Chrome Web Store и Firefox Add-ons. Если расширение уже установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.3.1** и **подписанный Firefox XPI 1.3.1**.
 
 ## Установить из магазина
 
 | Браузер | Версия | Где установить |
 | --- | --- | --- |
-| Chrome, Brave и совместимые Chromium-браузеры | **1.3.0** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
+| Chrome, Brave и совместимые Chromium-браузеры | **1.3.1** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
 | Firefox **140+** | **1.3.1** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
 
 1. Откройте магазин в нужном браузере, нажмите кнопку установки и подтвердите разрешения.
@@ -140,9 +140,9 @@ d3f7adfe43ec7156100ea2cd31f4e56e7a62dfc769876b5f12d3a64c7e0186f3
 
 ## English summary
 
-Install **Chromium 1.3.0** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.3.1** from
+Install **Chromium 1.3.1** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.3.1** from
 [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/). Firefox requires **140+** and private-window
-permission for browser-wide proxy control. Chrome Web Store is reviewing 1.3.1.
+permission for browser-wide proxy control.
 
 Leave your store installation in place. The browser updates it when automatic updates
 are enabled. In Chrome, open `chrome://extensions` and select **Details** on the

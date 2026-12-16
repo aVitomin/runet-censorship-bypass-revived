@@ -6,7 +6,7 @@
 
 - [GitHub release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1) provides the Chromium ZIP and Mozilla-signed Firefox XPI for 1.3.1.
 - [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers 1.3.1, Mozilla file **5411673**.
-- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) lists 1.3.0 in Russian and English. Google accepted 1.3.1 for review with automatic publication after approval. See [channel metadata](../release-current.json) for the last check.
+- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) lists 1.3.1 in Russian and English. Google’s update service delivered the signed 1.3.1 package. See [channel metadata](../release-current.json) for the last check.
 
 ## Build and verification
 
@@ -29,7 +29,8 @@ candidate byte for byte. Mozilla added five signing files.
 ## Browser checks
 
 - **Chromium.** On Windows, Chrome 159.0.8154.59 reused a checked Antizapret file on Apply. Manual and scheduled retries respected the shared one-minute interval, including after a background restart. These checks used simulated source responses.
-- **Firefox.** Firefox 159.0.1 kept local PAC import available during the same wait. In a separate Windows profile with signature checks enabled, we installed the signed 1.3.1 XPI over 1.3.0. Six local requests confirmed that the active proxy and a pending Direct rule survived the update and restart. Requests went directly to the test server after Apply. This test did not measure automatic update timing.
+- **Chrome Web Store delivery.** The CRX3 signatures verified the production store key and extension ID. All 90 files outside the manifest matched the release ZIP byte for byte. Google added `update_url` to the manifest and `_metadata/verified_contents.json` to the archive. The unpacked store package passed 17 routing checks against local servers in a separate Chrome 159.0.8154.59 profile. This check did not measure automatic update timing.
+- **Firefox.** Firefox 159.0.1 kept local PAC import available during the one-minute wait. In a separate Windows profile with signature checks enabled, we installed the signed 1.3.1 XPI over 1.3.0. Six local requests confirmed that the active proxy and a pending Direct rule survived the update and restart. Requests went directly to the test server after Apply. This test did not measure automatic update timing.
 - **Scope.** Mozilla validation reported zero errors and one Android compatibility warning. This release targets desktop browsers. See [compatibility and limits](../development/BROWSER_COMPATIBILITY.md).
 
 ## Maintainer links
