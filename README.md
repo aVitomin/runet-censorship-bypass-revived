@@ -8,10 +8,10 @@
 
 | Браузер | Из магазина | Вручную с GitHub |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
-| Firefox для компьютера | [Firefox Add-ons · 1.3.0](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) | [Подписанный Firefox XPI · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-chromium-1.3.1-35be410.zip) |
+| Firefox для компьютера | [Firefox Add-ons · 1.3.1](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) | [Подписанный Firefox XPI · 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-firefox-1.3.1-signed.xpi) |
 
-Если расширение установлено из магазина, оставьте его в браузере. При включённом автообновлении новая версия установится сама. Распакованную сборку Chromium обновляйте вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0).
+Версия 1.3.1 для Chrome проходит проверку. Если расширение установлено из магазина, оставьте его в браузере. При включённом автообновлении новая версия установится сама. Распакованную сборку Chromium обновляйте вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1).
 
 По требованиям к API расширению нужен Chromium 108 или Firefox 140 и новее. Точные минимальные версии отдельно не запускали. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
 
@@ -49,8 +49,8 @@
 <details>
 <summary>Контрольные суммы скачиваемых файлов</summary>
 
-- [Chromium 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) — `runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip`. SHA-256 `ab31733fd3b7fa74e4baf727b52c01e6fdcc464affadd352e692f3368e2f00f7`.
-- [Firefox 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) — `runet-censorship-bypass-firefox-1.3.0-signed.xpi`. SHA-256 `ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6`.
+- [Chromium 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1) — `runet-censorship-bypass-chromium-1.3.1-35be410.zip`. SHA-256 `3f723586189be43943b9690890aa85f430ebdf07ffb31d5f2a9b5524e63969a6`.
+- [Firefox 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1) — `runet-censorship-bypass-firefox-1.3.1-signed.xpi`. SHA-256 `d3f7adfe43ec7156100ea2cd31f4e56e7a62dfc769876b5f12d3a64c7e0186f3`.
 
 </details>
 
@@ -71,10 +71,10 @@
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) |
-| Desktop Firefox | [Firefox Add-ons · 1.3.0](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-chromium-1.3.1-35be410.zip) |
+| Desktop Firefox | [Firefox Add-ons · 1.3.1](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-firefox-1.3.1-signed.xpi) |
 
-If you installed from a store, leave the extension in place. Your browser updates it when automatic updates are enabled. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
+Chrome Web Store is reviewing 1.3.1. If you installed from a store, leave the extension in place. Your browser updates it when automatic updates are enabled. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
 
 1. Install the extension and pin its icon. In Firefox, [allow it to run in private windows](SUPPORT.md#firefox-private-windows-en) so it can control the browser-wide proxy setting.
 2. Open **Settings → Overview** and [choose a source](docs/user/GUIDE.md#english-summary). In Chromium, online **Antizapret** can supply proxies for listed sites in **Auto**. Explicit **Proxy** rules, Antifilter in either browser and Antizapret in Firefox need a connection you configure. You can use a proxy server or a compatible local app.
@@ -82,6 +82,6 @@ If you installed from a store, leave the extension in place. Your browser update
 
 [Installation](docs/user/INSTALLATION.md#english-summary) · [User guide](docs/user/GUIDE.md#english-summary) · [Report a bug](SUPPORT.md#report-a-bug) · [Privacy notice](docs/release/PRIVACY.md#english) · [Report a vulnerability privately](SECURITY.md#report-a-vulnerability)
 
-[Changes in 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0) · [Screenshots](docs/user/SCREENSHOTS.md#english) · [Developer docs](docs/README.md#for-developers)
+[Changes in 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1) · [Screenshots](docs/user/SCREENSHOTS.md#english) · [Developer docs](docs/README.md#for-developers)
 
 **RCB** stands for Runet Censorship Bypass. *Revived* identifies this independent continuation of [Anticensority](https://github.com/anticensority/runet-censorship-bypass). [GNU GPL v3](LICENSE).
