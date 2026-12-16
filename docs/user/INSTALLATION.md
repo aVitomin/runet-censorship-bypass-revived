@@ -2,14 +2,14 @@
 
 [English](#english-summary) · [Из магазина](#установить-из-магазина) · [Вручную для Chromium](#ручная-установка-chromium-zip) · [Вручную для Firefox](#ручная-установка-firefox-подписанный-xpi) · [Обновление](#обновить-расширение)
 
-Версия **1.3.0** доступна в обоих магазинах. Если расширение уже установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.3.0** и **подписанный Firefox XPI 1.3.0**.
+В Firefox Add-ons доступна **1.3.1**. В Chrome Web Store пока доступна **1.3.0**, версия **1.3.1** проходит проверку. Если расширение уже установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.3.1** и **подписанный Firefox XPI 1.3.1**.
 
 ## Установить из магазина
 
 | Браузер | Версия | Где установить |
 | --- | --- | --- |
 | Chrome, Brave и совместимые Chromium-браузеры | **1.3.0** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
-| Firefox **140+** | **1.3.0** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
+| Firefox **140+** | **1.3.1** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
 
 1. Откройте магазин в нужном браузере, нажмите кнопку установки и подтвердите разрешения.
 2. Закрепите значок расширения на панели.
@@ -41,8 +41,8 @@
 
 ## Ручная установка Chromium: ZIP
 
-1. Скачайте [готовый ZIP 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip).
-   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0).
+1. Скачайте [готовый ZIP 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-chromium-1.3.1-35be410.zip).
+   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1).
 2. Проверьте SHA-256 и полностью распакуйте ZIP в постоянную папку.
 3. Откройте `chrome://extensions`, `brave://extensions` или `edge://extensions`.
 4. Включите **Режим разработчика → Загрузить распакованное расширение**.
@@ -56,21 +56,21 @@
 Контрольная сумма SHA-256 для ZIP
 
 ```text
-ab31733fd3b7fa74e4baf727b52c01e6fdcc464affadd352e692f3368e2f00f7
+3f723586189be43943b9690890aa85f430ebdf07ffb31d5f2a9b5524e63969a6
 ```
 
 В Windows проверьте ZIP командой ниже.
 
 ```powershell
-Get-FileHash .\runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip -Algorithm SHA256
+Get-FileHash .\runet-censorship-bypass-chromium-1.3.1-35be410.zip -Algorithm SHA256
 ```
 
 Если сумма отличается, не устанавливайте файл.
 
 ## Ручная установка Firefox: подписанный XPI
 
-1. Скачайте [подписанный Firefox XPI 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi).
-   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.0).
+1. Скачайте [подписанный Firefox XPI 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-firefox-1.3.1-signed.xpi).
+   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1).
 2. Проверьте SHA-256. В Firefox откройте **Дополнения и темы → шестерёнка →
    Установить дополнение из файла**, выберите XPI и подтвердите установку.
 3. Разрешите расширению работу в приватных окнах и закрепите значок.
@@ -80,7 +80,7 @@ Get-FileHash .\runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip -Algorithm SHA
 Контрольная сумма SHA-256 для XPI
 
 ```text
-ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
+d3f7adfe43ec7156100ea2cd31f4e56e7a62dfc769876b5f12d3a64c7e0186f3
 ```
 
 В Windows выполните `Get-FileHash` с именем XPI и сравните результат с суммой выше. Для обычной установки используйте подписанный пакет.
@@ -104,7 +104,7 @@ ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
 В Firefox откройте `about:addons` и выберите расширение. Проверьте версию,
 настройки и состояние маршрутизации.
 
-Для ручного обновления Firefox с 1.2.1 до 1.3.0 установите [подписанный XPI](#ручная-установка-firefox-подписанный-xpi) поверх текущей версии в том же профиле. Удалять расширение не нужно. После перезапуска проверьте версию и сохранённые изменения.
+Для ручного обновления Firefox установите [подписанный XPI](#ручная-установка-firefox-подписанный-xpi) поверх текущей версии в том же профиле. Удалять расширение не нужно. После перезапуска проверьте версию и сохранённые изменения.
 
 ### Правила Chromium после обновления
 
@@ -140,9 +140,9 @@ ae0da21aa02c1fc63c462144bdb9658f1c2853ef3777b53699ed26f255754ac6
 
 ## English summary
 
-Install **Chromium 1.3.0** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.3.0** from
+Install **Chromium 1.3.0** from [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or **Firefox 1.3.1** from
 [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/). Firefox requires **140+** and private-window
-permission for browser-wide proxy control.
+permission for browser-wide proxy control. Chrome Web Store is reviewing 1.3.1.
 
 Leave your store installation in place. The browser updates it when automatic updates
 are enabled. In Chrome, open `chrome://extensions` and select **Details** on the
@@ -153,7 +153,7 @@ In Chrome, default access works for ordinary tabs. Turn on **Allow in Incognito*
 to open the extension panel in a private window. File URL access is separate.
 You can leave it off when browsing websites or choosing a PAC file through the importer.
 
-The [manual Chromium ZIP 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-chromium-1.3.0-8ec3b65.zip) and [Mozilla-signed Firefox XPI 1.3.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.0/runet-censorship-bypass-firefox-1.3.0-signed.xpi) are available on GitHub. The manifests target desktop **Chromium 108+** and **Firefox 140+**,
+The [manual Chromium ZIP 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-chromium-1.3.1-35be410.zip) and [Mozilla-signed Firefox XPI 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.3.1/runet-censorship-bypass-firefox-1.3.1-signed.xpi) are available on GitHub. The manifests target desktop **Chromium 108+** and **Firefox 140+**,
 including ESR releases on a compatible base. These are API-based compatibility
 estimates, not test results for every version or fork. Required MV3 and proxy
 extension APIs must be available; mobile browsers and WebView are outside this scope.
@@ -166,14 +166,14 @@ choose the folder containing `manifest.json`. For Firefox, open **Add-ons
 and themes**, use the gear menu to select **Install Add-on From File** and
 choose the signed XPI. Allow private-window access and pin the icon.
 
-To upgrade Firefox 1.2.1 manually, install the signed 1.3.0 XPI in the same profile without removing the extension. Restart Firefox and check the version and your saved changes.
+To update Firefox manually, install the signed XPI in the same profile without removing the extension. Restart Firefox and check the version and your saved changes.
 
 To update an unpacked Chromium installation, turn off routing and verify the
 new ZIP against the release checksum. Replace all files in the same folder.
 On the extensions page, select **Reload** on the existing card, even if you
 have restarted the browser. Check the version and review your saved changes. Select **Apply** to resume routing.
 
-If routing stays on during the update to Chromium 1.3.0, the browser can keep using the previous rules until the source refreshes successfully or you apply settings. To rebuild the rules immediately, review all saved changes and select **Apply**. Skip this step if you want to keep routing off.
+If routing stays on during a Chromium update, the browser can keep using the previous rules until the source refreshes successfully or you apply settings. To rebuild the rules immediately, review all saved changes and select **Apply**. Skip this step if you want to keep routing off.
 
 Moving to a new folder or switching to a store installation can create a
 separate installation. [Transfer your settings](GUIDE.md#transfer-settings-or-get-help)
