@@ -48,7 +48,10 @@ The [Chromium provider list](../../extension/src/chromium/background/pac-provide
 uses the same [Antizapret address](../../extension/src/shared/antizapret-pac.js)
 and [Anticensority mirrors](../../extension/src/shared/anticensority-source.js)
 as Firefox, plus four Antizapret fallbacks. Starting in 1.3.1, Chromium's
-built-in PAC checks can try these backups. Each fixed request omits credentials
+built-in PAC checks can try these backups. Antizapret requests share a
+60-second interval across the fixed addresses. The next eligible attempt
+uses a backup after failure. The browser stores a timestamp and address index
+in the extension profile. Each fixed request omits credentials
 and referrer and rejects redirects. In 1.3.0 only the primary Antizapret
 request has this stricter policy and the check uses only the first address.
 

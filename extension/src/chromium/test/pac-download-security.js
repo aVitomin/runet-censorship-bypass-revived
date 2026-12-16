@@ -608,11 +608,174 @@ async function runPersistenceFlow(result, existingPacCache) {
 
 Mocha.describe('Chromium PAC download redirect validation', function() {
 
-  Mocha.beforeEach(function() {
-
+  let store;
+  function resetAntizapretStorage() {
+    store = {};
+    global.mv3Storage = {
+      get: async () => store,
+      set: async (patch) => Object.assign(store, patch),
+    };
     loadBackgroundModules();
+  }
 
+  Mocha.beforeEach(resetAntizapretStorage);
+  Mocha.afterEach(() => {
+    delete global.mv3Storage;
   });
+
+  Mocha.it('shares one validated Antizapret check with Apply without caching a PAC in settings',
+      async function() {
+        const provider = global.mv3Providers.getProviderByKey('Антизапрет');
+        const url = provider.urls[0];
+        const body = builtinSample(provider.key);
+        await withResponses([createResponse(url, {body})], async (calls) => {
+          const [check, applied] = await Promise.all([
+            global.mv3PacDownload.checkPac(provider),
+            global.mv3PacDownload.downloadPac(provider),
+          ]);
+          Chai.expect(check.ok).to.equal(true);
+          Chai.expect(applied).to.include({ok: true, url, rawPacData: body, sha256: check.sha256});
+          Chai.expect(applied.checkedAt).to.be.a('number');
+          Chai.expect(JSON.stringify(store)).not.to.include('FindProxyForURL');
+          Chai.expect(JSON.stringify(store)).not.to.include(url);
+          Chai.expect(calls).to.have.length(1);
+        });
+      });
+
+  Mocha.it('keeps the minimum interval across mirrors, checks, forced calls and restarts',
+      async function() {
+        const provider = global.mv3Providers.getProviderByKey('Антизапрет');
+        const [primary, backup] = provider.urls;
+        const body = builtinSample(provider.key);
+        const first = createResponse(primary, {status: 403});
+        await withResponses([first, createResponse(backup, {body})], async (calls) => {
+          const failed = await global.mv3PacDownload.checkPac(provider);
+          Chai.expect(failed.httpStatus).to.equal(403);
+          Chai.expect(calls).to.have.length(1);
+          loadBackgroundModules();
+          const custom = createCustomProvider([primary + '?test=public#other']);
+          for (const other of [custom, provider]) {
+            const denied = await global.mv3PacDownload.downloadPac(other, null);
+            Chai.expect(denied.error.code).to.equal('ANTIZAPRET_COOLDOWN');
+            Chai.expect(denied.error.details.retryAfterSeconds).to.be.within(1, 60);
+          }
+          Chai.expect(calls).to.have.length(1);
+          store.antizapretPacAttempt.startedAt -= 60000;
+          const checked = await global.mv3PacDownload.checkPac(provider);
+          Chai.expect(checked).to.include({ok: true, url: backup});
+          const changed = Object.assign({}, provider, {urls: [primary]});
+          const rejected = await global.mv3PacDownload.downloadPac(changed);
+          Chai.expect(rejected.error.code).to.equal('ANTIZAPRET_COOLDOWN');
+          const accepted = await global.mv3PacDownload.downloadPac(provider);
+          Chai.expect(accepted).to.include({ok: true, url: backup, sha256: checked.sha256});
+          Chai.expect(calls.map((item) => item.url)).to.deep.equal([primary, backup]);
+        });
+      });
+
+  Mocha.it('counts an Antizapret 304 without replaying it to a caller lacking the body',
+      async function() {
+        const provider = global.mv3Providers.getProviderByKey('Антизапрет');
+        const url = provider.urls[0];
+        await withResponses([createResponse(url, {status: 304})], async (calls) => {
+          const response = await global.mv3PacDownload.downloadPac(
+              provider, createReusableCache(provider.key, url));
+          Chai.expect(response.status).to.equal('not_modified');
+          const retry = await global.mv3PacDownload.checkPac(provider);
+          Chai.expect(retry.error.code).to.equal('ANTIZAPRET_COOLDOWN');
+          Chai.expect(calls).to.have.length(1);
+        });
+      });
+
+  Mocha.it('keeps Check read-only, reuses it on Apply and skips early refresh after restart',
+      async function() {
+        const clock = {now: Date.now()};
+        const providerKey = 'Антизапрет';
+        const requests = [];
+        const fetch = async (url, options) => {
+          requests.push(options);
+          return createResponse(url, {body: builtinSample(providerKey)});
+        };
+        const options = {realDownloader: true, clock, fetch, initialState: {},
+          initialProxyDetails: {levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'}}};
+        const h = await createRuntimeHarness(options);
+        await h.callRpc('setCurrentPacProvider', {providerKey});
+        const status = await h.callRpc('getConfigurationStatus');
+        const prior = h.getState().pacCache;
+        Chai.expect((await h.callRpc('checkRoutingSource', {providerKey})).code).to.equal('ready');
+        Chai.expect(h.counts.proxySettingsWrites).to.equal(0);
+        Chai.expect(h.getState().pacCache).to.deep.equal(prior);
+        const checkedAt = clock.now;
+        clock.now += 4000;
+        const applied = await h.callRpc('applySavedConfiguration', {
+          expectedRevision: status.savedRevision, expectedEffectiveId: status.effectiveId,
+        });
+        Chai.expect(applied.ok).to.equal(true);
+        Chai.expect(h.getState().pacCache.fetchedAt).to.equal(checkedAt);
+        const active = await h.context.mv3Effective.current();
+        const priorFailures = h.getState().periodicUpdate.consecutiveFailures;
+        const download = h.getState().pacDownload;
+        const skipped = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+        Chai.expect(skipped.status).to.equal('skipped');
+        Chai.expect(skipped.error.code).to.equal('ANTIZAPRET_COOLDOWN');
+        Chai.expect(h.getState().periodicUpdate.consecutiveFailures).to.equal(priorFailures);
+        Chai.expect((await h.context.mv3Effective.current()).id).to.equal(active.id);
+        Chai.expect(h.getState().pacDownload).to.deep.equal(download);
+        Chai.expect((await h.callRpc('refreshRoutingData')).status).to.equal('COOLDOWN');
+        await h.callRpc('clearProxy');
+        const restart = await createRuntimeHarness(Object.assign({}, options, {
+          initialLocalStorage: h.getLocalStorage(),
+        }));
+        const retry = await restart.callRpc('checkRoutingSource', {providerKey});
+        Chai.expect(retry).to.deep.equal({code: 'cooldown', retryAfterSeconds: 56});
+        Chai.expect(requests).to.have.length(1);
+        clock.now += 56000;
+        Chai.expect((await restart.callRpc('checkRoutingSource', {providerKey})).code).to.equal('ready');
+        Chai.expect(requests).to.have.length(2);
+      });
+
+  Mocha.it('verifies Antizapret validators only when eligible and repairs in one full fetch',
+      async function() {
+        const headers = [];
+        const h = await createRuntimeHarness({realDownloader: true, async fetch(url, args) {
+          headers.push(args.headers);
+          return createResponse(url, {body: builtinSample('Антизапрет'),
+            headers: {ETag: 'fresh'}});
+        }});
+        const cache = h.getState().pacCache;
+        await h.context.mv3PacArtifacts.deleteRawPacArtifact({
+          providerKey: cache.providerKey, sha256: cache.rawPacSha256,
+        });
+        const fresh = await h.callRpc('downloadPac');
+        Chai.expect(fresh.status).to.equal('success');
+        Chai.expect(headers).to.deep.equal([{}]);
+        Chai.expect(fresh.pacCache.rawPacSha256).not.to.equal(cache.rawPacSha256);
+        h.resetCounts();
+        const blocked = await h.callRpc('downloadPac');
+        Chai.expect(blocked.error.code).to.equal('ANTIZAPRET_COOLDOWN');
+        Chai.expect(h.counts.indexedDbReads).to.equal(0);
+        Chai.expect(headers).to.have.length(1);
+      });
+
+  Mocha.it('never sends a second request if the body disappears in flight during a real 304',
+      async function() {
+        let calls = 0;
+        const h = await createRuntimeHarness({realDownloader: true, async fetch(url) {
+          calls++;
+          const cache = h.getState().pacCache;
+          await h.context.mv3PacArtifacts.deleteRawPacArtifact({
+            providerKey: cache.providerKey, sha256: cache.rawPacSha256,
+          });
+          return createResponse(url, {status: 304});
+        }});
+        const effective = await h.context.mv3Effective.current();
+        h.resetCounts();
+        const result = await h.callRpc('runPeriodicUpdateNow', {applyIfSafe: true});
+        Chai.expect(result.status).to.equal('skipped');
+        Chai.expect(result.error.code).to.equal('ANTIZAPRET_COOLDOWN');
+        Chai.expect(calls).to.equal(1);
+        Chai.expect(h.counts.proxySettingsWrites).to.equal(0);
+        Chai.expect((await h.context.mv3Effective.current()).id).to.equal(effective.id);
+      });
 
   Mocha.it('checks the documented Antizapret address without redirects or credentials', async function() {
     const provider = global.mv3Providers.getProviderByKey('Антизапрет');
@@ -625,8 +788,10 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
     await withResponses([refused, changedAddress, success], async function(calls) {
       const denied = await global.mv3PacDownload.checkPac(provider);
       Chai.expect(denied.httpStatus).to.equal(403);
+      store.antizapretPacAttempt.startedAt -= 60000;
       const redirected = await global.mv3PacDownload.checkPac(provider);
       Chai.expect(redirected.error.code).to.equal('PAC_RESPONSE_URL_REJECTED');
+      store.antizapretPacAttempt.startedAt -= 60000;
       Chai.expect((await global.mv3PacDownload.checkPac(provider)).ok).to.equal(true);
       Chai.expect(calls.map((call) => call.url)).to.deep.equal([url, url, url]);
       for (const call of calls) {
@@ -1719,9 +1884,16 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
       const [primary, backup] = provider.urls;
       const body = builtinSample(key);
       for (const checking of [true, false]) {
+        resetAntizapretStorage();
         const initial = createResponse(primary, {status: 403});
         await withResponses([initial, createResponse(backup, {body})],
             async function(calls) {
+              if (key === 'Антизапрет') {
+                const refusal = await global.mv3PacDownload.checkPac(provider);
+                Chai.expect(refusal.httpStatus).to.equal(403);
+                Chai.expect(calls).to.have.length(1);
+                store.antizapretPacAttempt.startedAt -= 60000;
+              }
               const result = await (checking ? global.mv3PacDownload.checkPac(provider) :
                 global.mv3PacDownload.downloadPac(provider));
               Chai.expect(result.ok).to.equal(true);
@@ -1759,8 +1931,10 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
                 '  if (host) {\n    return "DIRECT";\n  }')}),
             createResponse(url, {body: body.replace(/^(domains|const inputs) = /m, 'invalid = ')}),
           ]) {
-            await withResponses([response], async () => {
+            resetAntizapretStorage();
+            await withResponses([response], async (calls) => {
               const result = await global.mv3PacDownload.downloadPac(subset);
+              Chai.expect(calls).to.have.length(1);
               Chai.expect(result.ok).to.equal(false);
               Chai.expect(result).not.to.have.property('rawPacData');
             });
@@ -1786,6 +1960,7 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
         const az = global.mv3Providers.getProviderByKey('Антизапрет');
         const ac = global.mv3Providers.getProviderByKey('Антицензорити');
         for (const [provider, index, idle] of [[az, 0, 5000], [az, 2, 2000], [ac, 0, 5000]]) {
+          resetAntizapretStorage();
           const first = provider.urls[index];
           const next = provider.urls[index + 1];
           const pac = builtinSample(provider.key);
@@ -1803,8 +1978,14 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
               Chai.expect(clock.delays.slice(-1)).to.deep.equal([idle]);
               Chai.expect(clock.pendingCount()).to.equal(1);
               clock.fireAll();
-              const result = await pending;
+              let result = await pending;
               Chai.expect(calls[0].options.signal.aborted).to.equal(true);
+              if (provider.key === 'Антизапрет') {
+                Chai.expect(result.ok).to.equal(false);
+                Chai.expect(calls).to.have.length(1);
+                store.antizapretPacAttempt.startedAt -= 60000;
+                result = await global.mv3PacDownload.downloadPac(short);
+              }
               Chai.expect(result.url).to.equal(next);
               Chai.expect(clock.pendingCount()).to.equal(0);
             });
@@ -1837,8 +2018,11 @@ Mocha.describe('Chromium PAC download redirect validation', function() {
           }),
           createResponse(provider.urls[1], {body: builtinSample(provider.key)}),
         ], async function(calls) {
+          const refused = await global.mv3PacDownload.downloadPac(provider);
+          Chai.expect(refused.error.code).to.equal('PAC_RESPONSE_URL_REJECTED');
+          Chai.expect(calls).to.have.length(1);
+          store.antizapretPacAttempt.startedAt -= 60000;
           const result = await global.mv3PacDownload.downloadPac(provider);
-
           Chai.expect(calls.map((call) => call.url)).to.deep.equal(
               provider.urls.slice(0, 2),
           );

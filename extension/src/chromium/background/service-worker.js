@@ -1074,12 +1074,17 @@ const RPC_METHODS = Object.freeze({
           notModified: result.notModified === true, sourceUpdatedAt: result.sourceUpdatedAt};
       }
       if (mv3Providers.isFixedPacKey(provider.key)) {
-        return {code: 'ready', fallback: provider.urls.indexOf(result.url) > 0,
+        const status = {code: 'ready', fallback: provider.urls.indexOf(result.url) > 0,
           sourceUpdatedAt: result.sourceUpdatedAt || null};
+        if (result.checkedAt) status.reused = true;
+        return status;
       }
       return {code: 'ready'};
     }
     const code = result.code || result.error && result.error.code || '';
+    if (code === 'ANTIZAPRET_COOLDOWN') {
+      return {code: 'cooldown', retryAfterSeconds: result.error.details.retryAfterSeconds};
+    }
     const httpStatus = result.httpStatus ||
       result.error && result.error.details && result.error.details.httpStatus;
     if (provider.key === 'antifilter') {
@@ -2263,7 +2268,8 @@ async function createPopupPipelineFailure(result, tabUrl) {
   const error = result && result.error;
   const message = error && error.message || 'PAC update failed.';
   const ifStale = result && result.status === 'stale';
-  if (!ifStale) {
+  const skipNotice = ifStale || error && error.code === 'ANTIZAPRET_COOLDOWN';
+  if (!skipNotice) {
     await notifyErrorIfEnabled(
         getNotificationTypeForResult(result),
         'Operation failed',
@@ -2280,7 +2286,7 @@ async function createPopupPipelineFailure(result, tabUrl) {
     popupState: await createPopupStateAndUpdateAction(
         tabUrl,
         state,
-        ifStale ? {} : {error: message},
+        skipNotice ? {} : {error: message},
     ),
   };
 
@@ -2354,8 +2360,9 @@ async function refreshPopupRoutingData() {
   // Never call applyPopupChanges/updatePac: that path can save the UI draft.
   const result = await runPeriodicUpdate({trigger: 'manual', applyIfSafe: true});
   if (!result || result.ok !== true) {
-    return {status: rucbAntifilterSource.problem(result && result.error && result.error.code) ||
-      'FAILED'};
+    const code = result && result.error && result.error.code;
+    if (code === 'ANTIZAPRET_COOLDOWN') return {status: 'COOLDOWN'};
+    return {status: rucbAntifilterSource.problem(code) || 'FAILED'};
   }
   if (result.autoApply && result.autoApply.applied) return {status: 'APPLIED'};
   if (before.active && (!result.autoApply || result.autoApply.status !== 'unchanged')) {
@@ -2922,6 +2929,10 @@ async function executePeriodicUpdatePipeline({trigger, applyIfSafe}) {
   const autoApply = getPeriodicAutoApplyPlan(initialState, applyIfSafe);
   const download = await downloadPacAndPersist({providerKey}, workflow);
   if (download.ok === false) {
+    if (download.error && download.error.code === 'ANTIZAPRET_COOLDOWN') {
+      return createPeriodicSkip(download.error.code, download.error.message,
+          {trigger, providerKey, details: download.error.details});
+    }
     if (download.status === 'stale') {
       return createPeriodicSkip(
           PAC_APPLY_STALE_ERROR.code,
@@ -3007,7 +3018,7 @@ async function executePeriodicUpdatePipeline({trigger, applyIfSafe}) {
     status: 'success',
     trigger,
     providerKey,
-    successfulUpdateAt: Date.now(),
+    successfulUpdateAt: download.checkedAt || Date.now(),
     downloadStatus: download.status,
     cookStatus: cook.status,
     rawPacSha256: download.pacCache && download.pacCache.rawPacSha256 ||
@@ -4525,6 +4536,7 @@ async function handleProxySettingsChanged() {
 
 async function handlePacOperationResult(result, fallbackMessage) {
 
+  if (result && result.error && result.error.code === 'ANTIZAPRET_COOLDOWN') return result;
   if (result && result.ok === false && result.status !== 'stale') {
     const error = result.error || {};
     await notifyErrorIfEnabled(
@@ -5292,7 +5304,9 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
   let result = providerKey === 'antifilter' ?
     await mv3DomainProviderPac.download(false, params.force === true, provider.useRulistFallback,
         allowSavedRulist) :
-    await mv3PacDownload.downloadPac(provider, cacheForHeaders, deadlineAt);
+    await mv3PacDownload.downloadPac(provider, cacheForHeaders, deadlineAt, {
+      verifyCache: loadVerifiedRawPacArtifact,
+    });
   if (providerKey === 'antifilter' && result.ok && result.notModified &&
       matchingCache && state.pacCache.url === result.url &&
       state.pacCache.rawPacSha256 === result.sha256) {
@@ -5332,7 +5346,13 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
     result = createPacDownloadFailure('PAC_DOWNLOAD_FAILED',
         'Downloaded PAC does not match the selected source.', {providerKey});
   }
-  const finishedAt = Date.now();
+  if (!result.ok && result.error && result.error.code === 'ANTIZAPRET_COOLDOWN') {
+    // A local wait is not a failed fetch. Keep the last actual download result.
+    const restored = await savePacWorkflowStatePatch(currentWorkflow,
+        {pacDownload: state.pacDownload});
+    return restored ? result : createPacApplyStaleResult();
+  }
+  const finishedAt = result.checkedAt || Date.now();
   if (!await getFreshPacWorkflowState(currentWorkflow)) {
     return createPacApplyStaleResult();
   }
@@ -5416,7 +5436,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
       pacDownload: createPacDownloadState(
           'success',
           Object.assign({}, result, {
-            startedAt,
+            startedAt: Math.min(startedAt, finishedAt),
             finishedAt,
           }),
       ),
@@ -5430,6 +5450,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
     return {
       ok: true,
       status: 'success',
+      checkedAt: result.checkedAt,
       pacDownload: nextState.pacDownload,
       pacCache: summarizePacCache(nextState.pacCache),
     };

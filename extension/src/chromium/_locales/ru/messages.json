@@ -53,6 +53,26 @@
   "sourceCheck_fallback": {
     "message": "Правила получены с резервного адреса. Настройки не изменились. Прокси не проверялся."
   },
+  "antizapretRetryAt": {
+    "message": "Повторить запрос к Antizapret можно после $TIME$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "routingDataResult_COOLDOWN": {
+    "message": "RCB запрашивает правила Antizapret не чаще раза в минуту. Повторите попытку чуть позже."
+  },
+  "sourceCheckAntizapretHelp": {
+    "message": "После ошибки повторите проверку через минуту. RCB попробует другой адрес Antizapret."
+  },
+  "sourceCheckRecent": {
+    "message": "Правила проверены меньше минуты назад. Повторного запроса не было. Подключение не проверялось."
+  },
+  "sourceCheckRecentBackup": {
+    "message": "Меньше минуты назад RCB проверил правила с резервного адреса. Повторного запроса не было."
+  },
   "sourceCheckRevision": {
     "message": "Список от $DATE$.",
     "placeholders": {

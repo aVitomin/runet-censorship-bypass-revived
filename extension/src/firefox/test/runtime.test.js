@@ -1523,6 +1523,12 @@ describe('Firefox production control package', function() {
     Assert.equal(requests, 1);
     Assert.equal((await backend.readPointers('antizapret-local')).activeArtifactSha256, importedHash);
 
+    const limited = await page.send(download);
+    Assert.equal(limited.result.code, 'cooldown');
+    Assert.ok(limited.result.retryAfterSeconds > 0 && limited.result.retryAfterSeconds <= 60);
+    Assert.equal(requests, 1);
+    Assert.equal((await backend.readPointers('antizapret-local')).activeArtifactSha256, importedHash);
+    Vm.runInContext('Date.now = () => new Date().getTime() + 60000', page.context);
     Assert.deepEqual(await page.send(download), {ok: true, result: {code: 'staged'}});
     Assert.equal(requests, 2);
     Assert.notEqual((await backend.readPointers('antizapret-local')).activeArtifactSha256, importedHash);
@@ -1531,6 +1537,49 @@ describe('Firefox production control package', function() {
     Assert.equal(after.configuration.active, false);
     Assert.equal(page.proxySettingsCalls.set, 1);
 
+  });
+
+  it('keeps the Antizapret interval after HTTP failures and event-page recreation', async function() {
+    let calls = 0;
+    const fetch = async (url) => {
+      calls++;
+      return {url, status: 403, ok: false};
+    };
+    const download = {type: 'firefox.antizapret.fetch'};
+    const opts = {fetch, antizapretBackend: Helpers.memoryBackend()};
+    const page = await unifiedFixture(true, opts);
+    Assert.equal((await page.send(download)).error.code, 'ANTIZAPRET_HTTP_403');
+    const next = startEventPage(Object.assign({}, opts, {
+      bootId: 'cooldown-restart', storage: page.storage, datasetStore: page.datasetStore,
+    }));
+    await next.ready();
+    const denied = await next.send(download);
+    Assert.equal(denied.result.code, 'cooldown');
+    Assert.ok(denied.result.retryAfterSeconds > 0 && denied.result.retryAfterSeconds <= 60);
+    Assert.equal((await next.send({type: 'firefox.antizapret.import',
+      text: antizapretSample})).result.code, 'staged');
+    Assert.equal((await next.send({type: 'firefox.provider.source.check',
+      source: 'antizapret-local'})).result.code, 'ready');
+    Assert.equal(calls, 1);
+    Assert.equal(next.proxySettingsCalls.set, 0);
+    Vm.runInContext('Date.now = () => new Date().getTime() + 60000', next.context);
+    Assert.equal((await next.send(download)).error.code, 'ANTIZAPRET_HTTP_403');
+    Assert.equal(calls, 2);
+  });
+
+  it('does not contact Antizapret when the reservation cannot be stored', async function() {
+    let calls = 0;
+    const page = await unifiedFixture(true, {async fetch() {
+      calls++;
+    }});
+    const save = page.storage.area.set;
+    page.storage.area.set = async (patch) => {
+      if ('antizapretPacAttempt' in patch) throw new Error('test write error');
+      return save(patch);
+    };
+    const reply = await page.send({type: 'firefox.antizapret.fetch'});
+    Assert.equal(reply.ok, false);
+    Assert.equal(calls, 0);
   });
 
   it('staging Antizapret rules rejects stale Apply and protects unrelated popup edits', async function() {

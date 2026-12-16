@@ -114,14 +114,20 @@ Chromium использует системную настройку, котор�
 проверяет данные. Маршрутизация остаётся прежней. Соединение через прокси
 проверяется отдельно. При ошибке запишите сообщение или HTTP-код.
 
-- **Antizapret в Chromium и Anticensority в обоих браузерах.** Если основной
-  адрес не отвечает, RCB может получить правила с резервного. С версии 1.3.1
-  в результате проверки видно, когда помог резерв. В Chromium 1.3.0 проверка
-  обращается только к первому адресу. Для пользовательского PAC проверяется
-  только первый адрес и в новой версии.
+- **Antizapret в Chromium.** С версии 1.3.1 RCB запрашивает файл не чаще
+  раза в минуту. После успешной проверки сразу примените настройки, чтобы
+  использовать файл из памяти. Если браузер уже выгрузил его, RCB подскажет,
+  когда можно повторить запрос. После ошибки RCB попробует другой адрес
+  при следующем запросе.
+  Если проверка прошла через резервный адрес, вы увидите это в результате.
 - **Antizapret в Firefox.** Проверка показывает, есть ли готовые правила на
-  этом устройстве. Для обращения к серверу нажмите **Загрузить правила Antizapret**.
-- **Anticensority.** Сверьте дату списка. Даже если проверка прошла сегодня,
+  этом устройстве. Для запроса к серверу нажмите **Загрузить правила Antizapret**.
+  С версии 1.3.1 между загрузками должна пройти минута. Импортировать файл
+  с устройства можно сразу.
+- **Пользовательский PAC в Chromium.** Проверка обращается к первому адресу.
+  Для известных адресов Antizapret действует та же пауза.
+- **Anticensority.** Если основной адрес недоступен, RCB может использовать
+  резервный. Сверьте дату списка. Даже если проверка прошла сегодня,
   поставщик мог вернуть старые правила. Если нужного сайта в списке нет,
   настройте подключение и выберите для этого сайта **Через прокси**.
 - **Antifilter.** Если список слишком велик для вашей версии RCB, проверьте
@@ -423,13 +429,18 @@ RCB site rules apply only when routing is on in the extension.
 Open **Routing source** and select **Check source**. This does not turn
 routing on or test your proxy. If the check fails, note the message or HTTP status.
 
-- **Antizapret in Chromium and Anticensority in either browser.** RCB can try
-  a backup address if the primary one is unavailable. Starting in 1.3.1 the
-  check tells you when it used a backup. Chromium 1.3.0 checks only the first
-  address. Checks for a custom PAC still use only its first address.
+- **Antizapret in Chromium.** Starting in 1.3.1, RCB requests the file at most
+  once a minute. Apply your settings right after a successful check to use
+  the file in memory. If the browser has already discarded it, RCB tells
+  you when to try again. After a failure, the next request uses another
+  address. RCB tells you if a backup worked.
 - **Antizapret in Firefox.** This checks the rules already on your device.
-  Select **Download Antizapret rules** to contact the server.
-- **Anticensority.** Look at the date on the list. A check today may return
+  Select **Download Antizapret rules** to contact the server. Starting in
+  1.3.1, wait a minute between downloads. You can still import a file immediately.
+- **Custom PAC in Chromium.** A check uses only the first address. Known
+  Antizapret addresses share the same one-minute interval.
+- **Anticensority.** RCB can try a backup if the primary address is unavailable.
+  Look at the date on the list. A check today may return
   old rules. If a site is missing, set up a connection and select **Proxy**
   for that site.
 - **Antifilter.** If the list is too large for your version of RCB, check

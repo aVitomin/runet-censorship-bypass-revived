@@ -8,6 +8,55 @@
   const SOURCE_URL = 'https://p.thenewone.lol:8443/proxy.pac';
   const MAX_BYTES = 2 * 1024 * 1024;
 
+  const REQUEST_KEY = 'antizapretPacAttempt';
+  const INTERVAL_MS = 60000;
+
+  // One background owner per profile. All addresses serve the same PAC.
+  // Never store its bytes, a custom URL or proxy details in this record.
+  function createRequestGate(storage, now = () => Date.now()) {
+    let queue = Promise.resolve();
+    async function run(dispatch, prepare) {
+      const previous = (await storage.get(REQUEST_KEY))[REQUEST_KEY];
+      const time = now();
+      const save = (startedAt, next = 0) => storage.set({[REQUEST_KEY]: {startedAt, next}});
+      if (previous !== undefined) {
+        const at = previous && previous.startedAt;
+        if (!Number.isSafeInteger(at) || at < 0 || time < at) {
+          // A terminated attempt or a reversed clock has no reliable start.
+          // Rebase once. Repeated clicks must never extend the wait.
+          await save(time);
+          return {retryAfterSeconds: 60};
+        }
+        const remaining = INTERVAL_MS - (time - at);
+        if (remaining > 0) return {startedAt: at, retryAfterSeconds: Math.ceil(remaining / 1000)};
+      }
+
+      // Defer expensive local validator checks until a request is eligible.
+      if (prepare) await prepare(previous && previous.next);
+      // Reserve before I/O, including failed attempts. Both adapters dispatch
+      // fetch synchronously before their first await. Measure after that call,
+      // so a delayed storage write cannot shorten the interval.
+      await save(null);
+      let startedAt;
+      let result;
+      try {
+        const request = dispatch(previous && previous.next);
+        startedAt = now();
+        result = await request;
+        return {value: result.value, startedAt};
+      } finally {
+        const next = result && result.next;
+        await save(startedAt === undefined ? now() : startedAt,
+            Number.isSafeInteger(next) && next > 0 ? next : 0);
+      }
+    }
+    return (dispatch, prepare) => {
+      const attempt = queue.then(() => run(dispatch, prepare));
+      queue = attempt.then(() => {}, () => {});
+      return attempt;
+    };
+  }
+
   function ipv4(address) {
     if (typeof address !== 'string' || !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address)) return null;
     const bytes = address.split('.').map(Number);
@@ -121,5 +170,5 @@
     };
   }
 
-  return Object.freeze({SOURCE_URL, MAX_BYTES, ipv4, invalidPac, parsePac});
+  return Object.freeze({SOURCE_URL, MAX_BYTES, createRequestGate, ipv4, invalidPac, parsePac});
 });

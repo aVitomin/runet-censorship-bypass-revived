@@ -334,6 +334,14 @@ from `extension/src/firefox/test` without `--quick`. Record OS, browser,
 commit, package hash, exit codes, manual results and untested cases. A
 temporary installation cannot prove a signed upgrade across restart.
 
+## Antizapret request interval
+
+Use mock responses in a temporary profile. Never exercise rapid retries on
+the public service. Count fetches across Check and Apply in Chromium, and
+two successive downloads in Firefox. Cover a failed attempt, restart,
+eligibility at 60 seconds and a late import. Confirm the next fallback is
+used only on an eligible retry and that a wait changes no active route.
+
 ## Antifilter and optional backup in both browsers
 
 Use a disposable profile for [list refresh](DOMAIN_SOURCE_PREFLIGHT.md#runtime-integration).

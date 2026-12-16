@@ -837,10 +837,14 @@ async function createRuntimeHarness(options = {}) {
 
     },
   });
-  context.mv3PacDownload = Object.freeze(Object.assign({}, context.mv3PacDownload, {
-    async downloadPac(provider, cache) {
+  const realDownloader = context.mv3PacDownload;
+  context.mv3PacDownload = Object.freeze(Object.assign({}, realDownloader, {
+    async downloadPac(provider, cache, deadline, requestOptions) {
 
       ++counts.pacDownloads;
+      if (options.realDownloader) {
+        return realDownloader.downloadPac(provider, cache, deadline, requestOptions);
+      }
       if (pacDownloadGate) {
         markPacDownloadStarted();
         await pacDownloadGate;

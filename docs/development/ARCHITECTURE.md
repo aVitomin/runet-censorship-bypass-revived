@@ -69,9 +69,23 @@ generations/fingerprints provide freshness across async boundaries and restarts.
 
 The built-in Antizapret and Anticensority PAC sources use pinned HTTPS
 addresses. Omit credentials and referrers, reject redirects and unexpected
-final URLs, and require a complete HTTP 200 response or a usable 304. A fresh
-check follows the same ordered addresses without writing data. Only the
-fallback flag and validated source time accompany a successful check.
+final URLs, and require a complete HTTP 200 response or a usable 304. A
+source check never applies routing or publishes a new PAC artifact.
+
+[Antizapret](https://antizapret.prostovpn.org/) limits requests for its PAC to
+one per minute. All pinned addresses share that interval in one profile,
+including direct custom registrations of those endpoints. Reserve before
+fetching. Count failures and 304 responses. Store only timing and a numeric
+next-address index outside the settings revision. After failure, the next
+eligible attempt advances to a fallback. Success restores primary-first
+selection. A worker restart preserves the interval. An interrupted write or
+clock reversal starts one conservative wait on recovery.
+
+Check can hand a verified 200 response to Apply in memory for the remaining
+interval, bound to the exact built-in definition and source policy. A 304
+alone supplies no bytes. A suppressed update does not increment the retry
+counter or claim a new successful check. Firefox uses the same interval for
+[explicit downloads](FIREFOX_PROVIDER_DATASET.md#antizapret).
 
 The fixed list shares a 30-second network budget including body reads and
 conditional recovery. Allow five seconds without progress on the primary and
@@ -99,9 +113,11 @@ PAC digest also binds the validation policy. A legacy online PAC must pass a
 new full download before a fresh Apply or conditional reuse. Recovery keeps
 the already verified Effective generation. Local files keep their identity.
 A conditional 304 requires matching validators and a readable, hash-verified
-body. If that body is missing or corrupt, retry the same address once without
-validators. Only built-in PACs continue to subsequent pinned mirrors after
-that retry fails. Save and import do not contact the source.
+body. For Antizapret, verify the local artifact before sending validators.
+If it is missing or corrupt, request the complete file instead. If it vanishes
+during a 304, recovery still obeys the interval. Other PACs can retry the same
+address once without validators. Anticensority can then try the next pinned
+mirror. Save and import do not contact the source.
 
 Antifilter has a separate [exact-host downloader](DOMAIN_SOURCE_PREFLIGHT.md#https-download-and-isolated-candidate-staging).
 Only Antifilter receives its own If-Modified-Since value. A confirmed 304 can

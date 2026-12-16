@@ -93,6 +93,10 @@ TLS между браузером и сайтом. Расширение не д�
   Загруженный PAC не выполняется как программа. Проверки не удостоверяют
   подпись автора.
 - **Antizapret.** При загрузке правил браузер обращается к серверу источника.
+  С версии 1.3.1 RCB ограничивает такие запросы до одного в минуту на профиль.
+  В профиле сохраняются время попытки и номер следующего адреса.
+  В Chromium проверенный файл может остаться в памяти до минуты для применения
+  без повторной загрузки.
   При импорте он читает выбранный файл на устройстве. В Firefox кнопка
   **Проверить источник** проверяет локальную копию. Если для правила нужен
   IP-адрес, DNS-сервер Firefox может получить имя сайта. В Chromium
@@ -257,7 +261,11 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
   authentication method is not guaranteed. A connection to an HTTP proxy
   can expose credentials in transit.
 - **Antizapret.** The source server receives the visible IP address when you
-  download rules. Import reads a file on your device. In Firefox, **Check
+  download rules. From 1.3.1, RCB limits requests for this file to once
+  per minute per profile. It stores the attempt time and the next address
+  index locally. Chromium can keep a verified check result in memory for up
+  to a minute so Apply can use it without another download.
+  Import reads a file on your device. In Firefox, **Check
   source** checks the local copy. When a rule needs an IP address,
   Firefox can use its configured DNS resolver for a hostname
   lookup. The resolver can receive that hostname. Chromium can use the proxies

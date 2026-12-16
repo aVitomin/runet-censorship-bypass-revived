@@ -12,6 +12,7 @@
   const productConfigApi = root.rucbFirefoxProductConfig;
   const productionProviderApi = root.rucbFirefoxProductionProvider;
   const antizapret = root.rucbFirefoxLocalAntizapret;
+  const requestAntizapret = root.rucbAntizapretPac.createRequestGate(browser.storage.local);
   let verifiedAntizapret;
   let antizapretBackend;
   let antizapretDownload = null;
@@ -125,7 +126,13 @@
 
     let text;
     try {
-      text = await antizapret.download(root.fetch.bind(root));
+      const attempt = await requestAntizapret(async () => ({
+        value: await antizapret.download(root.fetch.bind(root)),
+      }));
+      if (attempt.retryAfterSeconds) {
+        return {ok: true, result: {code: 'cooldown', retryAfterSeconds: attempt.retryAfterSeconds}};
+      }
+      text = attempt.value;
     } catch (error) {
       return errorResponse(error && error.code === 'ANTIZAPRET_HTTP_403' ?
         'ANTIZAPRET_HTTP_403' : 'ANTIZAPRET_DOWNLOAD_FAILED');

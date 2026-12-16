@@ -78,6 +78,16 @@ describe('Routing data freshness presentation', function() {
     Assert.equal(status.textContent, 'sourceCheck_failed');
   });
 
+  it('renders only a local retry time for a bounded Antizapret wait', function() {
+    const t = (key, args) => [key, ...(args || [])].join(' ');
+    Assert.match(Status.antizapretWait(t, 1), /^antizapretRetryAt \d\d:\d\d:\d\d$/);
+    for (const bad of [0, -1, 61, 0.1, null, 'raw text', undefined]) {
+      Assert.equal(Status.antizapretWait(t, bad), 'routingDataResult_COOLDOWN');
+    }
+    Assert.equal(Status.issueKey('ANTIZAPRET_COOLDOWN'), 'routingDataResult_COOLDOWN');
+    Assert.ok(Status.RESULTS.includes('COOLDOWN'));
+  });
+
   it('rejects extra payloads and invalid timestamps instead of exposing them', function() {
     Assert.deepEqual(Status.validate(base), base);
     const local = {...base, source: 'antizapret-local', canCheck: false};
