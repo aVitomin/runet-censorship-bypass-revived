@@ -25,8 +25,15 @@ const EXPECTED_CHROMIUM_VERSION_NAME = Templates.contexts.chromium.version;
 const NOTICE_SOURCES = distributionNoticeSources('chromium');
 const PACKAGE_SOURCE_COPIES = Object.freeze({
   'background/common/anticensority-source.js': '../shared/anticensority-source.js',
+  'background/common/rule-policy.js': '../shared/rule-policy.js',
+  'background/common/rule-store.js': '../shared/rule-store.js',
+  'background/common/rule-budget.js': '../shared/rule-budget.js',
   'background/common/routing-contract.js': '../shared/routing-contract.js',
   'pages/shared/popup-surface.css': '../shared/popup-surface.css',
+  'pages/shared/rule-actions.js': '../shared/rule-actions.js',
+  'pages/shared/profile-editor.js': '../shared/profile-editor.js',
+  'pages/shared/site-rule-list.js': '../shared/site-rule-list.js',
+  'pages/shared/site-rule-list.css': '../shared/site-rule-list.css',
   'pages/shared/warp-proxy.js': 'pages/shared/warp-proxy.js',
 });
 const EXPECTED_ICONS = ['active', 'busy', 'external', 'loading', 'off', 'warning']
@@ -437,8 +444,15 @@ if (typeof describe === 'function') {
     });
 
     for (const relativePath of [
+      'background/common/rule-policy.js',
+      'background/common/rule-store.js',
+      'background/common/rule-budget.js',
       'background/common/routing-contract.js',
       'pages/shared/popup-surface.css',
+      'pages/shared/rule-actions.js',
+      'pages/shared/profile-editor.js',
+      'pages/shared/site-rule-list.js',
+      'pages/shared/site-rule-list.css',
       'pages/shared/warp-proxy.js',
     ]) {
       it(`rejects different bytes at the expected package path ${relativePath}`, function() {

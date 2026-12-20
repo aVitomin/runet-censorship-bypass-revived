@@ -48,6 +48,19 @@ function adapterForDecision(decision, options = {}) {
 
 describe('Firefox fail-closed routing adapter', function() {
 
+  it('blocks an unavailable named profile without granting a Direct request', function() {
+    const adapter = adapterForDecision({
+      kind: Routing.KINDS.FAIL_CLOSED,
+      source: Routing.SOURCES.EXPLICIT_PROXY,
+      code: 'RULE_PROFILE_REQUIRED',
+    });
+    const request = {requestId: 'missing-profile', url: 'https://chosen.example/'};
+    Assert.deepStrictEqual(adapter.onProxyRequest(request),
+        [{type: 'http', host: '127.0.0.1', port: 9}, null]);
+    Assert.deepStrictEqual(adapter.onBeforeRequest(request), {cancel: true});
+    Assert.strictEqual(adapter.authorizationCount(), 0);
+  });
+
   it('blocks speculative connections while protected without keeping request state', function() {
 
     const route = () => Assert.fail('Speculative connections must skip routing');

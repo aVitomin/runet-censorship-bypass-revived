@@ -7,14 +7,16 @@
     require('tldts') : root.tldts;
   const routing = typeof module === 'object' && module.exports ?
     require('../../shared/routing-contract') : root.mv3RoutingContract;
-  const api = factory(tldtsApi, routing);
+  const rulePolicy = typeof module === 'object' && module.exports ?
+    require('../../shared/rule-policy') : root.rcbRulePolicy;
+  const api = factory(tldtsApi, routing, rulePolicy);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
   }
   root.rucbFirefoxSiteControl = api;
 
-})(typeof globalThis === 'object' ? globalThis : this, function(Tldts, Routing) {
+})(typeof globalThis === 'object' ? globalThis : this, function(Tldts, Routing, RulePolicy) {
 
   const SCHEMA_VERSION = 1;
   const MODES = Object.freeze(['AUTO', 'PROXY', 'DIRECT']);
@@ -170,10 +172,14 @@
       next.rules[bucket] = next.rules[bucket].filter((entry) =>
         normalizePattern(entry) !== current.pattern);
     }
+    const pattern = scope === 'DOMAIN' && patterns.wildcardAvailable ?
+      patterns.wildcard : patterns.exact;
     if (mode !== 'AUTO') {
-      const pattern = scope === 'DOMAIN' && patterns.wildcardAvailable ?
-        patterns.wildcard : patterns.exact;
       next.rules[mode === 'PROXY' ? 'proxy' : 'direct'].push(pattern);
+    }
+    if (current.mode === 'PROXY' && !next.rules.proxy.includes(current.pattern)) {
+      const renamed = mode === 'PROXY' ? new Map([[current.pattern, pattern]]) : null;
+      return RulePolicy.prune('firefox', next, renamed);
     }
     return next;
 

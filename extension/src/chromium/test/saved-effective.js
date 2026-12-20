@@ -2,7 +2,7 @@
 
 const Assert = require('node:assert/strict');
 const Vm = require('node:vm');
-const {createRuntimeHarness, CHANGED_RAW_PAC} = require('./runtime-performance-harness');
+const {createRuntimeHarness, RAW_PAC, CHANGED_RAW_PAC} = require('./runtime-performance-harness');
 
 function proxy(password = 'synthetic-A') {
 
@@ -61,6 +61,418 @@ async function effective(h) {
   return h.context.mv3Effective.current();
 
 }
+
+function rejectLocalWrites(h, matches) {
+
+  const {local} = h.chromeApi.storage;
+  const set = local.set;
+  local.set = (values, callback) => {
+    if (!matches(values)) return set(values, callback);
+    h.chromeApi.runtime.lastError = {message: 'QUOTA_BYTES quota exceeded'};
+    try {
+      callback();
+    } finally {
+      h.chromeApi.runtime.lastError = null;
+    }
+  };
+  return () => {
+    local.set = set;
+  };
+
+}
+
+describe('Chromium existing inline profile recovery', function() {
+  const rules = Array.from({length: 2048}, (_, i) =>
+    ({pattern: 'inline-' + i + '.example', action: 'DIRECT', enabled: true, note: ''}));
+  const ruleIndexedDB = {open() {
+    throw new Error('test rule storage offline');
+  }};
+
+  async function original() {
+    const h = await createRuntimeHarness({pacMods: {rules, ownProxies: [proxy()]}});
+    Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+    const generation = await effective(h);
+    const revision = await save(h, {rules: rules.concat({pattern: 'pending.example', action: 'DIRECT'})});
+    const storage = h.getLocalStorage();
+    return {storage, generation, revision, initialProxyDetails: h.getProxyDetails()};
+  }
+
+  it('keeps Saved and exports readable when even the migration diagnostic cannot be persisted', async function() {
+    const {storage, revision, initialProxyDetails} = await original();
+    storage.mv3State.pacCache.rawPacData = RAW_PAC;
+    delete storage.mv3State.pacCache.artifactRef;
+    const h = await createRuntimeHarness({
+      initialLocalStorage: storage, initialProxyDetails, ruleIndexedDB,
+    });
+    for (let i = 0; i < 2; i++) {
+      const current = await h.context.mv3State.loadState();
+      Assert.equal(current.savedRevision, revision);
+      Assert.equal(current.pacMods.rules.length, rules.length + 1);
+      Assert.equal(current.artifactMigration.error.code, 'RULE_STORAGE_FAILED');
+    }
+    const exported = await h.callRpc('exportConfiguration');
+    Assert.ok(exported.configuration.routes.some((entry) => entry.host === 'pending.example'));
+    Assert.equal(h.getState().pacCache.rawPacData, RAW_PAC);
+    Assert.deepEqual(h.getState().pacMods.rules, storage.mv3State.pacMods.rules);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+  });
+
+  it('proves a settled generation at boot without migrating a pending Saved edit', async function() {
+    const {storage, generation, initialProxyDetails} = await original();
+    const boot = [];
+    const h = await createRuntimeHarness({
+      initialLocalStorage: storage, initialProxyDetails, ruleIndexedDB,
+      onEffectiveRecovery: (id) => boot.push(id),
+    });
+    Assert.deepEqual(boot, [generation.id]);
+    const api = h.context.mv3Effective;
+    Assert.equal((await api.recover()).id, generation.id);
+    Assert.deepEqual(h.getLocalStorage()[api.STORAGE_KEY], storage[api.STORAGE_KEY]);
+    const status = await h.callRpc('getConfigurationStatus');
+    Assert.ok(status.active && status.pending);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+    start(h, 'legacy-active');
+    Assert.equal((await challenge(h, 'legacy-active')).authCredentials.password, 'synthetic-A');
+  });
+
+  it('still requires durable journal resolution and rejects unreadable committed references', async function() {
+    const {storage, generation, initialProxyDetails} = await original();
+    const key = 'mv3EffectiveConfigurations';
+    storage[key].transaction = {previousId: generation.id, candidateId: generation.id, phase: 'prepared'};
+    const h = await createRuntimeHarness({
+      initialLocalStorage: storage, initialProxyDetails, ruleIndexedDB,
+    });
+    await Assert.rejects(h.context.mv3Effective.recover(), {code: 'RULE_STORAGE_FAILED'});
+    Assert.deepEqual(h.getLocalStorage()[key].transaction, storage[key].transaction);
+    const old = h.getState();
+    old.pacMods.rules = {$rcbRuleBlocks: 1, hashes: [], length: 1, digest: '0'.repeat(64)};
+    await new Promise((resolve) => h.chromeApi.storage.local.set({mv3State: old}, resolve));
+    await Assert.rejects(h.context.mv3State.loadState(), {code: 'RULE_STORAGE_FAILED'});
+  });
+});
+
+describe('Chromium personal rule capacity', function() {
+  it('rejects rule growth at the limit on both Saved and composite site actions', async function() {
+    const h = await createRuntimeHarness();
+    const limit = h.context.rcbRuleBudget.MAX_RULES;
+    let mods = await h.callRpc('getPacMods');
+    const rule = (i) => ({pattern: 'r' + i.toString(36) + '.test', action: 'DIRECT', enabled: true});
+    mods.rules = Array.from({length: limit - 1}, (_, i) => rule(i));
+    await h.callRpc('setPacMods', {pacMods: mods});
+    mods = await h.callRpc('getPacMods');
+    mods.rules.push(rule(limit - 1));
+    await h.callRpc('setPacMods', {pacMods: mods});
+    const before = h.getState();
+    const revision = before.savedRevision;
+    const {effectiveId} = await h.callRpc('getConfigurationStatus');
+    const writes = h.counts.proxySettingsWrites;
+
+    const composite = await h.callRpc('applySiteConfiguration', {
+      expectedRevision: revision, expectedEffectiveId: effectiveId, applyAll: true,
+      tabUrl: 'https://extra.example/', mode: 'direct', scope: 'host',
+    });
+    Assert.equal(composite.ok, false);
+    Assert.equal(composite.error.code, 'RULE_COUNT_LIMIT');
+    Assert.equal(composite.saved, false);
+    Assert.equal(h.getState().pacWorkflowGeneration, before.pacWorkflowGeneration);
+
+    mods = await h.callRpc('getPacMods');
+    mods.rules.push(rule(limit));
+    const direct = await h.callRpcRaw('setPacMods', {pacMods: mods, expectedRevision: revision});
+    Assert.equal(direct.error.code, 'RULE_COUNT_LIMIT');
+    Assert.equal(h.getState().savedRevision, revision);
+    Assert.equal(h.getState().pacMods.rules.length, limit);
+    Assert.equal(h.counts.proxySettingsWrites, writes);
+  }).timeout(15000);
+
+  it('enforces pattern bytes and allows an older oversized list to shrink', async function() {
+    const h = await createRuntimeHarness();
+    const budget = h.context.rcbRuleBudget;
+    const makeRule = (i) => ({
+      pattern: [String(i).padStart(6, '0'), ...Array(3).fill('a'.repeat(60)), 'test'].join('.'),
+      action: 'DIRECT', enabled: true,
+    });
+    const rowBytes = JSON.stringify(makeRule(0).pattern).length + 1;
+    const baseBytes = budget.measure('chromium', {}).bytes;
+    const underLimit = Math.floor((budget.MAX_PATTERN_BYTES - baseBytes + 1) / rowBytes);
+    let mods = await h.callRpc('getPacMods');
+    mods.rules = Array.from({length: underLimit}, (_, i) => makeRule(i));
+    await h.callRpc('setPacMods', {pacMods: mods});
+    mods = await h.callRpc('getPacMods');
+    mods.rules.push(makeRule(underLimit));
+    const atLimit = h.getState();
+    const result = await h.callRpcRaw('setPacMods', {pacMods: mods});
+    Assert.equal(result.error.code, 'RULE_BYTES_LIMIT');
+    Assert.equal(h.getState().savedRevision, atLimit.savedRevision);
+
+    // Seed existing storage as a profile written before the budget was added.
+    const extra = [makeRule(underLimit), makeRule(underLimit + 1)];
+    await new Promise((resolve) => h.chromeApi.storage.local.set({
+      mv3State: Object.assign({}, atLimit, {
+        pacMods: Object.assign({}, atLimit.pacMods, {rules: atLimit.pacMods.rules.concat(extra)}),
+      }),
+    }, resolve));
+    mods = await h.callRpc('getPacMods');
+    mods.noDirect = !mods.noDirect;
+    await h.callRpc('setPacMods', {pacMods: mods});
+    mods = await h.callRpc('getPacMods');
+    mods.rules.pop();
+    await h.callRpc('setPacMods', {pacMods: mods});
+    Assert.equal(h.getState().savedRevision, atLimit.savedRevision + 2);
+    Assert.equal(h.getState().pacMods.rules.length, underLimit + 1);
+  }).timeout(15000);
+
+  it('distinguishes a rejected Saved write and preserves Effective and its auth', async function() {
+    const h = await active();
+    const before = h.getState();
+    const generation = await effective(h);
+    const writes = h.counts.proxySettingsWrites;
+    const restore = rejectLocalWrites(h, (values) =>
+      values.mv3State && values.mv3State.savedRevision > before.savedRevision);
+    const result = await h.callRpcRaw('setPacMods', {
+      expectedRevision: before.savedRevision,
+      pacMods: Object.assign(await h.callRpc('getPacMods'), {ownProxies: [proxy('synthetic-B')],
+        rules: [{pattern: 'new.example', action: 'DIRECT', enabled: true}]}),
+    });
+    Assert.equal(result.error.code, 'RULE_STORAGE_FAILED');
+    Assert.equal(result.error.details.stage, 'save');
+    Assert.equal(h.getState().savedRevision, before.savedRevision);
+    Assert.deepEqual(h.getState().pacMods, before.pacMods);
+    Assert.equal((await effective(h)).id, generation.id);
+    Assert.equal(h.counts.proxySettingsWrites, writes);
+    start(h, 'capacity-save');
+    Assert.equal((await challenge(h, 'capacity-save')).authCredentials.password, 'synthetic-A');
+    restore();
+    Assert.equal(await save(h), before.savedRevision + 1);
+  });
+
+  it('propagates a failed block store write to the composite popup without losing the generation', async function() {
+    const h = await active();
+    const generation = await effective(h);
+    const revision = h.getState().savedRevision;
+    const base = h.context.mv3Storage;
+    h.context.mv3Storage = Object.freeze(Object.assign({}, base, {
+      async set(items, ...args) {
+        if (items.mv3State && items.mv3State.savedRevision > revision) {
+          throw Object.assign(new Error('RULE_STORAGE_FAILED'), {code: 'RULE_STORAGE_FAILED'});
+        }
+        return base.set(items, ...args);
+      },
+    }));
+    const rejected = await h.callRpc('applySiteConfiguration', {tabUrl: 'https://assigned.example/',
+      mode: 'direct', scope: 'host', expectedRevision: revision, expectedEffectiveId: generation.id});
+    Assert.equal(rejected.ok, false);
+    Assert.equal(rejected.error.code, 'RULE_STORAGE_FAILED');
+    Assert.equal(h.getState().savedRevision, revision);
+    Assert.equal((await effective(h)).id, generation.id);
+  });
+
+  it('preflights the browser-advertised quota before writing Saved', async function() {
+    const h = await active();
+    const before = h.getState();
+    const local = h.chromeApi.storage.local;
+    local.QUOTA_BYTES = 5 * 1024 * 1024;
+    local.getBytesInUse = (keys, callback) => {
+      const storage = h.getLocalStorage();
+      const bytes = keys === null ? local.QUOTA_BYTES : keys.reduce((size, key) =>
+        size + Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(storage[key])), 0);
+      callback(bytes);
+    };
+    let attempted = false;
+    const set = local.set;
+    local.set = (values, callback) => {
+      if (values.mv3State && values.mv3State.savedRevision > before.savedRevision) attempted = true;
+      return set(values, callback);
+    };
+    const mods = await h.callRpc('getPacMods');
+    mods.rules.push({pattern: 'growth.example', action: 'DIRECT', enabled: true});
+    const result = await h.callRpcRaw('setPacMods', {pacMods: mods});
+    Assert.equal(result.error.code, 'RULE_STORAGE_FAILED');
+    Assert.equal(result.error.details.stage, 'save');
+    Assert.equal(result.error.details.reason, 'quota');
+    Assert.equal(attempted, false);
+    Assert.deepEqual(h.getState().pacMods, before.pacMods);
+  });
+
+  it('reconciles post-switch storage failure from live PAC without changing bound credentials', async function() {
+    const h = await active();
+    const generation = await effective(h);
+    start(h, 'capacity-old-request');
+    const savedRevision = await save(h, {rules: [
+      {pattern: 'new.example', action: 'DIRECT', enabled: true},
+    ]});
+    const writes = h.counts.proxySettingsWrites;
+    let rejected = false;
+    const restore = rejectLocalWrites(h, (values) => {
+      const journal = values.mv3EffectiveConfigurations;
+      if (!journal || journal.transaction || journal.effectiveId === generation.id || rejected) {
+        return false;
+      }
+      rejected = true;
+      return true;
+    });
+    const result = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: savedRevision, expectedEffectiveId: generation.id,
+    });
+    restore();
+    Assert.equal(rejected, true);
+    Assert.equal(result.error.code, 'RULE_STORAGE_FAILED');
+    Assert.equal(result.error.details.stage, 'recovery');
+    Assert.equal(result.previousActive, false);
+    Assert.equal(result.configuration.active, true);
+    Assert.equal(result.configuration.pending, false);
+    Assert.equal(h.counts.proxySettingsWrites, writes + 1);
+    Assert.equal((await challenge(h, 'capacity-old-request')).authCredentials.password, 'synthetic-A');
+    start(h, 'capacity-new-request');
+    Assert.equal((await challenge(h, 'capacity-new-request')).authCredentials.password, 'synthetic-B');
+  });
+
+  it('reports a cooked artifact quota refusal before handing the PAC to Chromium', async function() {
+    const h = await active();
+    const generation = await effective(h);
+    const savedRevision = await save(h, {rules: [
+      {pattern: 'artifact-growth.example', action: 'DIRECT', enabled: true},
+    ]});
+    const writes = h.counts.proxySettingsWrites;
+    h.context.mv3PacArtifacts = Object.assign({}, h.context.mv3PacArtifacts, {
+      async putCookedPacArtifact() {
+        const error = new Error('Synthetic storage is full');
+        error.name = 'QuotaExceededError';
+        throw error;
+      },
+    });
+    const result = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: savedRevision, expectedEffectiveId: generation.id,
+    });
+    Assert.equal(result.error.code, 'RULE_STORAGE_FAILED');
+    Assert.equal(result.error.details.stage, 'prepare');
+    Assert.equal(result.previousActive, true);
+    Assert.equal(h.counts.proxySettingsWrites, writes);
+    Assert.equal(h.getState().savedRevision, savedRevision);
+  });
+
+  it('distinguishes a rejected journal preparation from native proxy control', async function() {
+    const h = await active();
+    const generation = await effective(h);
+    const savedRevision = await save(h);
+    const before = h.getProxyDetails();
+    const writes = h.counts.proxySettingsWrites;
+    const restore = rejectLocalWrites(h, (values) => {
+      const journal = values.mv3EffectiveConfigurations;
+      return journal && journal.transaction && journal.transaction.phase === 'prepared';
+    });
+    const result = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: savedRevision, expectedEffectiveId: generation.id,
+    });
+    Assert.equal(result.ok, false);
+    Assert.equal(result.error.code, 'RULE_STORAGE_FAILED');
+    Assert.equal(result.error.details.stage, 'prepare');
+    Assert.equal(result.previousActive, true);
+    Assert.equal(h.counts.proxySettingsWrites, writes);
+    Assert.deepEqual(h.getProxyDetails(), before);
+    start(h, 'capacity-prepare');
+    Assert.equal((await challenge(h, 'capacity-prepare')).authCredentials.password, 'synthetic-A');
+    restore();
+    const retry = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: savedRevision, expectedEffectiveId: generation.id,
+    });
+    Assert.equal(retry.ok, true);
+    start(h, 'capacity-retry');
+    Assert.equal((await challenge(h, 'capacity-retry')).authCredentials.password, 'synthetic-B');
+  });
+});
+
+function profiledMods() {
+
+  const ownProxies = [proxy(), Object.assign(proxy('synthetic-second'), {host: 'profile-proxy.example'})];
+  const profiles = ownProxies.map(({type, host, port}, index) => ({
+    id: 'selection-' + index, name: 'Profile ' + index, kind: 'own', type, host, port,
+  }));
+  const rules = ['assigned.example', 'retained.example'].map((pattern) =>
+    ({pattern, action: 'PROXY', enabled: true}));
+  return {ownProxies, rules, rulePolicy: {profiles, groups: [],
+    assignments: rules.map(({pattern}) => ({pattern, profileId: profiles[1].id}))}};
+
+}
+
+describe('Chromium profiled Effective generations', function() {
+  it('keeps Saved reassignment separate, and keeps request credentials bound across Apply', async function() {
+    const h = await createRuntimeHarness({pacMods: profiledMods()});
+    const result = await h.audit.applyCookedPacAndPersist({});
+    Assert.equal(result.ok, true, result.error && result.error.code);
+    const before = await effective(h);
+    const tabUrl = 'https://assigned.example/path';
+    Assert.equal((await h.callRpc('getPopupState', {tabUrl})).effectiveProfileName, 'Profile 1');
+    h.events.webBeforeRequest.dispatch({requestId: 'profile-before', url: tabUrl});
+    Assert.equal((await challenge(h, 'profile-before', 'profile-proxy.example'))
+        .authCredentials.password, 'synthetic-second');
+
+    let edits = await h.callRpc('getPacMods');
+    delete edits.rulePolicy;
+    edits.noDirect = !edits.noDirect;
+    await h.callRpc('setPacMods', {pacMods: edits});
+    edits = await h.callRpc('getPacMods');
+    Assert.equal(edits.rulePolicy.assignments[0].profileId, 'selection-1');
+    const invalid = await h.callRpc('getPacMods');
+    invalid.ownProxies[1].enabled = false;
+    const rejected = await h.callRpcRaw('setPacMods', {pacMods: invalid});
+    Assert.equal(rejected.error.code, 'RULE_PROFILE_REQUIRED');
+    Assert.equal((await effective(h)).id, before.id);
+
+    edits.rulePolicy.assignments[0].profileId = 'selection-0';
+    await h.callRpc('setPacMods', {pacMods: edits});
+    const pending = await h.callRpc('getPopupState', {tabUrl});
+    Assert.equal(pending.effectiveProfileName, 'Profile 1');
+    Assert.equal(pending.savedProfileName, 'Profile 0');
+    Assert.equal(pending.configuration.pending, true);
+    Assert.ok(pending.configuration.pendingCategories.includes('siteRules'));
+    Assert.ok(pending.savedRoute);
+    const applied = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: pending.configuration.savedRevision, expectedEffectiveId: before.id,
+    });
+    Assert.equal(applied.ok, true, applied.error && applied.error.code);
+    Assert.equal((await h.callRpc('getPopupState', {tabUrl})).effectiveProfileName, 'Profile 0');
+    Assert.equal((await challenge(h, 'profile-before', 'profile-proxy.example'))
+        .authCredentials.password, 'synthetic-second');
+    h.events.webBeforeRequest.dispatch({requestId: 'profile-after', url: tabUrl});
+    Assert.equal((await challenge(h, 'profile-after')).authCredentials.password, 'synthetic-A');
+  });
+
+  it('exposes an inherited profile separately from an exact site rule and confirms its removal', async function() {
+    const mods = profiledMods();
+    mods.rules[0].pattern = '*.assigned.example';
+    mods.rulePolicy.assignments[0].pattern = '*.assigned.example';
+    mods.rules.push({pattern: 'watch.assigned.example', action: 'PROXY', enabled: true});
+    const h = await createRuntimeHarness({pacMods: mods});
+    Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+    const popup = () => h.callRpc('getPopupState', {tabUrl: 'https://watch.assigned.example/'});
+    const active = await popup();
+    Assert.equal(active.siteRule.pattern, 'watch.assigned.example');
+    Assert.deepEqual(Object.assign({}, active.effectiveAssignment),
+        {source: 'manual', pattern: '*.assigned.example'});
+    const edits = await h.callRpc('getPacMods');
+    edits.rulePolicy.assignments.shift();
+    await h.callRpc('setPacMods', {pacMods: edits});
+    const pending = await popup();
+    Assert.equal(pending.profileRemoved, true);
+    Assert.equal(pending.savedProfileName, undefined);
+    Assert.equal(pending.effectiveProfileName, 'Profile 1');
+  });
+
+  it('prunes just the assignment of the rule explicitly changed in the popup', async function() {
+    const h = await createRuntimeHarness({pacMods: profiledMods()});
+    Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+    const before = await h.callRpc('getConfigurationStatus');
+    const applied = await h.callRpc('applySiteConfiguration', {tabUrl: 'https://assigned.example/',
+      mode: 'direct', scope: 'host', expectedRevision: before.savedRevision,
+      expectedEffectiveId: before.effectiveId});
+    Assert.equal(applied.ok, true, applied.error && applied.error.code);
+    Assert.deepEqual(h.getState().pacMods.rulePolicy.assignments,
+        [{pattern: 'retained.example', profileId: 'selection-1'}]);
+    Assert.equal((await h.callRpc('getPopupState', {tabUrl: 'https://assigned.example/'}))
+        .effectiveProfileName, undefined);
+  });
+});
 
 describe('Chromium Saved and Effective generations', function() {
   it('imports Antizapret as data and applies only the displayed Saved revision', async function() {
@@ -212,6 +624,24 @@ describe('Chromium Saved and Effective generations', function() {
 
   });
 
+  it('applies already Saved rules without rewriting the credential revision', async function() {
+    const h = await active();
+    const savedRevision = await save(h, {rules: [{pattern: 'exact.test', action: 'PROXY'}]});
+    const before = h.getState();
+    const previous = await effective(h);
+    const writes = h.counts.proxySettingsWrites;
+    const result = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: savedRevision, expectedEffectiveId: previous.id,
+    });
+    Assert.equal(result.ok, true);
+    Assert.equal(result.configuration.pending, false);
+    Assert.equal(h.counts.proxySettingsWrites, writes + 1);
+    Assert.equal(h.getState().savedRevision, savedRevision);
+    Assert.equal(h.getState().pacModsRevision, before.pacModsRevision);
+    Assert.deepEqual(h.getState().pacMods, before.pacMods);
+    Assert.notEqual((await effective(h)).id, previous.id);
+  });
+
   it('rejects stale Options Apply without promoting latest Saved', async function() {
 
     const h = await active();
@@ -354,6 +784,29 @@ describe('Chromium Saved and Effective generations', function() {
     start(h, 'after-save');
     Assert.equal((await challenge(h, 'after-save')).authCredentials.password, 'synthetic-A');
 
+  });
+
+  it('avoids rereading credential-free lists and invalidates the shortcut on promotion', async function() {
+    const h = await createRuntimeHarness();
+    const api = h.context.mv3Effective;
+    await api.bindRequest({requestId: 'first'});
+    h.resetCounts();
+    await api.bindRequest({requestId: 'second'});
+    Assert.equal(h.counts.storageGets, 1, 'only the session binding table should be read');
+    Assert.equal(h.counts.storageSets, 1, 'a null binding must still survive redirects');
+    await save(h);
+    await api.bindRequest({requestId: 'before-apply'});
+    Assert.equal((await h.audit.cookPacAndPersist({})).ok, true);
+    Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+    const current = await effective(h);
+    await api.bindRequest({requestId: 'before-apply'});
+    await api.bindRequest({requestId: 'after-apply'});
+    const bindings = h.getSessionStorage()[api.SESSION_KEY].entries;
+    const generation = (key) => bindings.find((entry) => entry.requestId === key).generationId;
+    Assert.equal(generation('first'), null);
+    Assert.equal(generation('second'), null);
+    Assert.equal(generation('before-apply'), null);
+    Assert.equal(generation('after-apply'), current.id);
   });
 
   it('collects completed request generations using the bindings just persisted in the queue', async function() {
@@ -646,6 +1099,111 @@ describe('Chromium Saved and Effective generations', function() {
 
   });
 
+  it('keeps an active custom source name until Apply without exposing either address', async function() {
+    const h = await createRuntimeHarness();
+    await h.callRpc('clearProxy');
+    const url = 'https://pac-a.example/first.pac';
+    const added = await h.callRpc('addCustomPacProvider', {
+      label: 'Original label', urls: [url], enabled: true,
+    });
+    const key = added.provider.key;
+    await h.callRpc('setCurrentPacProvider', {providerKey: key});
+    h.setDownloadResult(Object.assign(
+        h.createDownloadResult(CHANGED_RAW_PAC), {providerKey: key, url}));
+    const applied = await h.callRpc('applySavedConfiguration', {
+      expectedRevision: h.getState().savedRevision, expectedEffectiveId: null,
+    });
+    Assert.equal(applied.ok, true);
+    const current = await h.callRpc('getState');
+    Assert.equal(current.activeSource, key);
+    Assert.deepEqual(JSON.parse(JSON.stringify(current.activeCustomSource)),
+        {label: 'Original label', renamed: false, addressesChanged: false});
+    await h.callRpc('updateCustomPacProvider', {key, label: 'New label'});
+    const renamed = await h.callRpc('getState');
+    Assert.equal(renamed.activeCustomSource.renamed, true);
+    Assert.equal(renamed.activeCustomSource.addressesChanged, false);
+    await h.callRpc('updateCustomPacProvider', {key, urls: ['https://pac-b.example/second.pac']});
+    const pending = await h.callRpc('getState');
+    Assert.equal(pending.configuration.effectiveId, current.configuration.effectiveId);
+    Assert.equal(pending.configuration.pending, true);
+    Assert.equal(pending.activeSource, pending.state.currentPacProviderKey);
+    Assert.deepEqual(JSON.parse(JSON.stringify(pending.activeCustomSource)),
+        {label: 'Original label', renamed: true, addressesChanged: true});
+    Assert.doesNotMatch(JSON.stringify(pending), /pac-[ab]\.example/u);
+  });
+
+  it('binds custom freshness, 304 and update intent to the address rather than just the key', async function() {
+    const clock = {now: Date.now()};
+    const h = await createRuntimeHarness({clock});
+    const a = 'https://a.example/rules';
+    const b = 'https://b.example/rules';
+    const {provider} = await h.callRpc('addCustomPacProvider', {label: 'Original', urls: [a], enabled: true});
+    const key = provider.key;
+    await h.callRpc('setCurrentPacProvider', {providerKey: key});
+    h.setDownloadResult((item) => Object.assign(
+        h.createDownloadResult(item.urls[0] === a ? RAW_PAC : CHANGED_RAW_PAC),
+        {providerKey: key, url: item.urls[0]}));
+    const status = await h.callRpc('getConfigurationStatus');
+    Assert.ok((await h.callRpc('applySavedConfiguration', {
+      expectedRevision: status.savedRevision, expectedEffectiveId: status.effectiveId,
+    })).ok);
+    const popup = () => h.callRpc('getPopupState', {tabUrl: ''});
+    const original = await popup();
+    const sourceId = (await h.callRpc('getState')).sourceId;
+    Assert.match(sourceId, /^[0-9a-f]{64}$/u);
+    Assert.equal(original.sourceId, sourceId);
+    await h.callRpc('updateCustomPacProvider', {key, label: 'Renamed'});
+    Assert.equal((await h.callRpc('getState')).sourceId, sourceId);
+    clock.now += 10000;
+    h.setDownloadResult({ok: true, providerKey: key, status: 'not_modified', httpStatus: 304, url: a});
+    const unchanged = await h.callRpc('runPeriodicUpdateNow', {expectedSourceId: sourceId,
+      applyIfSafe: false});
+    Assert.equal(unchanged.ok, true);
+    const checkedAt = (await popup()).routingData.lastCheckedAt;
+    Assert.ok(checkedAt > original.routingData.lastCheckedAt);
+    clock.now += 10000;
+    await h.callRpc('updateCustomPacProvider', {key, urls: [b]});
+    const edited = await h.callRpc('getState');
+    Assert.equal(edited.sourceId, sourceId);
+    Assert.notEqual(edited.savedSourceId, sourceId);
+    Assert.equal((await popup()).routingData.lastCheckedAt, checkedAt);
+    const downloads = h.counts.pacDownloads;
+    for (const method of ['downloadPac', 'cookPac', 'applyCookedPac']) {
+      const staleOperation = await h.callRpc(method, {expectedSourceId: sourceId});
+      Assert.equal(staleOperation.error.code, 'PROVIDER_TARGET_CHANGED');
+    }
+    const staleCheck = await h.callRpc('checkRoutingSource', {providerKey: key, expectedSourceId: sourceId});
+    Assert.equal(staleCheck.code, 'changed');
+    Assert.equal(h.counts.pacDownloads, downloads);
+    h.setDownloadResult(Object.assign(h.createDownloadResult(CHANGED_RAW_PAC),
+        {providerKey: key, url: b}));
+    Assert.ok((await h.callRpc('downloadPac', {providerKey: key, force: true,
+      expectedSourceId: edited.savedSourceId})).ok);
+    Assert.equal((await popup()).routingData.lastCheckedAt, checkedAt);
+    clock.now += 10000;
+    h.setDownloadResult({ok: true, providerKey: key, status: 'not_modified', httpStatus: 304, url: b});
+    Assert.ok((await h.callRpc('downloadPac', {providerKey: key})).ok);
+    Assert.equal((await popup()).routingData.lastCheckedAt, checkedAt);
+    await h.callRpc('clearProxy');
+    const changed = await popup();
+    Assert.notEqual(changed.sourceId, sourceId);
+    Assert.equal(changed.routingData.lastCheckedAt, clock.now);
+    const before = h.counts.pacDownloads;
+    const failureCount = h.getState().periodicUpdate.consecutiveFailures;
+    const stale = await h.callRpc('runPeriodicUpdateNow', {expectedSourceId: sourceId});
+    Assert.equal(stale.error.code, 'PROVIDER_TARGET_CHANGED');
+    Assert.equal(stale.status, 'skipped');
+    Assert.equal((await h.callRpc('refreshRoutingData', {expectedSourceId: sourceId})).status, 'CHANGED');
+    Assert.equal(h.counts.pacDownloads, before);
+    Assert.equal(h.getState().periodicUpdate.consecutiveFailures, failureCount);
+    const refreshed = await h.callRpc('runPeriodicUpdateNow', {
+      expectedSourceId: changed.sourceId, applyIfSafe: false,
+    });
+    Assert.equal(refreshed.ok, true, refreshed.error && refreshed.error.code);
+    Assert.equal(h.counts.pacDownloads, before + 1);
+    Assert.doesNotMatch(JSON.stringify(await h.callRpc('getState')), /https:\/\/[ab]\.example/u);
+  });
+
   it('uses the embedded Anticensority date independently of HTTP validators', async function() {
     const h = await createRuntimeHarness();
     const key = 'Антицензорити';
@@ -661,8 +1219,12 @@ describe('Chromium Saved and Effective generations', function() {
     const activeStatus = (await h.callRpc('getPopupState', {tabUrl: ''})).routingData;
     Assert.equal(activeStatus.source, 'antizapret');
     Assert.equal(activeStatus.sourceUpdatedAt, null);
+    const options = await h.callRpc('getState');
+    Assert.equal(options.activeSource, 'Антизапрет');
+    Assert.equal(options.state.currentPacProviderKey, key);
     await h.callRpc('clearProxy');
     const snapshot = await h.callRpc('getState');
+    Assert.equal(snapshot.activeSource, null);
     Assert.equal(snapshot.reliability.autoUpdate.sourceUpdatedAt, sourceUpdatedAt);
     Assert.equal(h.getState().pacCache.lastModified, null);
     const popup = await h.callRpc('getPopupState', {tabUrl: ''});

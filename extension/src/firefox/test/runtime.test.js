@@ -9,6 +9,9 @@ const DatasetStore = require('../background/dataset-store');
 const OffState = require('../background/off-state');
 const ProductConfig = require('../background/product-config');
 const ProductionProvider = require('../background/production-provider');
+const RuleBudget = require('../../shared/rule-budget');
+const TransferFormat = require('../../shared/configuration-transfer');
+const Transfer = require('../background/configuration-transfer');
 const Routing = require('../../shared/routing-contract');
 const Helpers = require('./dataset-test-helpers');
 const Popup = require('../pages/popup');
@@ -501,6 +504,12 @@ function startEventPage(options = {}) {
       },
     },
   });
+  Vm.runInContext(Fs.readFileSync(Path.resolve(sourceRoot, '..', 'shared',
+      'rule-policy.js'), 'utf8'), context, {filename: 'rule-policy.js'});
+  Vm.runInContext(Fs.readFileSync(Path.resolve(sourceRoot, '..', 'shared',
+      'rule-store.js'), 'utf8'), context, {filename: 'rule-store.js'});
+  Vm.runInContext(Fs.readFileSync(Path.resolve(sourceRoot, '..', 'shared',
+      'rule-budget.js'), 'utf8'), context, {filename: 'rule-budget.js'});
   Vm.runInContext(routingContractSource, context, {
     filename: 'routing-contract.js',
   });
@@ -749,7 +758,7 @@ describe('Firefox production control package', function() {
       const result = await page.send({type: 'firefox.options.get'});
       Assert.strictEqual(result.ok, true);
       Assert.deepStrictEqual(Object.keys(result.result).sort(),
-          ['capabilities', 'configuration', 'operational', 'providerUpdate', 'settings']);
+          ['activeSource', 'capabilities', 'configuration', 'operational', 'providerUpdate', 'settings']);
       Assert.strictEqual(result.result.configuration.savedRevision,
           result.result.settings.revision);
       Assert.strictEqual(result.result.configuration.active, false);
@@ -959,6 +968,262 @@ describe('Firefox production control package', function() {
     Assert.strictEqual(page.proxySettingsCalls.set, writes);
     Assert.strictEqual(page.proxySettingsCalls.clear, 0);
   });
+
+  it('keeps Effective routing and request-bound credentials through quota failures during Apply', async function() {
+    const page = await unifiedFixture();
+    const {settings} = (await page.send({type: 'firefox.settings.get'})).result;
+    settings.rules.proxy = ['site.example'];
+    settings.ownProxies = [{id: 'one', enabled: true, type: 'HTTP', host: 'proxy.example', port: 8080,
+      proxyDNS: false, failoverTimeoutSeconds: null, useAsDirectReplacement: false,
+      credentials: {mode: 'SET', username: 'test-account', password: 'prior-password'}}];
+    const save = (expectedRevision) => page.send({type: 'firefox.settings.replace', expectedRevision, settings});
+    const apply = (expectedRevision) => page.send({type: 'firefox.activation.apply', expectedRevision});
+    const configuration = async () => (await page.send({type: 'firefox.configuration.get'})).result;
+    const authenticate = (requestId) => {
+      const request = {requestId, url: 'https://site.example/'};
+      const proxyInfo = {type: 'http', host: 'proxy.example', port: 8080};
+      const proxies = page.networkListeners.proxy.listener(request);
+      Assert.strictEqual(proxies[0].host, proxyInfo.host);
+      const before = page.networkListeners.before.listener(Object.assign({}, request, {proxyInfo}));
+      Assert.strictEqual(before.cancel, false);
+      return page.networkListeners.auth.listener(Object.assign({}, request, {
+        isProxy: true, challenger: {host: proxyInfo.host, port: proxyInfo.port},
+      })).authCredentials.password;
+    };
+
+    Assert.strictEqual((await save(0)).ok, true);
+    Assert.strictEqual((await apply(1)).ok, true);
+    const before = await configuration();
+    const floorWrites = page.proxySettingsCalls.set;
+    settings.ownProxies[0].credentials.password = 'candidate-password';
+    Assert.strictEqual((await save(1)).ok, true);
+    const set = page.storage.area.set;
+    const failureKeys = [ProductConfig.GENERATIONS_STORAGE_KEY, OffState.STORAGE_KEY];
+    for (const [index, failureKey] of failureKeys.entries()) {
+      page.storage.area.set = async (patch) => {
+        if (Object.hasOwn(patch, failureKey)) {
+          throw Object.assign(new Error('Synthetic quota failure'), {name: 'QuotaExceededError'});
+        }
+        return set(patch);
+      };
+      Assert.deepStrictEqual(await apply(2), {ok: false, error: {code: 'RULE_STORAGE_FAILED'}});
+      const after = await configuration();
+      Assert.strictEqual(after.active, true);
+      Assert.strictEqual(after.effectiveId, before.effectiveId);
+      Assert.strictEqual(after.savedRevision, 2);
+      Assert.strictEqual(after.pending, true);
+      Assert.strictEqual(authenticate(String(index + 1)), 'prior-password');
+      Assert.strictEqual(page.proxySettingsCalls.set, floorWrites);
+      Assert.strictEqual(page.proxySettingsCalls.clear, 0);
+    }
+    page.storage.area.set = set;
+    Assert.strictEqual((await apply(2)).ok, true);
+    Assert.strictEqual(authenticate('3'), 'candidate-password');
+  });
+
+  it('uses the single named Effective proxy and preserves request credentials across Apply',
+      async function() {
+        const page = await unifiedFixture();
+        const target = 'https://chosen.example/';
+        const initial = (await page.send({type: 'firefox.settings.get'})).result.settings;
+        initial.source = 'manual';
+        initial.rules.proxy = ['chosen.example'];
+        initial.ownProxies = ['alpha', 'beta'].map((id, index) => ({
+          id, enabled: true, type: 'HTTP', host: id + '.proxy.example', port: 8100 + index,
+          proxyDNS: false, failoverTimeoutSeconds: null, useAsDirectReplacement: false,
+          credentials: {mode: 'SET', username: id + '-account', password: id + '-password'},
+        }));
+        initial.rulePolicy = {
+          profiles: initial.ownProxies.map(({id, type, host, port}) =>
+            ({id, name: id + ' connection', kind: 'own', type, host, port})),
+          assignments: [{pattern: 'chosen.example', profileId: 'alpha'}],
+          groups: [],
+        };
+        const save = (expectedRevision, settings) =>
+          page.send({type: 'firefox.settings.replace', expectedRevision, settings});
+        const apply = (expectedRevision) =>
+          page.send({type: 'firefox.activation.apply', expectedRevision});
+        const popup = async () => {
+          const response = await page.send({type: 'firefox.popup.get', tabUrl: target});
+          Assert.strictEqual(response.ok, true);
+          return response.result;
+        };
+        const authorize = (requestId, expectedId) => {
+          const request = {requestId, url: target};
+          const proxies = page.networkListeners.proxy.listener(request);
+          Assert.strictEqual(proxies.length, 2);
+          Assert.strictEqual(proxies[0].host, expectedId + '.proxy.example');
+          Assert.strictEqual(proxies[1], null);
+          const proxyInfo = proxies[0];
+          const before = page.networkListeners.before.listener(
+              Object.assign({}, request, {proxyInfo}),
+          );
+          Assert.strictEqual(before.cancel, false);
+          return () => page.networkListeners.auth.listener(Object.assign({}, request, {
+            isProxy: true, challenger: {host: proxyInfo.host, port: proxyInfo.port},
+          })).authCredentials.password;
+        };
+
+        Assert.strictEqual((await save(0, initial)).ok, true);
+        Assert.strictEqual(Object.hasOwn(await popup(), 'effectiveProfileName'), false);
+        Assert.strictEqual((await apply(1)).ok, true);
+        Assert.strictEqual((await popup()).effectiveProfileName, 'alpha connection');
+        const authenticateOld = authorize('named-in-flight', 'alpha');
+        const {settings} = (await page.send({type: 'firefox.settings.get'})).result;
+        settings.rulePolicy.assignments[0].profileId = 'beta';
+        Assert.strictEqual((await save(1, settings)).ok, true);
+        const pending = await popup();
+        Assert.strictEqual(pending.effectiveProfileName, 'alpha connection');
+        Assert.strictEqual(pending.savedProfileName, 'beta connection');
+        Assert.strictEqual(pending.savedRoute.mode, 'PROXY');
+        Assert.deepStrictEqual(pending.configuration.pendingCategories, ['siteRules']);
+        Assert.strictEqual(authorize('named-pending', 'alpha')(), 'alpha-password');
+
+        const bootStorage = makeStorage();
+        Object.assign(bootStorage.values, structuredClone(page.storage.values));
+        const recovered = startEventPage({
+          storage: bootStorage,
+          datasetStore: page.datasetStore,
+          privateWindowAccess: true,
+          liveProxySettings: {
+            levelOfControl: 'controlled_by_this_extension',
+            value: bootStorage.values[OffState.STORAGE_KEY].floorIdentity,
+          },
+        });
+        const recoveredPopup = await recovered.send({type: 'firefox.popup.get', tabUrl: target});
+        Assert.strictEqual(recoveredPopup.result.effectiveProfileName, 'alpha connection');
+        Assert.strictEqual(recoveredPopup.result.configuration.pending, true);
+
+        settings.ownProxies = settings.ownProxies.filter(({id}) => id !== 'beta');
+        Assert.deepStrictEqual(await save(2, settings),
+            {ok: false, error: {code: 'RULE_PROFILE_REQUIRED'}});
+        Assert.strictEqual((await apply(2)).ok, true);
+        Assert.strictEqual((await popup()).effectiveProfileName, 'beta connection');
+        Assert.strictEqual(authenticateOld(), 'alpha-password');
+        Assert.strictEqual(authorize('named-new', 'beta')(), 'beta-password');
+
+        const active = (await popup()).configuration;
+        const saved = await page.send({type: 'firefox.site.apply', tabUrl: target,
+          expectedRevision: active.savedRevision, expectedEffectiveId: active.effectiveId,
+          mode: 'DIRECT', scope: 'HOST', applyAll: false});
+        Assert.strictEqual(saved.result.applied, true);
+        const after = (await page.send({type: 'firefox.settings.get'})).result.settings;
+        Assert.deepStrictEqual(after.rulePolicy.assignments, []);
+        Assert.strictEqual(after.rulePolicy.profiles.length, 2);
+        Assert.strictEqual(Object.hasOwn(await popup(), 'effectiveProfileName'), false);
+      });
+
+  it('honors strict group order, explicit routes, the allowlist and private access',
+      async function() {
+        const page = await unifiedFixture();
+        const {settings} = (await page.send({type: 'firefox.settings.get'})).result;
+        settings.rules.direct = ['direct.group.example'];
+        settings.rules.proxy = ['unassigned.group.example'];
+        settings.rules.whitelist = ['*.group.example'];
+        settings.ownProxies = ['first', 'second'].map((id, index) => ({
+          id, enabled: true, type: 'HTTP', host: id + '.proxy.example', port: 9100 + index,
+          proxyDNS: false, failoverTimeoutSeconds: null, useAsDirectReplacement: false,
+          credentials: {mode: 'NONE'},
+        }));
+        settings.rulePolicy = {
+          profiles: settings.ownProxies.map(({id, type, host, port}) =>
+            ({id, name: id + ' connection', kind: 'own', type, host, port})),
+          assignments: [],
+          groups: [
+            {id: 'paused', name: 'Paused group', enabled: false, profileId: 'first',
+              domains: ['match.group.example']},
+            {id: 'early', name: 'Earlier group', enabled: true, profileId: 'second',
+              domains: ['*.group.example', 'excluded.example']},
+            {id: 'late', name: 'Later group', enabled: true, profileId: 'first',
+              domains: ['match.group.example']},
+          ],
+        };
+        const save = (current) => current.send({type: 'firefox.settings.replace', expectedRevision: 0, settings});
+        const apply = (current) => current.send({type: 'firefox.activation.apply', expectedRevision: 1});
+        Assert.strictEqual((await save(page)).ok, true);
+        Assert.strictEqual((await apply(page)).ok, true);
+        const route = (host) => page.networkListeners.proxy.listener({
+          requestId: host, url: 'https://' + host + '/',
+        });
+        const selected = route('match.group.example');
+        Assert.strictEqual(selected.length, 2);
+        Assert.strictEqual(selected[0].host, 'second.proxy.example');
+        Assert.strictEqual(selected[1], null);
+        Assert.strictEqual(route('direct.group.example'), null);
+        Assert.strictEqual(route('excluded.example'), null);
+        Assert.deepStrictEqual(Array.from(route('unassigned.group.example'), (proxy) =>
+          proxy && proxy.host), ['first.proxy.example', 'second.proxy.example', null]);
+        const target = {type: 'firefox.popup.get', tabUrl: 'https://match.group.example/'};
+        const projected = (await page.send(target)).result;
+        Assert.strictEqual(projected.effectiveProfileName, 'second connection');
+        Assert.deepStrictEqual(projected.effectiveAssignment,
+            {source: 'group', pattern: '*.group.example', groupName: 'Earlier group'});
+        settings.rulePolicy.groups[1].enabled = false;
+        Assert.strictEqual((await page.send({type: 'firefox.settings.replace',
+          expectedRevision: 1, settings})).ok, true);
+        const pending = (await page.send(target)).result;
+        Assert.deepStrictEqual(pending.effectiveAssignment, projected.effectiveAssignment);
+        Assert.deepStrictEqual(pending.savedAssignment,
+            {source: 'group', pattern: 'match.group.example', groupName: 'Later group'});
+        Assert.strictEqual(pending.profileRemoved, undefined);
+        settings.rulePolicy.groups[1].enabled = true;
+
+        const denied = await unifiedFixture(false);
+        Assert.strictEqual((await save(denied)).ok, true);
+        Assert.deepStrictEqual(await apply(denied),
+            {ok: false, error: {code: 'PRIVATE_ACCESS_REQUIRED'}});
+        const deniedPopup = (await denied.send(target)).result;
+        Assert.strictEqual(deniedPopup.configuration.active, false);
+        Assert.strictEqual(Object.hasOwn(deniedPopup, 'effectiveProfileName'), false);
+      });
+
+  it('reports an incompatible imported policy before changing Saved', async function() {
+    const page = await unifiedFixture();
+    const before = (await page.send({type: 'firefox.settings.get'})).result;
+    const backup = Transfer.fromSettings(before.settings);
+    const warp = backup.proxies.find((proxy) => proxy.kind === 'warp');
+    const selected = Object.assign({}, warp, {name: 'warp-active', enabled: true});
+    const disabled = Object.assign({}, warp, {name: 'warp-paused', enabled: false,
+      port: selected.port + 1});
+    // The portable configuration can independently enable WARP candidates.
+    // Firefox exposes a shared switch, so it cannot retain this named binding.
+    backup.proxies = [selected, disabled];
+    backup.rulePolicy = {
+      profiles: [{id: 'strict-warp', name: 'Strict warp', kind: 'warp', type: selected.type,
+        host: selected.host, port: selected.port}],
+      assignments: [],
+      groups: [{id: 'group', name: 'Strict group', enabled: true,
+        profileId: 'strict-warp', domains: ['group.example']}],
+    };
+    const metadata = {exportedAt: '2026-01-01T00:00:00.000Z',
+      browser: {family: 'chromium', version: '148'}, extensionVersion: '1.2.1', locale: 'en', platform: 'linux'};
+    const text = TransferFormat.stringifyExport(TransferFormat.create(backup, metadata));
+    const error = {ok: false, error: {code: 'TRANSFER_POLICY_UNSUPPORTED'}};
+    Assert.deepStrictEqual(await page.send({type: 'firefox.transfer.preview', text}), error);
+    Assert.deepStrictEqual(await page.send({type: 'firefox.transfer.import', text,
+      expectedRevision: before.revision}), error);
+    Assert.deepStrictEqual((await page.send({type: 'firefox.settings.get'})).result, before);
+  });
+
+  it('previews and imports with the same rule budget without mutating Saved on rejection', async function() {
+    const page = await unifiedFixture();
+    const before = (await page.send({type: 'firefox.settings.get'})).result;
+    const writes = page.storage.writes.length;
+    const backup = Transfer.fromSettings(before.settings);
+    backup.routes = Array.from({length: RuleBudget.MAX_RULES}, (_, index) =>
+      ({host: `site-${index}.example`, scope: 'host', mode: 'direct', enabled: true}));
+    backup.allowlist = [{host: 'final.example', scope: 'host', enabled: true}];
+    const metadata = {exportedAt: '2026-01-01T00:00:00.000Z',
+      browser: {family: 'firefox', version: '148'}, extensionVersion: '1.2.1', locale: 'en', platform: 'linux'};
+    const text = TransferFormat.stringifyExport(TransferFormat.create(backup, metadata));
+
+    const error = {ok: false, error: {code: 'RULE_COUNT_LIMIT'}};
+    Assert.deepStrictEqual(await page.send({type: 'firefox.transfer.preview', text}), error);
+    Assert.deepStrictEqual(await page.send({type: 'firefox.transfer.import', text,
+      expectedRevision: before.revision}), error);
+    Assert.deepStrictEqual((await page.send({type: 'firefox.settings.get'})).result, before);
+    Assert.strictEqual(page.storage.writes.length, writes);
+  }).timeout(10000);
 
   it('notifies Options at external Apply start and after success or permission failure, without state payloads', async function() {
     for (const allowed of [true, false]) {
@@ -1700,6 +1965,9 @@ describe('Firefox production control package', function() {
     Assert.deepStrictEqual(manifest.background, {
       scripts: [
         'background/vendor/tldts/dist/index.umd.min.js',
+        'background/common/rule-policy.js',
+        'background/common/rule-store.js',
+        'background/common/rule-budget.js',
         'background/common/routing-contract.js',
         'background/common/domain-block-codec.js',
         'background/common/provider-dataset.js',
@@ -2689,6 +2957,30 @@ describe('Firefox production control package', function() {
     Assert.strictEqual((await reboot.send({type: 'firefox.options.get'})).result.configuration.active, true);
   });
 
+  it('reports the verified active source separately from the saved editor and updater', async function() {
+    const page = await unifiedFixture(true);
+    const get = async () => (await page.send({type: 'firefox.options.get'})).result;
+    const initial = await get();
+    Assert.strictEqual(initial.activeSource, null);
+    const selection = initial.settings.settings;
+    selection.source = 'manual';
+    Assert.strictEqual((await page.send({type: 'firefox.settings.replace',
+      expectedRevision: initial.settings.revision, settings: selection})).ok, true);
+    Assert.strictEqual((await page.send({type: 'firefox.activation.apply'})).ok, true);
+    const live = await get();
+    Assert.strictEqual(live.activeSource, 'manual');
+    selection.source = 'anticensority';
+    Assert.strictEqual((await page.send({type: 'firefox.settings.replace',
+      expectedRevision: live.settings.revision, settings: selection})).ok, true);
+    const changed = await get();
+    Assert.strictEqual(changed.activeSource, 'manual');
+    Assert.strictEqual(changed.settings.settings.source, 'anticensority');
+    Assert.strictEqual(changed.configuration.effectiveId, live.configuration.effectiveId);
+    Assert.strictEqual(changed.configuration.pending, true);
+    Assert.strictEqual((await page.send({type: 'firefox.activation.clear'})).ok, true);
+    Assert.strictEqual((await get()).activeSource, null);
+  });
+
   it('popup routing update refreshes active HTTPS data without applying pending Saved settings', async function() {
 
     let installs = 0;
@@ -2849,6 +3141,33 @@ describe('Firefox production control package', function() {
     Assert.equal(check.result.status, 'UNCHANGED');
     Assert.ok(check.result.update.updateAvailable);
     Assert.equal(calls, 0);
+  });
+
+  it('rejects stale provider controls before any check, installation or coalescing', async function() {
+    let calls = 0;
+    const page = await unifiedFixture(true, {
+      providerSourceUpdateConfigured: true,
+      providerUpdateCheck: async () => {
+        calls++;
+        return {ok: true, status: 'STAGED'};
+      },
+      promotionInstall: async () => {
+        calls++;
+        return {ok: true, status: 'INSTALLED'};
+      },
+    });
+    for (const type of ['firefox.provider.update.check', 'firefox.provider.update.install',
+      'firefox.routingData.refresh']) {
+      const request = {type, expectedProviderKey: 'antifilter'};
+      Assert.equal((await page.send(request)).error.code, 'PROVIDER_TARGET_CHANGED');
+      const extra = Object.assign({}, request, {other: true});
+      Assert.equal((await page.send(extra)).error.code, 'INVALID_RPC_REQUEST');
+      Assert.equal((await page.send({type, expectedProviderKey: 'custom'})).error.code, 'INVALID_RPC_REQUEST');
+    }
+    Assert.equal(calls, 0);
+    const result = await page.send({type: 'firefox.provider.update.check', expectedProviderKey: 'anticensority'});
+    Assert.equal(result.result.status, 'INSTALLED');
+    Assert.equal(calls, 2);
   });
 
   it('joins overlapping Options and popup updates through one installation', async function() {

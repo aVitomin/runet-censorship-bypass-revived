@@ -2,7 +2,7 @@
 
 [Установка](INSTALLATION.md) · [Интерфейс](SCREENSHOTS.md) · [Помощь](../../SUPPORT.md) · [English](#english-summary)
 
-[Первый запуск](#первый-запуск) · [Свой прокси](#добавить-свой-прокси) · [Правило для сайта](#выбрать-маршрут-сайта) · [Страница загрузилась частично](#если-сайт-загружается-не-полностью) · [Перенос настроек](#перенести-настройки-или-обратиться-за-помощью)
+[Первый запуск](#первый-запуск) · [Свой прокси](#добавить-свой-прокси) · [Правило для сайта](#выбрать-маршрут-сайта) · [Список доменов](#добавить-сайты-списком) · [Страница загрузилась частично](#если-сайт-загружается-не-полностью) · [Перенос настроек](#перенести-настройки-или-обратиться-за-помощью)
 
 **RCB** — сокращение от Runet Censorship Bypass. *Revived* означает, что проект возрождён.
 Если названия кнопок отличаются, [проверьте версию расширения](INSTALLATION.md#обновить-расширение).
@@ -10,14 +10,25 @@
 
 ## Первый запуск
 
-**Нет своего прокси?** В Chromium выберите онлайн-источник **Antizapret**.
-Если он доступен и маршруты источника включены, достаточно режима **Авто**.
-Переключать сайт на **Через прокси** для этого не нужно.
+Откройте **Настройки → Обзор** через значок RCB. В Firefox сначала разрешите
+работу расширения в приватных окнах.
 
-**Хотите сами выбирать сайты?** В мастере нажмите **Выбирать сайты вручную**
-(в 1.3.0 — **Только мои правила и подключения**). Для режима **Через прокси**
-[настройте подключение](#добавить-свой-прокси), сохраните и примените настройки.
-Затем [выберите сайт в панели](#выбрать-маршрут-сайта).
+- **Без своего прокси.** В Chromium выберите онлайн-источник **Antizapret**,
+  оставьте маршруты источника включёнными и сохраните настройки. Нажмите
+  **Применить** и откройте нужный сайт в режиме **Авто**. Сервис должен быть
+  доступен с вашего подключения. В Firefox для Antizapret нужен свой прокси.
+- **Со своим прокси.** Выберите **Выбирать сайты вручную**, [добавьте подключение](#добавить-свой-прокси)
+  и разрешите использовать его для правил **Через прокси**. Сохраните и примените
+  настройки, затем [задайте правило в панели RCB](#выбрать-маршрут-сайта).
+- **Есть список сайтов.** В локальной сборке нажмите **У меня есть список сайтов**.
+  Выберите маршрут, [вставьте домены или откройте TXT](#добавить-сайты-списком)
+  и сохраните результат. Если для правил **Через прокси** нет подключения,
+  нажмите **Настроить подключение**. Для правил **Напрямую** этот шаг не нужен.
+  В **Обзоре** завершите выбор источника, если требуется, и примените настройки.
+  Для переноса полного файла JSON используйте [Импорт / Экспорт](#перенести-настройки-или-обратиться-за-помощью).
+
+Кнопка для списка, массовая правка и профили описаны для локальной сборки 1.4.0.
+В опубликованной версии 1.3.1 этих функций ещё нет.
 
 **Что такое своё подключение?** Подойдёт готовый прокси, адрес и порт которого
 вы знаете, или запущенная на компьютере программа с локальным прокси.
@@ -88,10 +99,11 @@
 1. В настройках откройте **Прокси-подключения**. В Chromium нажмите
    **Добавить пользовательский прокси-сервер**, в Firefox — **Добавить свой прокси**.
 2. Укажите тип прокси, хост и порт. Если сервер требует авторизации, введите
-   данные для этого прокси. Включите **Использовать для правил «Через прокси»**
-   и сохраните подключение.
+   данные для этого прокси. В Chromium проверьте, что прокси включён, в Firefox —
+   что установлен флажок **Включён для правил «Через прокси»**. Сохраните подключение.
 3. Если в Chromium появилась кнопка **Выбрать источник**, нажмите её и выберите
-   источник правил. Для ручной настройки подходит **Только мои правила и подключения**.
+   **Выбирать сайты вручную**. В настройках 1.3.1 этот режим называется
+   **Только мои правила и подключения**.
    Проверьте все сохранённые изменения и нажмите **Применить** или **Применить и включить**.
    Чтобы использовать подключение на одном сайте, [выберите маршрут в панели](#выбрать-маршрут-сайта).
 
@@ -110,9 +122,10 @@ Chromium использует системную настройку, котор�
 
 ### Проверка источника и локальный PAC
 
-В разделе **Источник правил** нажмите **Проверить источник**. Кнопка
-проверяет данные. Маршрутизация остаётся прежней. Соединение через прокси
-проверяется отдельно. При ошибке запишите сообщение или HTTP-код.
+В разделе **Источник правил** нажмите **Проверить источник**. В Chromium
+проверяется сохранённый выбор, в Firefox — источник, выбранный сейчас в форме.
+Маршрутизация остаётся прежней. Соединение через прокси проверяется отдельно.
+При ошибке запишите сообщение или HTTP-код.
 
 - **Antizapret в Chromium.** С версии 1.3.1 RCB запрашивает файл не чаще
   раза в минуту. После успешной проверки сразу примените настройки, чтобы
@@ -223,12 +236,26 @@ PAC для выбора маршрута, поэтому используйте 
 3. Чтобы изменить только один хост, выберите **Только этот хост**
    (в Firefox 1.3.0 — **Точный хост**). Сверьте область перед подтверждением.
 4. Нажмите **Применить** или, если маршрутизация выключена, **Применить и включить**.
-   Обновите вкладку и проверьте действующий режим в панели.
+   Обновите вкладку и проверьте действующий режим в панели. После применения
+   в локальной сборке можно выбрать **Обновить эту вкладку**, если кнопка
+   показана для исходной страницы.
 
-Если в панели есть **Проверить в настройках**, сначала посмотрите, какие
-изменения ожидают применения. **Применить все сохранённые изменения** может
-включить и другие правила сайтов, новый источник или подключения.
-Если правило уже сохранено, выбирать режим и область заново не нужно.
+В 1.4.0 откройте **Почему так?**. Здесь видно, какое правило действует
+для сайта и откуда взялся профиль. Например, для `watch.example.org`
+может действовать «Через прокси», а сам профиль назначен всему домену
+`*.example.org`. Если подошло несколько списков, RCB покажет первый
+включённый список с подходящим правилом. Чтобы проверить соединение,
+откройте сам сайт.
+
+Если в панели есть **Проверить в настройках**, посмотрите, какие изменения
+ожидают применения. Если правило уже сохранено, нажмите **Применить все
+сохранённые изменения**. Выбирать режим заново не нужно.
+
+Если вы только что сменили режим сайта, **Проверить сохранённые изменения**
+откроет **Обзор** без этого выбора. При закрытии панели выбор сбросится.
+Чтобы применить его после проверки, откройте панель сайта и выберите режим
+ещё раз. Кнопка **Применить выбор и все сохранённые изменения** одновременно
+включит и другие сохранённые правила, новый источник или подключения.
 
 Если для сайта подходят несколько правил, приоритет у режима **Напрямую**.
 Откройте **Правила сайтов** и проверьте каждую запись. Перед удалением или
@@ -241,6 +268,123 @@ PAC для выбора маршрута, поэтому используйте 
 Шаблон `*` охватывает все сайты. Меняйте его только в этом разделе.
 Firefox не принимает такой шаблон при импорте. Проверьте правила в исходном
 профиле, прежде чем переносить настройки.
+
+### Добавить сайты списком
+
+В локальной сборке откройте **Настройки → Правила сайтов → Добавить списком**.
+Сначала сохраните или отмените другие правки.
+
+1. Выберите **Через прокси** или **Напрямую**. Для первого варианта
+   [нужно подключение](#добавить-свой-прокси).
+2. Вставьте домены по одному в строке или откройте файл `.txt` в кодировке
+   UTF-8. Укажите только имя хоста. Звёздочка с точкой включает сам домен
+   и все его поддомены. Текст после `#` пропускается.
+
+   ```text
+   video.example.org
+   *.example.net
+   ```
+
+3. Сверьте число новых правил. Повторы, строки с ошибками и конфликты
+   с другим маршрутом пропускаются. Выключенное правило не включится.
+   Нажмите **Показать конфликт** или **Показать ошибку**, чтобы перейти к строке.
+   С клавиатуры выберите кнопку клавишей Tab и нажмите Enter. Исправьте текст
+   в поле и дождитесь нового результата проверки.
+4. Нажмите **Сохранить новые правила**. Найдите домен через поиск по списку.
+   Если появилась ссылка **Настроить подключение**, [добавьте прокси](#добавить-свой-прокси)
+   или включите существующее подключение и сохраните настройки.
+5. В **Обзоре** проверьте остальные сохранённые изменения и нажмите
+   **Применить** или **Применить и включить**.
+
+Для списка из прежнего расширения выберите **Список из старой версии (====)**.
+Отделите разделы строкой `====`. В первом идут сайты через прокси, во втором —
+напрямую. Третий раздел необязателен. Для него нужно отдельно подтвердить
+добавление в список режима «Авто». Сайты вне этого списка пойдут напрямую,
+если для них нет явного правила.
+
+В большом списке редактор показывает по 100 строк. Кнопки **Назад** и
+**Далее** переключают фрагмент, а проверка и сохранение охватывают все строки.
+Кнопка **Очистить ввод** убирает весь введённый текст. Она не удаляет уже
+сохранённые правила.
+
+За раз можно проверить до 250 000 строк объёмом до 16 МиБ. При сохранении
+действует общий предел в 100 000 записей и 8 МиБ нормализованных имён.
+В общий объём входят ручные правила, список «Авто» и все списки с прокси,
+включая поставленные на паузу. При превышении лимита сократите список и
+повторите сохранение целиком. Если в прежнем профиле уже больше правил,
+можно заменить список без увеличения объёма. Перед сокращением сделайте
+резервную копию. Редактор предупредит, если отмена превысит лимит.
+
+#### Изменить или выгрузить список
+
+- **Изменить списком → Выбрать правила.** Отфильтруйте строки по имени,
+  маршруту или области. **Отметить показанные** выбирает строки на текущей
+  странице. Смена фильтра или страницы снимает выделение. Задайте маршрут
+  для выбранных правил или удалите их. Проверьте и подтвердите изменения
+  перед сохранением.
+- **Изменить списком → Заменить раздел.** Выберите **Через прокси** или
+  **Напрямую**, вставьте новый перечень и проверьте, какие записи будут
+  добавлены или удалены. Если в списке есть ошибки, нажмите кнопку с номером
+  строки. Редактор откроет нужную страницу и выделит запись. Исправьте адрес
+  или конфликт с другим правилом и снова нажмите **Проверить изменения**.
+  Пока есть ошибки, заменить раздел нельзя. Массовая правка защищает выключенные правила, записи
+  с заметками или назначенным прокси и старые шаблоны. Если в новом списке
+  только защищённые записи, остальные доступные для замены правила могут
+  удалиться. Сверьте число удалений и примеры изменений. Если согласны,
+  поставьте флажок и нажмите **Сохранить изменения**. Пустой файл и одни
+  комментарии ничего не заменят.
+- **Выгрузить TXT.** Скопируйте или скачайте сохранённые имена выбранного
+  раздела или трёх разделов старого формата. Выключенные и несовместимые
+  записи пропускаются. При повторном добавлении из TXT расширение пропустит
+  пересекающиеся правила с разными маршрутами. Чтобы сохранить исключения
+  внутри общих правил, профили, назначения и списки,
+  [используйте экспорт настроек JSON](#перенести-настройки-или-обратиться-за-помощью).
+
+**Отменить последнее изменение списка** можно в течение 30 минут в той же
+открытой вкладке настроек. Сверьте предложенные изменения. Если после
+массовой правки список менялся и восстановить запись безопасно не получается,
+RCB оставит её как есть. Это касается и импорта из другой вкладки.
+Отмена меняет сохранённые настройки. Если список уже применяли, проверьте
+результат в **Обзоре** и снова примените настройки.
+Для именованных списков отмена возвращает прежний состав и порядок.
+Если списки уже менялись в другой вкладке или прежнего профиля нет,
+RCB сохранит более новые настройки.
+
+### Назначить прокси сайту или списку
+
+В локальной сборке откройте **Правила сайтов → Профили и списки**.
+В разделе **Названия подключений** дайте имя уже включённому подключению.
+При дублирующихся адресах проверьте подключения перед созданием профиля.
+
+- **Прокси для сайта.** Введите точный хост или шаблон вида `*.example.org`,
+  выберите профиль, проверьте и сохраните изменение. Если правило ещё не
+  задано, RCB добавит **Через прокси**. При конфликте проверьте правила
+  **Напрямую** и выключенные записи. Выберите **Снять назначение**, чтобы
+  оставить правило **Через прокси** без собственного профиля. Более широкое
+  правило с назначением может по-прежнему действовать. При изменении области
+  назначенного правила его профиль сохранится.
+- **Списки сайтов.** Выберите **Создать список**, задайте имя и профиль,
+  вставьте домены или загрузите TXT. Проверьте и сохраните. Кнопки **Выше**
+  и **Ниже** меняют приоритет. Снимите **Список включён**, чтобы поставить
+  его на паузу. Для этих сайтов снова будут действовать остальные правила.
+
+Сначала RCB учитывает явные правила **Напрямую**, затем **Через прокси**.
+Если подходят несколько назначений, действует самое конкретное. Далее
+учитываются ограничение списка «Авто» и отдельная обработка `.onion`.
+Затем действует первый подходящий включённый список сверху, а после него
+источник. Для ручного правила **Через прокси** общий порядок подключений
+действует, только если сайту не назначен профиль ни напрямую, ни через
+более широкое ручное правило.
+
+Если сайт попал под назначение или список с профилем, RCB предлагает только
+выбранный прокси. Если страница не открывается, нажмите значок RCB в той же
+вкладке. После ошибки подключения к прокси панель может до минуты показывать
+подсказку. В «Почему так?» проверьте профиль и при необходимости смените его.
+RCB не подставляет другой прокси, прямой маршрут или маршрут источника.
+У Chromium остаются ограничения обработки PAC самим браузером.
+Перед отключением или удалением используемого подключения либо профиля
+переназначьте сайты и списки. Проверьте сохранённые изменения и примените их
+из **Обзора**.
 
 ### Когда обычные сайты тоже идут через прокси
 
@@ -257,17 +401,28 @@ Chromium может выбрать собственный прямой марш�
 
 ### Обновить данные маршрутизации
 
-Откройте подробности в панели или раздел **Обслуживание** в настройках.
-Дата данных относится к самой базе, время успешной проверки — к обращению
-за обновлением. Когда маршрутизация включена, обновление использует
-действующие настройки. Отдельно примените сохранённые изменения, если они нужны.
+Откройте **Обзор**. При включённой маршрутизации строка **Действует сейчас**
+показывает источник, который использует RCB. Если вы сохранили другой,
+он появится в строке **Сохранено, ещё не применено**. Чтобы перейти на него,
+проверьте все сохранённые изменения и нажмите **Применить**.
 
-В Chromium **Проверить обновления** подготавливает данные. Кнопка
-**Обновить правила** (в 1.3.0 — **Применить обновление**) повторно проверяет
-источник и по возможности обновляет действующие правила.
+Если источник поддерживает обновление из панели, откройте подробности и нажмите
+**Обновить правила** (в 1.3.1 — **Проверить обновления**). Если маршрутизация
+выключена, она останется выключенной. Само расширение обновляется через магазин.
+
+В разделе **Обслуживание** в Chromium кнопка **Подготовить правила**
+(в 1.3.1 — **Проверить обновления**) загружает и проверяет данные без применения.
+**Обновить правила** повторно проверяет источник и по возможности обновляет
+действующие правила. Если во время проверки изменился источник или его
+адрес, вернитесь в **Обзор**. Сверьте действующий и сохранённый источники,
+затем запустите обновление заново.
+
 В Firefox **Обновить данные** может сразу установить проверенные правила.
-Состояние маршрутизации смотрите в **Обзоре**. Обновление самого расширения
-из магазина происходит отдельно.
+В ручном режиме и с локальным Antizapret кнопка **Проверить список Anticensority**
+позволяет подготовить список на будущее. Маршрут от этого не изменится.
+
+Дата данных показывает, когда составили список. Время последней успешной
+проверки показывает, когда RCB смог проверить его у источника.
 
 ### Если сайт загружается не полностью
 
@@ -284,10 +439,13 @@ Chromium может выбрать собственный прямой марш�
 3. Если часть запросов завершилась ошибками, включите **Только с ошибками**
    (с версии 1.3.1). Повторный сбор не нужен. Скрытые строки не сохранятся.
    Отключите фильтр, чтобы снова видеть все отмеченные хосты.
-   По числу ошибок видно, запросы к каким доменам стоит проверить. Причину и маршрут
-   проверяйте отдельно. Если ресурсу нужен прокси, откройте **Прокси-подключения**,
-   включите нужное подключение для правил **Через прокси** и сохраните настройки.
-   Вернитесь в **Ресурсы сайта**. Если доступна кнопка **Проверить ещё раз**, нажмите её.
+   В локальной сборке при наличии фильтра **Тип запроса** можно сузить список,
+   например до изображений или видео. Под именем хоста указаны типы запросов
+   с ошибками. Причину и фактический маршрут проверяйте отдельно. Если подключения нет, нажмите **Открыть прокси-подключения**
+   (в 1.3.1 — **Открыть настройки** → **Прокси-подключения**).
+   Включите подключение для правил **Через прокси** и сохраните настройки.
+   Вернитесь в **Ресурсы сайта** и нажмите **Проверить ещё раз**. RCB сверит
+   прежние результаты с настройками. Выберите нужные строки заново.
 4. Если для хоста уже показано правило **Напрямую** или **Через прокси**,
    откройте **Правила сайтов** и проверьте, какая точная запись или шаблон
    охватывает хост. Для строки с правилом выбор недоступен. Если флажок доступен,
@@ -304,7 +462,14 @@ Chromium может выбрать собственный прямой марш�
 1. В разделе **Импорт / Экспорт** экспортируйте настройки. Файл содержит
    сохранённые правила и адреса прокси. Храните его у себя.
 2. В другой установке импортируйте файл. Сверьте предварительный просмотр,
-   прежде чем заменить сохранённые настройки.
+   прежде чем заменить сохранённые настройки. Версия 1.4.0 читает JSON из
+   1.3.1. Для больших наборов и профилей она создаёт компактный файл.
+   Он переносит назначения, порядок списков и состояние паузы.
+   Имена профилей и списков хранятся локально. При импорте RCB создаёт
+   нейтральные имена вроде «Профиль 1» и «Список 1». Заметки и пароли
+   не входят в экспорт. Перед импортом компактного файла обновите RCB
+   в другом браузере до 1.4.0 или новее. Firefox 1.3.1 сохраняет до 4 096
+   правил. Ориентируйтесь на подсказку при экспорте.
 3. Введите заново имена пользователей, пароли и адреса пользовательских
    источников. Загруженные списки и PAC-файлы не переносятся. При необходимости
    загрузите правила заново или импортируйте локальный файл Antizapret.
@@ -313,31 +478,45 @@ Chromium может выбрать собственный прямой марш�
    **Применить**.
 
 
+**Если копия превышает предел новой установки**, сохраните прежний профиль.
+Для переноса сократите набор до 100 000 записей и 8 МиБ имён. Импорт JSON
+заменяет настройки целиком. Несколько последовательных импортов не объединят их.
+
 Для обращения в поддержку откройте **Импорт / Экспорт → Экспорт для поддержки**
 и просмотрите скачанный отчёт. В нём указаны версия браузера и расширения,
-тип источника и состояние маршрутизации. Правила сайтов, адреса прокси и
-учётные данные в отчёт не входят. [Как сообщить о проблеме](../../SUPPORT.md#сообщить-об-ошибке)
+тип источника и состояние маршрутизации. При выгрузке RCB читает локальные
+данные. Связь с источником и прокси не проверяется. Правила сайтов, адреса
+прокси и учётные данные в отчёт не входят. [Как сообщить о проблеме](../../SUPPORT.md#сообщить-об-ошибке)
 
 ## English summary
 
 [Install or update](INSTALLATION.md#english-summary) · [Screenshots](SCREENSHOTS.md#english) · [Help](../../SUPPORT.md#english)
 
-[Chromium](#chromium-1) · [Firefox](#firefox-1) · [Add a proxy](#add-your-own-proxy) · [Site rules](#site-rules-and-routing-data) · [Partial page loads](#when-a-page-loads-only-partially) · [Transfer settings](#transfer-settings-or-get-help)
+[Chromium](#chromium-1) · [Firefox](#firefox-1) · [Add a proxy](#add-your-own-proxy) · [Site rules](#site-rules-and-routing-data) · [Domain lists](#add-sites-from-a-list) · [Partial page loads](#when-a-page-loads-only-partially) · [Transfer settings](#transfer-settings-or-get-help)
 
 In the panel, **RCB** stands for Runet Censorship Bypass. *Revived* identifies
 this edition. If the labels look different, [check your extension version](INSTALLATION.md#english-summary).
 If several rules already match a site, review them in Settings before
 changing its mode.
 
-**No proxy of your own?** In Chromium, select the online **Antizapret**
-source. Leave the site in **Auto** to use the service’s proxies when the
-service is reachable and source routes are enabled. Selecting **Proxy**
-instead requires a connection you configure.
+Open **Settings → Overview** from the RCB icon. In Firefox, first allow the
+extension to run in private windows.
 
-**Want to pick sites yourself?** Select **Choose sites yourself** in the
-wizard (**Only my rules and connections** in 1.3.0).
-[Enable a connection](#add-your-own-proxy) for **Proxy** rules, save and apply,
-then [set the site rule in the popup](#site-rules-and-routing-data).
+- **No proxy of your own.** In Chromium, choose the online **Antizapret**
+  source, leave source routes enabled, and save. Select **Apply** and open the
+  site in **Auto**. The service must be reachable from your connection.
+  Antizapret in Firefox requires your own proxy.
+- **Already have a proxy.** Select **Choose sites yourself**, [add your connection](#add-your-own-proxy),
+  and enable it for **Proxy** rules. Save and apply, then [set a rule in the RCB popup](#site-rules-and-routing-data).
+- **Have a site list.** In the local build, select **I have a site list**.
+  Choose a route, [paste the domains or open a TXT file](#add-sites-from-a-list),
+  and save. If your **Proxy** rules need a connection, select **Set up a connection**.
+  Skip this step for **Direct** rules. In **Overview**, finish choosing
+  a source if prompted, then apply. To move a
+  full JSON backup, use [Import / Export](#transfer-settings-or-get-help).
+
+The list shortcut, batch editor and profiles are available in the local
+1.4.0 build. The published 1.3.1 release predates these features.
 
 **What counts as your own connection?** You can use a proxy host and port
 you already have or an app that runs a proxy on your computer. You don't
@@ -404,10 +583,10 @@ If you have the host and port of a separate server, follow these steps.
 1. In Settings, open **Proxy connections**. Choose **Add custom proxy server**
    in Chromium or **Add own proxy** in Firefox.
 2. Enter the proxy type, host and port. Enter the proxy credentials if required.
-   Enable **Use for Proxy rules** in Chromium or **Use for explicit Proxy rules**
-   in Firefox. Save the connection.
-3. If Chromium shows **Choose source**, select it and choose a routing source.
-   For manual routing, choose **Only my rules and connections**. Review all
+   Make sure the proxy is enabled in Chromium or **Enabled for explicit Proxy rules**
+   is checked in Firefox. Save the connection.
+3. If Chromium shows **Choose source**, select it, then **Choose sites yourself**
+   (**Only my rules and connections** in 1.3.1 settings). Review all
    saved changes and select **Apply** or **Apply and turn on**.
    To use this connection for a site, [set a rule in the popup](#site-rules-and-routing-data).
 
@@ -426,8 +605,10 @@ RCB site rules apply only when routing is on in the extension.
 
 ### Source check and local PAC
 
-Open **Routing source** and select **Check source**. This does not turn
-routing on or test your proxy. If the check fails, note the message or HTTP status.
+Open **Routing source** and select **Check source**. Chromium checks the saved
+selection. Firefox checks the source currently selected in the form. This leaves
+routing unchanged. Test your proxy separately. If the check fails, note the
+message or HTTP status.
 
 - **Antizapret in Chromium.** Starting in 1.3.1, RCB requests the file at most
   once a minute. Apply your settings right after a successful check to use
@@ -531,13 +712,24 @@ developer telemetry or cloud synchronization.
 3. Select **This host only** (**Exact host** in Firefox 1.3.0) to change a
    single host. Check the scope before confirming.
 4. Select **Apply** or, if routing is off, **Apply and turn on**.
-   Reload the tab and check the active mode in the popup.
+   Reload the tab and check the active mode in the popup. After applying in
+   the local build, use **Reload this tab** if offered for the original page.
 
-If you see **Review in Settings** (**Review in Options** in 1.3.0),
-check the pending changes first.
-**Apply all saved changes** can also activate rules for other sites, a new
-source or different proxy connections. If you already saved the rule,
-leave its mode and scope unchanged.
+In 1.4.0, open **Why this route?** to see which rule applies and how RCB
+chose the profile. For example, `watch.example.org` can have a Proxy rule
+of its own while inheriting a profile from `*.example.org`. If multiple
+lists match, RCB names the first enabled match and shows its pattern.
+Open the site itself to check the connection.
+
+If you see **Review in Settings** (**Review in Options** in 1.3.0), check
+the pending changes first. If you already saved the rule, select **Apply all
+saved changes**. You don't need to choose the mode again.
+
+If you just changed the site mode, **Review saved changes** opens **Overview**
+without your new selection. Closing the popup discards that choice. To use it
+after reviewing your settings, reopen the popup on the site and choose the
+mode again. **Apply choice and all saved changes** also activates other
+pending rules, a new source or different connections.
 
 If several rules match, **Direct** takes priority. Open **Site rules** to
 review the entries individually. Before changing or removing a wildcard,
@@ -558,15 +750,126 @@ the only route. With no alternative, Firefox stops that request. Chromium may
 still connect directly. Explicit **Direct** rules take precedence. Leave these
 switches at their defaults to set up a single site.
 
-Use the popup details or **Maintenance** for routing data. The source date
-and the last successful check describe different events. An update uses
-the settings already in effect. Apply pending changes separately.
+Open **Overview**. When routing is on, **Active now** shows the source RCB
+is using. If you have saved a different source, it appears under **Saved but
+not applied**. To switch, review all saved changes and select **Apply**.
 
-In Chromium, **Check for updates** prepares data. **Update routing data**
-(**Apply update** in 1.3.0) checks the source again and updates active
-rules when possible. In Firefox,
-**Update routing data** can install verified data immediately. Check **Overview**
-for the routing status. The browser store updates the extension itself separately.
+If the source supports updates from the popup, open the details and select
+**Update routing rules** (**Check for updates** in 1.3.1). If routing is off,
+it stays off. The store updates the extension separately.
+
+In Chromium **Maintenance**, **Prepare routing rules** (**Check for updates**
+in 1.3.1) downloads and checks the data without applying it. **Update routing
+rules** (**Update routing data** in 1.3.1) checks again and updates active
+rules when possible. If the source or its address changes during a check,
+open **Overview**. Compare the active and saved sources before starting a
+new update.
+
+In Firefox, **Update routing data** can install verified rules immediately.
+In manual mode or with local Antizapret, **Check Anticensority list** can
+prepare that list for later. Your routes stay the same.
+
+The source date tells you when the list was compiled. The last successful
+check tells you when RCB last checked the list with the source.
+
+### Add sites from a list
+
+In the local build, save or discard other edits, then open
+**Settings → Site rules → Add a list**.
+
+1. Choose **Proxy** or **Direct**. Proxy rules need an
+   [enabled connection](#add-your-own-proxy).
+2. Paste one hostname per line or open a UTF-8 `.txt` file. Use
+   `video.example.org` for one host or `*.example.net` for a domain and all
+   its subdomains. Text after `#` is ignored.
+3. Review the counts. RCB skips duplicates, invalid lines and conflicts
+   with other routes. Disabled rules stay disabled. Select **Show conflict**
+   or **Show error** to jump to the line. With a keyboard, Tab to the button
+   and press Enter. Fix the text in the editor and wait for the updated review.
+4. Select **Save new rules**. Search the list for a domain to check the result.
+   If you see **Set up a connection**, follow the link, [add a proxy](#add-your-own-proxy)
+   or enable an existing connection, and save.
+5. In **Overview**, review the other saved changes before choosing **Apply**
+   or **Apply and turn on**.
+
+For a list from the original extension, choose **List from the original
+extension (====)**. Put `====` on a separate line between sections.
+List Proxy sites first, then Direct sites. An optional third section adds to
+the Auto allowlist with your confirmation. Sites outside the allowlist go
+directly unless an explicit rule applies.
+
+Large lists appear in pages of 100 lines. Review and Save cover the entire
+list. **Clear input** removes all text from the editor and leaves saved rules
+intact.
+
+You can check up to 250,000 lines and 16 MiB at a time. The shared storage
+limit is 100,000 entries and 8 MiB of normalized names across manual rules,
+the Auto allowlist, and all proxy lists, including paused lists. If you hit
+a limit, shorten the list and retry the full save. You can replace an existing
+oversized list without increasing the excess. Back it up before reducing it.
+The editor warns if undoing the reduction would exceed a limit.
+
+#### Edit or export a list
+
+- **Batch edit → Select rules.** Filter by name, route, or scope.
+  **Select visible rules** selects rows on the current page. Changing page
+  or filter clears the selection. Change the route or delete the selected
+  rules. Review and confirm the changes before saving.
+- **Batch edit → Replace a section.** Choose **Proxy** or **Direct**, enter
+  the new list, and review the additions and removals. If a line needs work,
+  select the button with its number. The editor opens the right page and selects
+  that line. Fix the address or conflict, then select **Review changes** again.
+  You can only replace the section once all issues are resolved. Batch edits protect
+  disabled rules, rules with notes or proxy assignments, and legacy patterns.
+  A file containing only protected rules may still remove other editable
+  rules. Check the removal count and examples. If you agree, select the
+  checkbox and choose **Save changes**. Empty or comment-only input replaces nothing.
+- **Export TXT.** Copy or download saved names from one section or all three
+  legacy sections. RCB skips disabled and incompatible entries on export.
+  Adding the TXT file back skips conflicting routes, including exceptions to
+  broader rules. To keep exceptions, profiles, assignments and lists together,
+  [export settings as JSON](#transfer-settings-or-get-help).
+
+**Undo last batch edit** is available for 30 minutes in the same open Settings
+tab. Review the proposed changes. If later edits make a rule unsafe to
+restore, RCB leaves it unchanged. This includes importing settings in another
+tab. Undo updates saved settings. If you already applied the list, review
+the undo in **Overview** and apply again.
+For named lists, undo restores their order and contents. If another tab
+changed a list or the previous profile is gone, RCB keeps the newer settings.
+
+### Assign a proxy to a site or list
+
+In the local build, open **Site rules → Profiles and lists**. Under **Connection
+names**, name an enabled connection. If the same endpoint appears more than
+once, check the connections before creating a profile.
+
+- **Proxy for a site.** Enter an exact host or a pattern such as `*.example.org`,
+  choose a profile, then review and save. RCB creates a **Proxy** rule if
+  needed. If there is a conflict, review your **Direct** and disabled rules.
+  Choose **Remove assignment** to keep the Proxy rule without its own profile.
+  A wider assignment may still apply. Changing an assigned rule's scope keeps
+  the chosen profile.
+- **Site lists.** Select **Create a list**, enter a name, choose a profile,
+  and paste domains or open a TXT file. Review and save. **Move up** and
+  **Move down** set priority. Clear **List enabled** to pause the list and
+  let other routing rules apply to those sites.
+
+Explicit **Direct** rules take precedence, followed by explicit **Proxy**
+rules. When several assignments match, the most specific applies. The Auto
+allowlist restriction and special `.onion` handling come next, then the
+first enabled matching list from the top, then the routing source. An
+explicit **Proxy** rule uses the normal connection order only when no
+assignment matches the host or a parent domain.
+
+When an assignment or a list selects a profile, RCB offers only the selected
+proxy. If the page fails to load, open the popup in the same tab. After
+a proxy error it can show a warning for up to one minute. Check the profile
+under **Why this route?** and reassign it if needed. RCB
+does not substitute another proxy, a direct route, or a route from the
+source. Chromium’s own PAC handling still applies. Before disabling or
+removing a connection or profile in use, reassign its sites and lists.
+Review and apply the saved changes in **Overview**.
 
 ### When a page loads only partially
 
@@ -583,10 +886,13 @@ the bottom of the panel.
 3. If some requests failed, select **Errors only** (1.3.1 and later).
    This filters existing results. Hidden rows will not be saved. Turn the
    filter off to see all your selections again.
-   Failure counts show which domains to investigate. Check the cause and
-   route separately. If a resource needs a proxy, enable a connection for
-   **Proxy** rules under **Proxy connections** and save your settings. Return
-   to **Website resources**. If **Review again** is available, select it.
+   In the local build, use **Request type** when available to narrow the list,
+   for example to images or video. Each host shows which types of requests
+   failed. Check the cause and actual route separately. If you need a connection, select **Open proxy connections**
+   (**Open settings** → **Proxy connections** in 1.3.1). Enable a connection
+   for **Proxy** rules and save your settings. Return to **Website resources**
+   and select **Review again** to check the same results against your settings.
+   Select the rows you need again.
 4. If the row already shows a **Direct** or **Proxy** rule, open **Site rules**
    to check which exact rule or wildcard covers the host. Selection is
    unavailable for that row. If the checkbox is available, select the host and
@@ -601,14 +907,26 @@ If the main page fails to open, [check the site mode and connection first](../..
 1. Open **Import / Export** and export your settings. The file contains saved
    rules and proxy addresses. Keep it private.
 2. Import the file in the other installation and check the preview before
-   replacing saved settings.
+   replacing saved settings. Version 1.4.0 reads JSON backups from 1.3.1 and
+   uses a compact format for large sets and files with profiles. It carries
+   over assignments, list order and paused status. Profile and list names
+   are local. On import, RCB generates neutral names such as `Profile 1`
+   and `List 1`. The export omits notes and passwords. Before importing a
+   compact file, update RCB in the other browser to 1.4.0 or later.
+   Firefox 1.3.1 can save up to 4,096 rules. Check the export notice.
 3. Re-enter usernames, passwords and custom source URLs. The transfer excludes
    downloaded lists and PAC files. Download any required lists or import the
    local Antizapret file again.
 4. Importing leaves active routing unchanged. If both installations run in the
    same browser, disable the old one before selecting **Apply** in the new one.
 
+**If the backup exceeds the limit for a new installation**, keep the original
+profile. For transfer, reduce the list to at most 100,000 entries and 8 MiB
+of normalized names. Each JSON import replaces saved settings. Importing
+several files in sequence will not combine them.
+
 For a bug report, open **Import / Export → Export for support**.
 Review the downloaded report before attaching it. It includes browser and
-extension versions, source type and routing status. It omits site rules, proxy
-addresses and credentials. [How to report a bug](../../SUPPORT.md#report-a-bug)
+extension versions, source type and routing status. Export reads local data
+without testing connectivity to the source or proxy. The report omits site
+rules, proxy addresses and credentials. [How to report a bug](../../SUPPORT.md#report-a-bug)

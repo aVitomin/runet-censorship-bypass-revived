@@ -1,12 +1,31 @@
 'use strict';
+/* global require */
 
 (function(root, factory) {
 
-  const api = factory();
+  const node = typeof module === 'object' && module.exports;
+  const api = factory(node ? require('./configuration-transfer') : root.rucbConfigurationTransfer,
+      node ? require('./rule-budget') : root.rcbRuleBudget);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.rucbConfigurationTransferUi = api;
 
-})(typeof globalThis === 'object' ? globalThis : this, function() {
+})(typeof globalThis === 'object' ? globalThis : this, function(Format, Budget) {
+
+  function exportMessage(file) {
+    if (file.schemaVersion === 2) {
+      // File recovery and a first import into empty settings have distinct limits.
+      const config = Format.configuration(file.configuration, {compact: true});
+      return Budget.issue('portable', config) ? 'transferExportRecovery' : 'transferExportCompact';
+    }
+    const config = file.configuration;
+    // Firefox skips disabled rules and explicit Auto rows on import.
+    if (config) {
+      const routes = config.routes.filter((row) => row.enabled && row.mode !== 'auto').length;
+      const allowed = config.allowlist.filter((row) => row.enabled).length;
+      if (routes + allowed > 4096) return 'transferExportFirefoxLimit';
+    }
+    return 'transferExported';
+  }
 
   // The preview captures a Saved revision; confirmation never substitutes a
   // newer revision. Draft ownership stays in the host Options controller.
@@ -44,7 +63,7 @@
         requireClean();
         state.preview = null;
         state.text = null;
-        if (!file || file.size > 1024 * 1024) {
+        if (!file || file.size > Format.MAX_BYTES) {
           const error = new Error('TRANSFER_LIMIT');
           error.code = 'TRANSFER_LIMIT';
           throw error;
@@ -66,8 +85,9 @@
       }),
       export: (support) => run(async () => {
         const value = await options.call('export', {support});
+        const message = support ? 'transferSupportExported' : exportMessage(value);
         await options.download(value, support);
-        state.message = support ? 'transferSupportExported' : 'transferExported';
+        state.message = message;
       }, support ? 'TRANSFER_SUPPORT_EXPORT_FAILED' : 'TRANSFER_SETTINGS_EXPORT_FAILED'),
       cancel() { state.preview = null; state.text = null; notify(); },
     };
@@ -138,7 +158,11 @@
       TRANSFER_EXPORT_LIMIT: 'transferExportLimit',
       TRANSFER_FIREFOX_RULE_LIMIT: 'transferFirefoxRuleLimit',
       TRANSFER_FIREFOX_PROXY_ROLE_LIMIT: 'transferFirefoxProxyRoleLimit',
+      RULE_COUNT_LIMIT: 'ruleCountLimit',
+      RULE_BYTES_LIMIT: 'ruleBytesLimit',
+      RULE_STORAGE_FAILED: 'ruleStorageFailed',
       TRANSFER_SOCKS4A_UNSUPPORTED: 'transferSocks4aUnsupported',
+      TRANSFER_POLICY_UNSUPPORTED: 'transferPolicyUnsupported',
       TRANSFER_GLOBAL_UNSUPPORTED: 'transferGlobalUnsupported',
       TRANSFER_DRAFT: 'transferDraft',
       TRANSFER_NO_CONFIGURATION: 'transferNoConfiguration',
@@ -149,6 +173,29 @@
       TRANSFER_SUPPORT_EXPORT_FAILED: 'transferSupportExportFailed',
     };
     let renderedPreview = null;
+    function renderPolicy(summary) {
+      add('p', t('transferPolicyCounts', [String(summary.profileCount), String(summary.assignmentCount),
+        String(summary.groupCount), String(summary.groupRuleCount)]), null, details);
+      if (summary.profilesChanged) add('p', t('transferPolicyProfilesChanged'), null, details);
+      if (summary.bindingsChanged) add('p', t('transferPolicyBindingsChanged'), null, details);
+      if (summary.groupsChanged) add('p', t('transferPolicyGroupsChanged'), null, details);
+      if (summary.groupOrder.length) {
+        const groupDetails = add('details', null, null, details);
+        add('summary', t('transferPolicyGroupOrder'), null, groupDetails);
+        const orderedGroups = add('ol', null, null, groupDetails);
+        for (const group of summary.groupOrder) {
+          add('li', t('transferPolicyGroupRow', [t(group.enabled ? 'optionsEnabled' : 'optionsDisabled'),
+            String(group.profileNumber), String(group.rules)]), null, orderedGroups);
+        }
+      }
+      if (summary.profileCount || summary.groupCount) {
+        add('p', t('transferPolicyGeneratedNames'), 'warning', details);
+      }
+      const mib = 1024 * 1024;
+      add('p', t('transferPolicyLimits', [String(Format.MAX_RULES),
+        String(Format.MAX_RULE_NAME_BYTES / mib), String(Format.MAX_BYTES / mib)]), null, details);
+    }
+
     function render() {
 
       const state = model.state;
@@ -166,6 +213,7 @@
           String(summary.proxies), String(summary.missing)]), null, details);
         if (summary.proxiesChanged) add('p', t('unifiedCategory_proxyConnections'), null, details);
         if (summary.routingChanged) add('p', t('unifiedCategory_routingSettings'), null, details);
+        if (summary.profileCount !== undefined) renderPolicy(summary);
         for (const field of summary.unsupported) {
           add('p', t(`transferUnsupported_${field}`), 'warning', details);
         }
@@ -186,7 +234,7 @@
 
     const view = document.defaultView;
     const anchor = document.createElement('a');
-    const contents = new view.Blob([JSON.stringify(value, null, 2)], {type: 'application/json'});
+    const contents = new view.Blob([Format.stringifyExport(value)], {type: 'application/json'});
     const url = view.URL.createObjectURL(contents);
     try {
       anchor.href = url;

@@ -2,6 +2,7 @@
 
 [Установка](docs/user/INSTALLATION.md) ·
 [Руководство](docs/user/GUIDE.md) ·
+[Добавить список доменов](docs/user/GUIDE.md#добавить-сайты-списком) ·
 [Создать обращение](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/new/choose) ·
 [English](#english)
 
@@ -17,6 +18,10 @@
 Это может быть готовый прокси или локальная программа. Для Antifilter и для Antizapret
 в Firefox тоже нужно своё подключение.
 После применения настроек обновите сайт и проверьте его режим в панели.
+
+В локальной сборке 1.4.0 кнопка **У меня есть список сайтов** ведёт к [импорту доменов](docs/user/GUIDE.md#добавить-сайты-списком).
+Массовая правка и [назначение прокси](docs/user/GUIDE.md#назначить-прокси-сайту-или-списку)
+тоже доступны в этой сборке. Опубликованная версия 1.3.1 вышла раньше этих функций.
 
 ## Что получает прокси
 
@@ -35,18 +40,27 @@
 
 | Что произошло | Что проверить |
 | --- | --- |
-| Сайт не открывается | Проверьте имя сайта, его режим и состояние маршрутизации в панели. Если для сайта нужен прокси, проверьте его доступность и выбранное подключение |
+| Не открывается один сайт | В панели RCB проверьте имя сайта и режим. В локальной сборке раскройте **Почему так?**. Если указан профиль, проверьте именно его подключение |
+| Не получается сохранить список или изменения | При ошибке строки исправьте её в редакторе. При ошибке объёма [сверьте пределы ввода и сохранённых правил](docs/user/GUIDE.md#добавить-сайты-списком). Если список изменился в другой вкладке, откройте его заново и проверьте правки до сохранения |
+| Браузер не смог записать правила | Проверьте свободное место и повторите сохранение. Ошибку применения проверяйте отдельно в **Обзоре** |
+| Нельзя отключить или удалить прокси | Если к подключению привязаны правила или списки, [переназначьте их](docs/user/GUIDE.md#назначить-прокси-сайту-или-списку), сохраните настройки и повторите действие |
+| Не открываются несколько разных сайтов | В **Обзоре** проверьте, включена ли маршрутизация и какой источник действует. Если все эти сайты используют один прокси, проверьте его доступность. При ошибке обновления откройте **Обслуживание** |
 | Страница открывается, но не видны изображения, видео или другие элементы | [Проверьте ресурсы именно этой вкладки](docs/user/GUIDE.md#если-сайт-загружается-не-полностью) |
 | После сохранения нет кнопки «Применить» | Если видите **Выбрать источник**, откройте **Источник правил** и выберите источник. Проверьте все сохранённые изменения. Чтобы включить маршрутизацию, нажмите **Применить и включить** или **Применить**. Если браузер сообщает о внешнем управлении, проверьте другие расширения и политики |
-| Не удалось обновить правила | Откройте **Обслуживание** и запишите название действующего источника и сообщение. В **Источнике правил** проверьте, совпадает ли выбранный источник с действующим. [Проверка источника](docs/user/GUIDE.md#проверка-источника-и-локальный-pac) не применяет настройки |
+| Не удалось обновить правила | В **Обслуживании** запишите название источника и сообщение. [Проверить источник](docs/user/GUIDE.md#проверка-источника-и-локальный-pac) и [обновить правила](docs/user/GUIDE.md#обновить-данные-маршрутизации) можно для разных источников. Перед повтором сверьте названия |
+| Firefox не сохраняет Antifilter | Проверьте, что есть включённое подключение, разрешены маршруты источника и использование подключения для списка. Если списка ещё нет, нажмите **Загрузить список Antifilter**. Сохраняйте настройки, только если согласны с этими условиями |
 | **Авто** работает иначе, чем ожидалось | Этот режим следует источнику и общим правилам. Он может направить сайт через прокси |
 | Firefox просит разрешение | [Разрешите работу расширения в приватных окнах](#firefox-private-windows) |
 | Прокси контролирует другая программа | Проверьте другие расширения и политики браузера. Повторное сохранение правил не возвращает управление |
 | База не изменилась после проверки | Посмотрите дату данных и время последней успешной проверки. При ручном источнике обновление базы не переключает маршрутизацию |
 
-Сначала посмотрите состояние в **Обзоре** и **Обслуживании**. Успешная проверка
-одного подключения не подтверждает доступность всех сайтов. Удалять расширение
-или сбрасывать настройки для первого обращения не нужно.
+В локальной сборке откройте **Обслуживание → Диагностика** (в Firefox —
+**Безопасная диагностика**). Там видны время, операция и результат для
+восьми последних действий с настройками в этой вкладке. При перезагрузке
+вкладки история очищается.
+
+Успешная проверка одного подключения не подтверждает доступность всех сайтов.
+Удалять расширение или сбрасывать настройки для первого обращения не нужно.
 
 <a id="firefox-private-windows"></a>
 
@@ -93,8 +107,9 @@
 **Импорт / Экспорт → Экспорт для поддержки**. Просмотрите файл и приложите его
 к обращению. В отчёте отдельно указаны тип источника
 и флаги сохранённых и действующих настроек. При выключенном или неподтверждённом
-управлении действующие настройки не указаны. Эти флаги не подтверждают доступность
-самого прокси или маршруты всех ресурсов страницы.
+управлении действующие настройки не указаны. В отчёте показан локальный
+статус источника. При выгрузке RCB не проверяет связь с источником или прокси.
+Чтобы проверить конкретный сайт, откройте его и повторите действие.
 
 Не прикладывайте **экспорт настроек**, профиль браузера, HAR/NetLog или сырые
 логи: они могут раскрыть сайты, частные адреса, пароли, токены и cookies.
@@ -110,6 +125,8 @@
 
 ### First use
 
+To add many site rules at once, see [Add sites from a list](docs/user/GUIDE.md#add-sites-from-a-list).
+
 Open **Settings → Overview** from the extension icon. In Firefox,
 [allow private window access](#firefox-private-windows-en) first.
 Choose a source using the instructions for [Chromium](docs/user/GUIDE.md#chromium-1)
@@ -120,6 +137,10 @@ For an explicit **Proxy** rule, [configure a connection](docs/user/GUIDE.md#add-
 using a proxy server or a compatible local app. You also need your own connection
 for Antifilter and for Antizapret in Firefox.
 After applying your settings, reload the site and check its mode in the popup.
+
+In the local 1.4.0 build, **I have a site list** opens the [domain list editor](docs/user/GUIDE.md#add-sites-from-a-list).
+This build also supports batch edits and [proxy assignments](docs/user/GUIDE.md#assign-a-proxy-to-a-site-or-list).
+The published 1.3.1 release predates these features.
 
 ### What the proxy receives
 
@@ -136,8 +157,25 @@ cloud synchronization. [Privacy notice](docs/release/PRIVACY.md#english).
 
 ### Troubleshooting
 
-Check the extension status, your proxy/local service, and whether saved changes
-were applied. Auto follows the selected source and rules; it can use a proxy.
+- If one site will not open, check the hostname and mode in the RCB popup.
+  In the local build, open **Why this route?**. If it shows a profile,
+  check that specific connection.
+- If a list will not save, fix any flagged lines or [check the input and storage limits](docs/user/GUIDE.md#add-sites-from-a-list).
+  If another tab changed the list, reopen it and review your changes before saving.
+- If the browser could not store the rules, check available space and retry
+  the save. For an apply error, check **Overview** separately.
+- If you cannot disable or remove a proxy, [reassign any sites and lists that use it](docs/user/GUIDE.md#assign-a-proxy-to-a-site-or-list),
+  save settings, and retry.
+- If several unrelated sites fail, look in **Overview** to see whether routing is
+  on and which source is active. If the sites share a proxy, check that connection.
+- If the page opens with missing images, video or other elements,
+  [check the resources requested by that tab](docs/user/GUIDE.md#when-a-page-loads-only-partially).
+
+In the local build, **Maintenance → Diagnostics** (**Sanitized diagnostics**
+in Firefox) shows up to eight recent actions from this Settings tab.
+It records the time, operation and outcome, and clears when the tab reloads.
+
+Auto follows the active source and rules and can use a proxy.
 Firefox requires [permission to run in private windows](#firefox-private-windows-en)
 for its browser-wide proxy setting.
 
@@ -145,13 +183,12 @@ for its browser-wide proxy setting.
   one. Review all saved changes, then select **Apply and turn on** or **Apply**.
   Check for another extension or a browser policy if RCB cannot control the proxy.
 - If a rules update fails, note the source and message under **Maintenance**.
-  Check whether **Routing source** shows the same source. A [source check](docs/user/GUIDE.md#source-check-and-local-pac)
-  does not apply your settings.
-- If the page will not open, check its hostname, mode and routing status in
-  the popup. If it needs a proxy, check the selected connection and whether
-  the proxy is reachable.
-- If the page opens with missing images, video or other elements,
-  [check the resources requested by that tab](docs/user/GUIDE.md#when-a-page-loads-only-partially).
+  A [source check](docs/user/GUIDE.md#source-check-and-local-pac) can target a
+  different source from the update. Compare the names before you retry.
+- If Firefox cannot save Antifilter, check that a connection is enabled, source
+  routes are on and you have allowed that connection for the list. If the list
+  is missing, select **Download Antifilter list**. Save only if you agree to use
+  your connections for these sites.
 
 <a id="firefox-private-windows-en"></a>
 
@@ -190,8 +227,9 @@ Include browser, OS and extension versions, installation method, steps and
 expected/actual results. If a report would help, open
 **Import / Export → Export for support**, inspect the file and attach it.
 Support reports distinguish saved and verified applied source types
-and routing flags; applied settings are unavailable when control is off or
-unverified. Flags do not prove proxy reachability or every resource's route.
+and routing flags. Applied settings are omitted when control is off or
+unverified. The report shows local source status. Exporting it does not test
+the connection to the source or proxy. Open the site to repeat the action.
 Keep settings exports, profiles, raw network logs and credentials out of the report.
 
 ### Suggest an improvement

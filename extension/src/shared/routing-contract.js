@@ -2,14 +2,16 @@
 
 (function publishRoutingContract(root, factory) {
 
-  const routingContract = factory();
+  /* global require */
+  const routingContract = factory(typeof module === 'object' && module.exports ?
+    require('./rule-policy') : root.rcbRulePolicy);
   if (typeof module === 'object' && module.exports) {
     module.exports = routingContract;
     return;
   }
   root.mv3RoutingContract = routingContract;
 
-})(typeof globalThis === 'object' ? globalThis : this, function() {
+})(typeof globalThis === 'object' ? globalThis : this, function(Policy) {
 
   const KINDS = Object.freeze({
     DIRECT: 'DIRECT',
@@ -23,6 +25,7 @@
   const SOURCES = Object.freeze({
     EXPLICIT_DIRECT: 'EXPLICIT_DIRECT',
     EXPLICIT_PROXY: 'EXPLICIT_PROXY',
+    GROUP_PROXY: 'GROUP_PROXY',
     WHITELIST_MISS: 'WHITELIST_MISS',
     ONION: 'ONION',
     PROVIDER_DEFAULT: 'PROVIDER_DEFAULT',
@@ -80,36 +83,39 @@
 
   }
 
-  function normalizePattern(value) {
+  const {normalizePattern, hostMatchesPattern} = Policy;
 
-    let pattern = String(value || '').trim().toLowerCase();
-    if (pattern === '*') return pattern;
-    while (pattern.endsWith('.')) {
-      pattern = pattern.slice(0, -1);
-    }
-    if (pattern.startsWith('[') && pattern.endsWith(']')) {
-      pattern = pattern.slice(1, -1);
-    }
-    return /^\*[.\s]*$/.test(pattern) ? '' : pattern;
+  // Verified Firefox snapshots freeze their rule arrays. Keep indexes out of
+  // storage and let them expire with the configuration that owns them.
+  const indexes = new WeakMap();
 
-  }
+  function indexPatterns(entries) {
 
-  function hostMatchesPattern(host, patternValue) {
-
-    const pattern = normalizePattern(patternValue);
-    if (!pattern) {
-      return false;
+    const exact = new Set();
+    const domains = new Set();
+    const legacy = [];
+    for (const value of entries) {
+      const pattern = normalizePattern(value);
+      if (pattern.startsWith('*.')) domains.add(pattern.slice(2));
+      else if (pattern.startsWith('*')) legacy.push(pattern);
+      else if (pattern) exact.add(pattern);
     }
-    if (pattern.startsWith('*.')) {
-      const suffix = pattern.slice(2);
-      return Boolean(suffix) &&
-        (host === suffix || host.endsWith(`.${suffix}`));
-    }
-    if (pattern.startsWith('*')) {
-      const suffix = normalizePattern(pattern.slice(1));
-      return Boolean(suffix) && host.endsWith(suffix);
-    }
-    return host === pattern;
+    const matches = (host) => {
+      if (exact.has(host)) return true;
+      if (domains.size) {
+        let suffix = host;
+        while (suffix) {
+          if (domains.has(suffix)) return true;
+          const dot = suffix.indexOf('.');
+          if (dot < 0) break;
+          suffix = suffix.slice(dot + 1);
+        }
+      }
+      // A legacy bare star remains inert in Firefox.
+      return legacy.some((pattern) => hostMatchesPattern(host, pattern));
+    };
+    indexes.set(entries, matches);
+    return matches;
 
   }
 
@@ -117,6 +123,13 @@
 
     if (!Array.isArray(entries)) {
       return false;
+    }
+    if (entries.length >= 128) {
+      const match = indexes.get(entries);
+      if (match) return match(host);
+      if (Object.isFrozen(entries) && entries.every((entry) => typeof entry === 'string')) {
+        return indexPatterns(entries)(host);
+      }
     }
     return entries.some((entry) => {
       if (typeof entry === 'string') {
@@ -141,10 +154,9 @@
     for (const mode of ['DIRECT', 'PROXY']) {
       for (const entry of rules[mode.toLowerCase()] || []) {
         if (!entry || entry.enabled === false) continue;
-        const pattern = normalizePattern(typeof entry === 'string' ? entry : entry.pattern);
-        // A bare star matches every host in the Chromium PAC. Do not silently
-        // activate a formerly inert Firefox rule on upgrade.
-        if (!(pacCatchAll && pattern === '*') && !hostMatchesPattern(host, pattern)) continue;
+        const value = typeof entry === 'string' ? entry : entry.pattern;
+        if (!hostMatchesPattern(host, value, pacCatchAll)) continue;
+        const pattern = normalizePattern(value);
         count += 1;
         if (!winner || (winner.mode === mode && winner.pattern !== host &&
             (pattern === host || pattern.length > winner.pattern.length))) {
@@ -345,6 +357,16 @@
 
   }
 
+  function selectedRoute(profile, configured, source) {
+
+    const matches = (configured && configured[profile.kind] || [])
+        .filter((entry) => Policy.sameEndpoint(profile, entry));
+    if (matches.length !== 1) return fail(source, 'RULE_PROFILE_REQUIRED');
+    return {kind: KINDS.PROXY, source, candidates: [normalizeCandidate(matches[0])],
+      fallback: FALLBACKS.FAIL_CLOSED};
+
+  }
+
   function decideRouteUnchecked(input) {
 
     const source = input && typeof input === 'object' ? input : {};
@@ -364,6 +386,10 @@
       return {kind: KINDS.DIRECT, source: SOURCES.EXPLICIT_DIRECT};
     }
     if (enabledPatternMatches(host, rules.proxy)) {
+      if (source.rulePolicy) {
+        const profile = Policy.choose(source.rulePolicy, host, 'manual');
+        if (profile) return selectedRoute(profile, candidateGroups.configured, SOURCES.EXPLICIT_PROXY);
+      }
       const candidates = orderCandidateGroups(candidateGroups.configured);
       if (!candidates.length) {
         return fail(SOURCES.EXPLICIT_PROXY, 'PROXY_RULE_NO_CANDIDATE');
@@ -393,6 +419,10 @@
       }
     }
 
+    if (source.rulePolicy && !host.endsWith('.onion')) {
+      const group = Policy.choose(source.rulePolicy, host, 'group');
+      if (group) return selectedRoute(group, candidateGroups.configured, SOURCES.GROUP_PROXY);
+    }
     const provider = normalizeProvider(source.provider);
     if (provider.kind === KINDS.FAIL_CLOSED) {
       return fail(provider.source, provider.code);

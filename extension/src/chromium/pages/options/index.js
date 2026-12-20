@@ -4,6 +4,7 @@
 
   const savedMethods = new Set(['setPacMods', 'setCurrentPacProvider', 'addCustomPacProvider',
     'updateCustomPacProvider', 'deleteCustomPacProvider', 'setProxyAuthEnabled']);
+  const activity = window.rcbSiteRuleList.activity();
   const rpc = {
     callBackground(method, params = {}) {
 
@@ -13,7 +14,16 @@
             savedRevision() : state.operationRevision,
         });
       }
-      return window.mv3Rpc.callBackground(method, params);
+      const sent = activity.run(method, () => window.mv3Rpc.callBackground(method, params));
+      if (method !== 'setPacMods') return sent;
+      return sent.then((result) => {
+        if (result && result.ok) {
+          window.rcbSiteRuleList.verifiedEdit(
+              document, params.expectedRevision, result.savedRevision,
+          );
+        }
+        return result;
+      });
 
     },
   };
@@ -59,6 +69,8 @@
   const state = {
     snapshot: null,
     requestSerial: 0,
+    readback: null,
+    readFailed: false,
     drafts: new Map(),
     pending: new Set(),
     providerUpdateError: null,
@@ -88,7 +100,10 @@
     call: (action, params) => rpc.callBackground({export: 'exportConfiguration',
       preview: 'previewConfigurationImport', import: 'importConfiguration'}[action], params),
     changed: () => renderTransfer(),
-    onImported: () => refresh(),
+    onImported: () => {
+      window.rcbSiteRuleList.forget(document);
+      return readSaved();
+    },
     download: (value, support) => transferUi.download(document, value, support),
   });
 
@@ -175,9 +190,6 @@
       ANTIZAPRET_LOCAL_FILE_REQUIRED: 'optionsLocalAntizapretFileRequired',
     };
     if (localPacErrors[code]) return t(localPacErrors[code]);
-    if (context === 'provider-update') {
-      return t(providerUpdateErrorKey(code));
-    }
     const message = String(error && error.message || '');
     const keys = {
       CUSTOM_PROVIDER_LABEL_REQUIRED: 'optionsProviderNameRequired',
@@ -273,6 +285,7 @@
 
   function serializeForm(form) {
 
+    if (form.readDraft) return form.readDraft();
     return Array.from(form.querySelectorAll('input, select, textarea'))
         .filter((input) => !['button', 'submit'].includes(input.type))
         .map((input) => ({
@@ -286,6 +299,7 @@
 
   function restoreForm(form, values) {
 
+    if (form.restoreDraft) return form.restoreDraft(values);
     const inputs = Array.from(
         form.querySelectorAll('input, select, textarea'),
     ).filter((input) => !['button', 'submit'].includes(input.type));
@@ -502,6 +516,24 @@
 
   }
 
+  // A large Save may finish seconds before the refreshed model arrives.
+  // Never send the old revision from a newly rendered Apply button.
+  async function readSaved(options) {
+
+    const token = {};
+    state.readback = token;
+    updateDraftPresentation();
+    try {
+      return await refresh(options);
+    } finally {
+      if (state.readback === token) {
+        state.readback = null;
+        updateDraftPresentation();
+      }
+    }
+
+  }
+
   function refresh(options = {}) {
 
     ++state.requestSerial;
@@ -512,11 +544,13 @@
     if (!refreshPromise) {
       refreshPromise = Promise.resolve().then(async () => {
         try {
+          let refreshed;
           while (pendingRefreshOptions) {
             activeRefreshOptions = pendingRefreshOptions;
             pendingRefreshOptions = null;
-            await performRefresh(activeRefreshOptions, state.requestSerial);
+            refreshed = await performRefresh(activeRefreshOptions, state.requestSerial);
           }
+          return refreshed;
         } finally {
           refreshPromise = null;
           activeRefreshOptions = null;
@@ -546,11 +580,25 @@
           getPacRevision(snapshot),
           snapshot,
       );
+      if (state.readFailed && state.message && state.message.readFailed) {
+        state.message = null;
+        state.retry = null;
+      }
+      state.readFailed = false;
       state.snapshot = snapshot;
       const config = snapshot.configuration || {};
-      if (state.message && state.message.effectiveId &&
-          (!config.active || config.pending || config.effectiveId !== state.message.effectiveId)) {
+      const message = state.message;
+      if (message && message.effectiveId && (!config.active || config.blocked ||
+          config.effectiveId !== message.effectiveId ||
+          config.pending && message.tone === 'success')) {
         state.message = null;
+      }
+      if (message && (message.savedSourceId && message.savedSourceId !== snapshot.savedSourceId ||
+          message.providerKey && (message.providerKey !== updateSourceKey() ||
+            message.sourceId !== snapshot.sourceId ||
+            message.choice !== snapshot.state.currentPacProviderKey))) {
+        state.message = state.retry ? {text: t('providerTargetChanged'), tone: 'warning'} : null;
+        state.retry = null;
       }
       if (options.appliedRevision !== undefined) {
         const changed = config.savedRevision !== options.appliedRevision || config.pending;
@@ -578,16 +626,17 @@
         render();
         restoreFocus(focusToken);
       }
+      return true;
     } catch (error) {
       if (serial !== state.requestSerial) {
         return;
       }
       if (state.snapshot) {
-        setMessage(
-            t('optionsRefreshFailedDraftsKept'),
-            'error',
-            () => refresh(),
-        );
+        state.readFailed = true;
+        setMessage(t('optionsRefreshFailedDraftsKept'), 'error', () => refresh());
+        state.message.readFailed = true;
+        updateLiveState();
+        updateDraftPresentation();
       } else {
         renderLoadError();
       }
@@ -597,7 +646,7 @@
 
   async function runOperation(key, button, action, options = {}) {
 
-    if (state.pending.size) {
+    if (state.pending.size || state.readback && key !== 'configuration:clear') {
       return null;
     }
     const base = options.draftKey && state.drafts.get(options.draftKey);
@@ -639,6 +688,10 @@
     } catch (error) {
       state.lastErrorCode = error && error.code;
       state.lastErrorContext = options.context;
+      if (options.onError) {
+        options.onError(error);
+        return null;
+      }
       const message = getSafeError(error, options.context);
       setMessage(
           message,
@@ -702,7 +755,13 @@
     ) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'local' && changes && changes.mv3State) {
-          refresh();
+          const saved = changes.mv3State.newValue;
+          // This tab reads the full snapshot on both success and failure. Do
+          // not keep loading the same rules for each intermediate status write.
+          if (state.pending.has('configuration:apply') && saved &&
+              saved.savedRevision === savedRevision()) return;
+          if (state.snapshot && saved && saved.savedRevision > savedRevision()) readSaved();
+          else refresh();
         }
       });
     }
@@ -711,7 +770,9 @@
       chrome.proxy.settings.onChange &&
       typeof chrome.proxy.settings.onChange.addListener === 'function'
     ) {
-      chrome.proxy.settings.onChange.addListener(() => {
+      chrome.proxy.settings.onChange.addListener((details) => {
+        if (state.pending.has('configuration:apply') && details &&
+            details.levelOfControl === 'controlled_by_this_extension') return;
         refresh();
       });
     }
@@ -1153,7 +1214,7 @@
       return t('popupNotSelected');
     }
     if (provider.key === 'onlyOwnSites') {
-      return t('providerOnlyOwnSitesLabel');
+      return t('setupTaskManual');
     }
     if (provider.key === 'antizapret-local') return t('optionsLocalAntizapretTitle');
     return provider.label || provider.key;
@@ -1250,15 +1311,58 @@
 
   }
 
-  function appendSummaryItem(parent, label, value, liveKey) {
+  function appendSummaryItem(parent, label, value) {
 
     const item = append(parent, 'div', 'summary-item');
     appendText(item, 'span', label, 'compact-label');
-    const output = appendText(item, 'span', value, 'summary-value');
-    if (liveKey) {
-      output.dataset.liveValue = liveKey;
+    return appendText(item, 'span', value, 'summary-value');
+
+  }
+
+  function sourceName(key, active = false) {
+
+    const provider = getProviders().find((item) => item.key === key);
+    const custom = key === state.snapshot.activeSource && state.snapshot.activeCustomSource;
+    const label = active && custom ? custom.label || t('routingDataSource_custom') :
+      key && !provider ? t('routingDataSource_custom') : getProviderLabel(provider);
+    return /:\/\/|@/.test(label) ? t('routingDataSource_custom') : label;
+
+  }
+
+  function savedSourceName() {
+
+    const {state: saved, activeCustomSource} = state.snapshot;
+    const label = sourceName(saved.currentPacProviderKey);
+    return activeCustomSource && activeCustomSource.addressesChanged ?
+      t('optionsSourceAddressesChanged', [label]) : label;
+
+  }
+
+  function savedDefinitionChanged() {
+
+    const custom = state.snapshot.activeCustomSource;
+    return Boolean(custom && (custom.renamed || custom.addressesChanged));
+
+  }
+
+  function renderSourceSummary(grid, view) {
+
+    grid.replaceChildren();
+    if (state.readFailed) return;
+    const {configuration, activeSource, state: saved} = state.snapshot;
+    const rows = window.rucbRoutingDataStatus.sourceRows(
+        configuration, activeSource, saved.currentPacProviderKey,
+        savedDefinitionChanged());
+    for (const [label, key] of rows) {
+      const active = label === 'optionsActiveRoutingSource';
+      appendSummaryItem(grid, t(label), active ? sourceName(key, true) : savedSourceName());
     }
-    return output;
+    if (rows.length === 1) {
+      appendSummaryItem(grid, t('optionsSavedConfiguration'), t(getOverviewFreshness(view)));
+    }
+    appendSummaryItem(grid, t('popupProxyHealth'), getHealthView().text);
+    const autoUpdate = state.snapshot.reliability && state.snapshot.reliability.autoUpdate || {};
+    appendSummaryItem(grid, t('optionsLastSuccessfulPacUpdate'), formatTime(autoUpdate.lastSuccessfulUpdateAt));
 
   }
 
@@ -1290,32 +1394,8 @@
     );
     pill.dataset.liveValue = 'control-pill';
     const grid = append(card, 'div', 'summary-grid');
-    appendSummaryItem(
-        grid,
-        t('optionsActiveRoutingSource'),
-        getProviderLabel(getSelectedProvider()),
-        'provider',
-    );
-    appendSummaryItem(
-        grid,
-        t('popupProxyHealth'),
-        getHealthView().text,
-        'health',
-    );
-    const autoUpdate = state.snapshot.reliability &&
-      state.snapshot.reliability.autoUpdate || {};
-    appendSummaryItem(
-        grid,
-        t('optionsLastSuccessfulPacUpdate'),
-        formatTime(autoUpdate.lastSuccessfulUpdateAt),
-        'updated',
-    );
-    appendSummaryItem(
-        grid,
-        t('optionsSavedConfiguration'),
-        t(getOverviewFreshness(view)),
-        'freshness',
-    );
+    grid.id = 'overview-summary';
+    renderSourceSummary(grid, view);
     if (view.controlsPac) {
       appendText(card, 'p', t('optionsSetupVerifyHelp'), 'section-description');
     }
@@ -1336,7 +1416,11 @@
 
   function getOverviewFreshness(view) {
 
-    if (view.stale) return 'optionsApplyRequired';
+    const {configuration, activeSource} = state.snapshot;
+    if (configuration && (configuration.blocked ||
+        configuration.active && (!configuration.effectiveId || !activeSource))) return 'unifiedUnproven';
+    if (configuration && !configuration.active) return 'optionsStateOff';
+    if (view.stale || configuration && configuration.pending) return 'optionsApplyRequired';
     return view.controlsPac ? 'optionsConfigurationCurrent' : 'optionsStateOff';
 
   }
@@ -1452,6 +1536,13 @@
     const intro = append(card, 'div', 'setup-choice-intro');
     const help = appendText(intro, 'p', t('optionsSetupSourceHelp'), 'section-description');
     help.id = 'options-setup-source-help';
+    const bring = createButton(intro, t('setupBringList'), 'quiet');
+    bring.dataset.setupList = '';
+    bring.onclick = () => {
+      navigateTo('site-rules');
+      const add = root.querySelector('[data-bulk-open]');
+      if (add) add.click();
+    };
     const connections = append(intro, 'details', 'setup-connection-help');
     appendText(connections, 'summary', t('setupConnectionTitle'));
     appendText(connections, 'p', t('setupConnectionHelp'), 'section-description');
@@ -1479,7 +1570,7 @@
         antifilter: 'optionsSetupSourceAntifilter',
         onlyOwnSites: 'optionsSetupSourceManual',
       }[entry.key];
-      const title = entry.key === 'onlyOwnSites' ? t('setupTaskManual') : getProviderLabel(entry);
+      const title = getProviderLabel(entry);
       appendText(content, 'strong', title);
       appendText(content, 'p', hint ? t(hint) : getProviderDescription(entry), 'item-meta');
       radio.onchange = () => {
@@ -1523,7 +1614,7 @@
 
   }
 
-  function getSetupProxyRequirement(providerKey) {
+  function getSetupProxyRequirement(providerKey, wizard = true) {
 
     const mods = state.snapshot.state.pacMods;
     const count = getProxyCandidateCount(mods);
@@ -1533,17 +1624,26 @@
       if (!sourceProxies) return 'sourceProxies';
       if (!mods.useProxyRulesForAntifilter) return 'consent';
     }
-    if ((providerKey === 'Антизапрет' && !sourceProxies && !count) ||
+    if ((wizard && providerKey === 'Антизапрет' && !sourceProxies && !count) ||
         (providerKey === 'antizapret-local' && (!count || count > 32))) {
       return 'connections';
     }
+    if (!count && hasProxyRules(mods)) return 'ruleConnection';
     return null;
+
+  }
+
+  function hasProxyRules(mods) {
+
+    return [mods.exceptions, mods.rules].some((rows) =>
+      rows && rows.some((rule) => rule.enabled !== false && rule.action === 'PROXY'));
 
   }
 
   function configureProxyAction(parent, requirement) {
 
-    const button = createButton(parent, t('optionsSetupConfigureProxies'), 'primary');
+    const button = createButton(parent, t(requirement === 'ruleConnection' ?
+      'rulesSetupConnection' : 'optionsSetupConfigureProxies'), 'primary');
     button.onclick = () => navigateTo({
       consent: 'proxy-source-consent',
       sourceProxies: 'proxy-source-enabled',
@@ -1592,11 +1692,11 @@
         'popupRetry' : 'optionsApplyConfiguration'), 'primary', t('optionsApplyingConfiguration'));
       apply.dataset.setupApplyAction = 'true';
       apply.dataset.focusKey = 'setup-apply';
-      apply.disabled = state.pending.size > 0 || hasDirtyDrafts();
+      apply.disabled = state.pending.size > 0 || Boolean(state.readback) || hasDirtyDrafts();
       apply.setAttribute('aria-describedby', status.id);
       apply.onclick = () => applyConfiguration(apply, true);
     }
-    if (provider.key === 'onlyOwnSites') {
+    if (provider.key === 'onlyOwnSites' && action !== 'ruleConnection') {
       const connect = !getProxyCandidateCount();
       const link = createButton(actions,
           t(connect ? 'optionsSetupConfigureProxies' : 'optionsNavSiteRules'), 'quiet');
@@ -1616,11 +1716,13 @@
 
     if (action === 'save') return t('optionsSetupSaveHelp');
     if (action === 'connections') return t('optionsSetupConfigureProxiesHelp');
+    if (action === 'ruleConnection') return t('rulesNeedConnection');
     if (action === 'consent' || action === 'sourceProxies') {
       return t('optionsSetupEnableProxyOption', [t(action === 'consent' ?
         'antifilterProxyConsent' : 'optionsUseSourceProvidedProxies')]);
     }
     if (!provider) return t('optionsSetupWaitingForSource');
+    if (state.readback) return t('optionsReadSaved');
     if (state.pending.has('configuration:apply') || view.kind === 'applying') {
       return t('optionsSetupApplying');
     }
@@ -1667,18 +1769,12 @@
 
     renderProviderDataStatus();
     const view = deriveControlView();
+    const grid = root.querySelector('#overview-summary');
+    if (grid) renderSourceSummary(grid, view);
     const values = {
-      'control-title': view.title,
-      'control-help': view.help,
-      'control-pill': getControlPillLabel(view),
-      'provider': getProviderLabel(getSelectedProvider()),
-      'health': getHealthView().text,
-      'updated': formatTime(
-          state.snapshot.reliability &&
-          state.snapshot.reliability.autoUpdate &&
-          state.snapshot.reliability.autoUpdate.lastSuccessfulUpdateAt,
-      ),
-      'freshness': t(getOverviewFreshness(view)),
+      'control-title': state.readFailed ? t('optionsStateNeedsAttention') : view.title,
+      'control-help': state.readFailed ? t('unifiedUnproven') : view.help,
+      'control-pill': state.readFailed ? t('providerLifecycleUnknown') : getControlPillLabel(view),
     };
     root.querySelectorAll('[data-live-value]').forEach((node) => {
       if (Object.prototype.hasOwnProperty.call(
@@ -1749,10 +1845,16 @@
     }
     const status = appendText(checkCard, 'p', '', 'source-check-response');
     status.setAttribute('role', 'status');
+    const expectedSourceId = state.snapshot.savedSourceId;
     window.rucbRoutingDataStatus.bindSourceCheck(check, status, {
       t,
       selected: () => state.snapshot.state.currentPacProviderKey,
-      check: (providerKey) => rpc.callBackground('checkRoutingSource', {providerKey}),
+      check: (providerKey) => {
+        if (expectedSourceId !== state.snapshot.savedSourceId) return {code: 'changed'};
+        const params = {providerKey};
+        if (expectedSourceId) params.expectedSourceId = expectedSourceId;
+        return rpc.callBackground('checkRoutingSource', params);
+      },
     });
     window.rucbRoutingDataStatus.appendAntizapretSetup(
         builtInCard, window.rucbAntizapretPac.SOURCE_URL, t);
@@ -1779,7 +1881,7 @@
         }
         return rpc.callBackground('importLocalAntizapret', {text, expectedRevision});
       });
-      if (result) await refresh({message: t('optionsLocalAntizapretSaved'), tone: 'success'});
+      if (result) await readSaved({message: t('optionsLocalAntizapretSaved'), tone: 'success'});
     };
 
   }
@@ -1831,7 +1933,7 @@
     );
     if (result) {
       if (onSaved) onSaved();
-      await refresh({
+      await readSaved({
         message: t(onSaved ? 'optionsSetupSourceSaved' : 'optionsRoutingSourceSaved'),
         tone: 'success',
       });
@@ -2161,7 +2263,7 @@
     );
     if (result) {
       markDraftClean(options.draftKey, options.form);
-      await refresh({
+      await readSaved({
         message: result.selectedProviderCleared ?
           t('optionsSelectedProviderCleared') :
           t('optionsCustomProviderUpdated'),
@@ -2215,7 +2317,7 @@
       );
       if (!selected) {
         state.drafts.delete('provider:add');
-        await refresh({
+        await readSaved({
           message: t('optionsSourceSavedNotSelected'),
           tone: 'warning',
         });
@@ -2224,7 +2326,7 @@
     }
     state.drafts.delete('provider:add');
     state.openDisclosures.delete('provider-add');
-    await refresh({
+    await readSaved({
       message: ifUse ?
         t('optionsSourceSavedAndSelected') :
         t('optionsCustomProviderAdded'),
@@ -2288,7 +2390,7 @@
     );
     if (result) {
       state.drafts.delete(`provider:${provider.key}`);
-      await refresh({
+      await readSaved({
         message: result.selectedProviderCleared ?
           t('optionsSelectedProviderDeleted') :
           t('optionsCustomProviderDeleted'),
@@ -2514,9 +2616,13 @@
     const split = mods.exceptions.length;
     const entries = index < split ? mods.exceptions : mods.rules;
     const offset = index < split ? index : index - split;
+    const old = entries[offset];
+    const renamed = replacement && replacement.enabled && replacement.action === 'PROXY' &&
+      old.enabled !== false && old.action === 'PROXY' ?
+      new Map([[old.pattern, replacement.pattern]]) : null;
     if (replacement) entries[offset] = replacement;
     else entries.splice(offset, 1);
-    return mods;
+    return window.rcbRulePolicy.prune('chromium', mods, renamed);
 
   }
 
@@ -2534,11 +2640,26 @@
         'optionsNavSiteRules',
         'optionsSiteRulesDescription',
     );
-    renderAddSiteRuleCard(section);
+    window.rcbSiteRuleList.mount(section, {
+      family: 'chromium', t, refresh, profiles: window.rcbProfileEditor,
+      snapshot() {
+        if (hasDirtyDrafts()) return {error: 'transferDraft'};
+        if (state.readFailed || state.pending.size || state.readback) return {error: 'bulkNotReady'};
+        return {revision: savedRevision(), config: state.snapshot.state.pacMods,
+          canProxy: getProxyCandidateCount() > 0};
+      },
+      async save(pacMods, expectedRevision) {
+        const result = await activity.run('setPacMods', () =>
+          window.mv3Rpc.callBackground('setPacMods', {pacMods, expectedRevision}));
+        if (!result || !result.ok) throw new Error('RULES_NOT_SAVED');
+        return readSaved().catch(() => false);
+      },
+    });
+    const rules = getSiteRules();
+    renderAddSiteRuleCard(section, rules.length > window.rcbSiteRuleList.PAGE_SIZE);
     const listCard = append(section, 'div', 'settings-card ui-card');
     const header = append(listCard, 'div', 'card-header');
     appendText(header, 'h3', t('optionsNavSiteRules'));
-    const rules = getSiteRules();
     appendText(
         header,
         'span',
@@ -2564,18 +2685,14 @@
         {placeholder: t('optionsFilterSiteRulesPlaceholder')},
     );
     const list = append(listCard, 'div', 'settings-list');
-    rules.forEach((rule, index) =>
-      renderSiteRuleEditor(list, rule, index),
-    );
-    filter.addEventListener('input', () => {
-      const query = filter.value.trim().toLowerCase();
-      list.querySelectorAll('[data-rule-search]').forEach((row) => {
-        row.hidden = query && !row.dataset.ruleSearch.includes(query);
-      });
+    const revision = savedRevision();
+    window.rcbSiteRuleList.pager(list, {
+      items: rules, search: filter, t,
+      matches: (rule, query) => [rule.pattern, rule.note || '', rule.action]
+          .join(' ').toLowerCase().includes(query),
+      render: (rule, index) => renderSiteRuleEditor(list, rule, index, revision),
     });
-    if (rules.some((rule) =>
-      rule.enabled !== false && rule.action === 'PROXY',
-    ) && getProxyCandidateCount() === 0) {
+    if (getProxyCandidateCount() === 0 && hasProxyRules(state.snapshot.state.pacMods)) {
       const warning = append(listCard, 'div', 'status-banner warning');
       appendText(warning, 'strong', t('optionsProxyRuleNoCandidate'));
       const button = createButton(
@@ -2588,10 +2705,12 @@
 
   }
 
-  function renderAddSiteRuleCard(parent) {
+  function renderAddSiteRuleCard(parent, compact) {
 
-    const card = append(parent, 'div', 'settings-card ui-card');
-    appendText(card, 'h3', t('optionsAddSiteRule'));
+    const panel = append(parent, 'div', 'settings-card ui-card');
+    const card = compact ?
+      createDetails(panel, 'single-rule', t('optionsAddSiteRule')).content : panel;
+    if (!compact) appendText(card, 'h3', t('optionsAddSiteRule'));
     appendText(
         card,
         'p',
@@ -2710,7 +2829,7 @@
     );
     if (result) {
       state.drafts.delete('site-rule:add');
-      await refresh({
+      await readSaved({
         message: t('optionsRuleSavedApplyRequired'),
         tone: 'success',
       });
@@ -2718,7 +2837,7 @@
 
   }
 
-  function renderSiteRuleEditor(parent, rule, index) {
+  function renderSiteRuleEditor(parent, rule, index, revision) {
 
     const key = `site-rule:${index}:${rule.pattern}`;
     const disclosure = createDetails(
@@ -2747,6 +2866,15 @@
           t('optionsOpenDirectly'),
         rule.action === 'PROXY' ? 'ui-pill warning' : 'ui-pill',
     );
+    const policy = state.snapshot.state.pacMods.rulePolicy;
+    const binding = policy && rule.action === 'PROXY' && rule.enabled !== false &&
+      policy.assignments.find((entry) => entry.pattern === rule.pattern);
+    const profile = binding && policy.profiles.find((item) => item.id === binding.profileId);
+    if (profile) {
+      appendText(meta, 'span', t('profilesNameUsed', [
+        window.rcbRulePolicy.displayName(profile, t),
+      ]), 'item-meta');
+    }
     const form = append(disclosure.content, 'form', 'field-grid');
     form.onsubmit = (event) => event.preventDefault();
     const pattern = appendField(
@@ -2782,9 +2910,10 @@
         `${key}.enabled`,
         t('optionsEnabled'),
         rule.enabled !== false,
-        t('optionsDisabledRuleHelp'),
+        t(profile ? 'profileDisableHelp' : 'optionsDisabledRuleHelp'),
         'full',
     );
+    if (profile) enabled.disabled = true;
     const actions = append(form, 'div', 'rule-actions full');
     const save = createButton(
         actions,
@@ -2794,6 +2923,7 @@
     );
     save.onclick = () => updateSiteRule({
       form,
+      revision,
       draftKey: key,
       index,
       pattern,
@@ -2819,7 +2949,8 @@
     clearValidation(options.form);
     const rules = getSiteRules();
     const original = rules[options.index];
-    if (!original) {
+    // Paging a stale list must not bind its old index to a newer Saved revision.
+    if (!original || options.revision !== savedRevision()) {
       setMessage(t('optionsConflictError'), 'error');
       return;
     }
@@ -2854,7 +2985,7 @@
     );
     if (result) {
       state.drafts.delete(options.draftKey);
-      await refresh({
+      await readSaved({
         message: t('optionsRuleSavedApplyRequired'),
         tone: 'success',
       });
@@ -2878,7 +3009,7 @@
     );
     if (result) {
       state.drafts.delete(draftKey);
-      await refresh({
+      await readSaved({
         message: t('optionsRuleRemovedApplyRequired'),
         tone: 'success',
       });
@@ -2950,6 +3081,15 @@
         'section-description',
     );
     const card = append(section, 'div', 'settings-card ui-card');
+    const shortcuts = append(summary, 'div', 'split-actions');
+    const add = createButton(shortcuts, t('optionsAddProxyRow'), candidateCount ? '' : 'primary');
+    if (window.rcbProfileEditor.uniqueConnections('chromium', pacMods).length) {
+      const manage = createButton(shortcuts, t('profilesView'), 'quiet');
+      manage.onclick = () => {
+        navigateTo('site-rules');
+        root.querySelector('[data-rule-profiles]').click();
+      };
+    }
     const form = append(card, 'form', 'proxy-connections-form');
     form.onsubmit = (event) => event.preventDefault();
     const formHeader = append(form, 'div', 'proxy-form-header');
@@ -2985,7 +3125,7 @@
         9150,
     );
     renderWarpMethod(methods, pacMods.warp || {});
-    renderOwnProxyMethods(form, pacMods.ownProxies || []);
+    renderOwnProxyMethods(form, pacMods.ownProxies || [], add);
     renderProxyPolicy(form, pacMods);
     const actions = append(form, 'div', 'split-actions');
     const save = createButton(
@@ -3396,7 +3536,7 @@
 
   }
 
-  function renderOwnProxyMethods(parent, proxies) {
+  function renderOwnProxyMethods(parent, proxies, add) {
 
     const section = createProxyConnectionGroup(
         parent,
@@ -3415,23 +3555,18 @@
       appendText(empty, 'p', t('optionsNoOwnProxies'), 'item-title');
       appendText(empty, 'p', t('optionsNoOwnProxiesHelp'));
     }
-    const add = createButton(
-        section,
-        t('optionsAddProxyRow'),
-        '',
-    );
     add.onclick = () => {
       const empty = rows.querySelector('.proxy-empty-state');
       if (empty) {
         empty.remove();
       }
-      renderOwnProxyRow(
+      const host = renderOwnProxyRow(
           rows,
           createEmptyProxy(),
           {index: rows.querySelectorAll('.proxy-row').length, open: true},
       );
-      updateOwnProxyOrderButtons(rows);
       markDraftDirty(parent);
+      host.focus();
     };
     const healthError = getProxyConnectionHealthError('ownProxy');
     if (healthError) {
@@ -3644,6 +3779,7 @@
     setOwnProxyEditorExpanded(row, options.open === true || invalid);
     updateOwnProxySummary(row);
     updateOwnProxyOrderButtons(parent);
+    return host;
 
   }
 
@@ -3876,7 +4012,7 @@
     );
     if (result) {
       markDraftClean('proxy-methods', form);
-      await refresh({
+      await readSaved({
         message: t('optionsProxyMethodsSavedApplyRequired'),
         tone: 'success',
       });
@@ -3920,16 +4056,43 @@
     }
     const timeout = ['PAC_TIMEOUT', 'ANTIFILTER_TIMEOUT'].includes(code);
     const failed = ['PAC_DOWNLOAD_FAILED', 'ANTIFILTER_FETCH_FAILED', 'ANTIFILTER_HTTP_REJECTED'];
-    if (timeout || failed.includes(code)) {
-      const {state: saved, configuration} = state.snapshot;
-      if (configuration && configuration.active && saved.proxyApply &&
-          saved.proxyApply.providerKey !== saved.currentPacProviderKey) {
-        return 'providerLifecycleOtherSource';
-      }
-      return timeout ? 'providerLifecycleTimeout' : 'providerLifecycleDownloadFailed';
-    }
+    if (timeout) return 'providerDownloadTimeout';
+    if (failed.includes(code)) return 'providerDownloadFailed';
     if (code === 'PAC_COOK_FAILED') return 'providerLifecyclePreparationFailed';
     return 'providerLifecycleFailedHelp';
+
+  }
+
+  function updateSourceKey() {
+
+    const {configuration, activeSource, state: saved} = state.snapshot;
+    return configuration && configuration.active ? activeSource : saved.currentPacProviderKey;
+
+  }
+
+  function matchesUpdate(result, providerKey) {
+
+    const sourceId = state.snapshot.sourceId;
+    return Boolean(providerKey && result.providerKey === providerKey &&
+      (!sourceId || (result.sourceId ? result.sourceId === sourceId :
+        sourceId === providerKey && providerKey !== 'antifilter')));
+
+  }
+
+  function providerUpdateHelp(key, applyIfSafe) {
+
+    if (!['providerDownloadFailed', 'providerDownloadTimeout'].includes(key)) return t(key);
+    const providerKey = updateSourceKey();
+    const saved = state.snapshot.state.currentPacProviderKey;
+    if (!providerKey) return t('providerLifecycleFailedHelp');
+    const name = sourceName(providerKey, true);
+    const parts = [t(key, [name])];
+    // Repeat the exact operation. Checking a saved source is a separate action.
+    parts.push(t('providerRepeatAction', [t(applyIfSafe ? 'routingDataCheck' : 'providerLifecycleCheck')]));
+    if (saved && (saved !== providerKey || savedDefinitionChanged())) {
+      parts.push(t('providerPendingChoice', [savedSourceName()]));
+    }
+    return parts.join(' ');
 
   }
 
@@ -3939,12 +4102,12 @@
     const stored = snapshot.state;
     const active = snapshot.configuration && snapshot.configuration.active === true;
     const applied = stored.proxyApply || {};
-    const providerKey = active ? applied.providerKey : stored.currentPacProviderKey;
+    const providerKey = updateSourceKey();
     const periodic = snapshot.periodicUpdate && snapshot.periodicUpdate.periodicUpdate || {};
     const result = periodic.lastResult || {};
-    const sameResult = Boolean(providerKey && result.providerKey === providerKey);
+    const sameResult = matchesUpdate(result, providerKey);
     const error = state.providerUpdateError;
-    const localError = error && error.providerKey === providerKey &&
+    const localError = error && matchesUpdate(error, providerKey) &&
       error.attemptAt === periodic.lastAttemptAt ? error.code : null;
     const cache = stored.pacCache || {};
     const cooked = stored.cookedPacCache || {};
@@ -3962,7 +4125,8 @@
       view.help = providerUpdateErrorKey(localError || periodic.lastFailureCode);
       const details = sameResult && result.error && result.error.details;
       const status = details && details.httpStatus;
-      if (['providerLifecycleDownloadFailed', 'providerLifecycleOtherSource'].includes(view.help) &&
+      view.applyIfSafe = localError ? error.applyIfSafe : true;
+      if (view.help === 'providerDownloadFailed' &&
           Number.isInteger(status) && status >= 400 && status <= 599) view.httpStatus = status;
     } else if (periodic.status === 'running' || state.pending.has('updates:run')) {
       // Only display phases that the existing operation records actually expose.
@@ -4000,24 +4164,31 @@
 
     const card = root.querySelector('#provider-data-status');
     if (!card || !state.snapshot) return;
+    if (state.readFailed) {
+      card.replaceChildren();
+      appendText(card, 'p', t('unifiedUnproven'), 'field-help');
+      root.querySelectorAll('[data-provider-update]').forEach((button) => {
+        button.disabled = true;
+      });
+      return;
+    }
     const view = providerDataView();
     const periodic = state.snapshot.periodicUpdate &&
       state.snapshot.periodicUpdate.periodicUpdate || {};
     const result = periodic.lastResult || {};
     const applied = state.snapshot.state.proxyApply || {};
-    const matching = view.providerKey && result.providerKey === view.providerKey;
+    const matching = matchesUpdate(result, view.providerKey);
     card.replaceChildren();
     const label = view.httpStatus ? `${t(view.label)} · HTTP ${view.httpStatus}` : t(view.label);
     const status = appendText(card, 'p', label, 'status-banner');
     status.dataset.providerStatus = 'true';
-    appendText(card, 'p', t(view.help), 'field-help');
+    appendText(card, 'p', providerUpdateHelp(view.help, view.applyIfSafe), 'field-help');
     const facts = append(card, 'dl', 'technical-list');
     const {autoUpdate} = state.snapshot.reliability || {};
     const source = view.providerKey === 'antifilter' && autoUpdate && autoUpdate.rulist ?
       'rulist' : view.providerKey;
     appendDefinition(facts, t('providerLifecycleName'), source === 'rulist' ?
-      t('routingDataSource_rulist') : getProviderLabel(
-          getProviders().find((provider) => provider.key === view.providerKey)));
+      t('routingDataSource_rulist') : sourceName(view.providerKey, true));
     const sourceUpdatedAt = autoUpdate && autoUpdate.sourceUpdatedAt;
     appendDefinition(facts, t('routingDataSourceDate'), sourceUpdatedAt ?
       formatTime(sourceUpdatedAt) : t('providerLifecycleUnknown'));
@@ -4035,7 +4206,9 @@
     }
     appendDefinition(facts, t('providerLifecycleLastApplied'),
         applied.providerKey === view.providerKey ? formatTime(applied.appliedAt) : t('providerLifecycleUnknown'));
+    const target = {providerKey: view.providerKey, sourceId: state.snapshot.sourceId};
     root.querySelectorAll('[data-provider-update]').forEach((button) => {
+      button.onclick = () => runUpdateNow(button, button.dataset.providerUpdate === 'apply', target);
       button.disabled = state.pending.size > 0 || periodic.status === 'running' || Boolean(view.localOnly);
     });
 
@@ -4098,10 +4271,9 @@
     save.onclick = () => saveUpdateSettings(form, enabled, save);
     const checkUpdate = createButton(actions, t('providerLifecycleCheck'), '', t('providerLifecycleChecking'));
     checkUpdate.dataset.providerUpdate = 'check';
-    checkUpdate.onclick = () => runUpdateNow(checkUpdate, false);
     const update = createButton(
         actions,
-        t('optionsUpdateRoutingRules'),
+        t('routingDataCheck'),
         '',
         t('optionsUpdatingRoutingRules'),
     );
@@ -4117,7 +4289,6 @@
       unavailable.id = 'options-update-requires-source';
       update.setAttribute('aria-describedby', unavailable.id);
     }
-    update.onclick = () => runUpdateNow(update);
     appendText(form, 'p', t('providerLifecycleApplyRechecks'), 'field-help');
     renderProviderDataStatus();
     bindDraftForm(form, 'updates', {save});
@@ -4192,39 +4363,65 @@
 
   }
 
-  async function runUpdateNow(button, applyIfSafe = true) {
+  async function runUpdateNow(button, applyIfSafe, target) {
 
     if (state.pending.size) return;
+    const {providerKey, sourceId} = target;
+    const changed = () => providerKey !== updateSourceKey() || sourceId !== state.snapshot.sourceId;
+    if (changed()) {
+      setMessage(t('providerTargetChanged'), 'warning');
+      return;
+    }
     state.providerUpdateError = null;
+    let failure;
     const result = await runOperation(
         'updates:run',
         button,
-        () => {
+        async () => {
           renderProviderDataStatus();
-          return rpc.callBackground('runPeriodicUpdateNow', {applyIfSafe});
+          const params = {applyIfSafe};
+          if (sourceId) params.expectedSourceId = sourceId;
+          return rpc.callBackground('runPeriodicUpdateNow', params);
         },
         {
           context: 'provider-update',
           acceptStatuses: ['skipped'],
-          retry: () => runUpdateNow(button, applyIfSafe),
+          onError: (error) => {
+            failure = error;
+          },
         },
     );
-    if (result) {
-      await refresh();
-      const view = providerDataView();
-      if (result.error && result.error.code === 'ANTIZAPRET_COOLDOWN') {
-        const seconds = result.error.details && result.error.details.retryAfterSeconds;
-        setMessage(window.rucbRoutingDataStatus.antizapretWait(t, seconds), 'warning');
-      } else {
-        setMessage(t(result.status === 'skipped' ? 'optionsUpdateSkipped' : view.help),
-            result.status === 'skipped' ? 'warning' : 'success');
-      }
-    } else {
-      const periodic = state.snapshot.periodicUpdate &&
-        state.snapshot.periodicUpdate.periodicUpdate || {};
+    // A concurrent Apply can change the target. Never offer to repeat A on B,
+    // or replace the readback warning with a success based on an old snapshot.
+    if (!await refresh()) return;
+    const error = failure || result && result.error;
+    if (changed() || error && error.code === 'PROVIDER_TARGET_CHANGED' ||
+        result && result.providerKey && result.providerKey !== providerKey) {
+      setMessage(t('providerTargetChanged'), 'warning');
+      return;
+    }
+    const periodic = state.snapshot.periodicUpdate &&
+      state.snapshot.periodicUpdate.periodicUpdate || {};
+    if (error && error.code === 'ANTIZAPRET_COOLDOWN') {
+      const seconds = error.retryAfterSeconds || error.details && error.details.retryAfterSeconds;
+      setMessage(window.rucbRoutingDataStatus.antizapretWait(t, seconds), 'warning');
+    } else if (!result) {
       state.providerUpdateError = {code: state.lastErrorCode || 'UPDATE_FAILED',
-        providerKey: providerDataView().providerKey, attemptAt: periodic.lastAttemptAt};
-      await refresh();
+        providerKey, sourceId, applyIfSafe, attemptAt: periodic.lastAttemptAt};
+      const view = providerDataView();
+      setMessage(providerUpdateHelp(view.help, applyIfSafe), 'error',
+          view.localOnly ? null : () => runUpdateNow(button, applyIfSafe, target));
+    } else if (result.status === 'skipped') {
+      setMessage(t('optionsUpdateSkipped'), 'warning');
+    } else {
+      const view = providerDataView();
+      const ready = ['providerLifecyclePrepared', 'providerLifecycleApplied'].includes(view.label);
+      setMessage(providerUpdateHelp(view.help, view.applyIfSafe), ready ? 'success' : 'warning');
+    }
+    if (state.message) {
+      state.message.providerKey = providerKey;
+      state.message.sourceId = sourceId;
+      state.message.choice = state.snapshot.state.currentPacProviderKey;
     }
     renderProviderDataStatus();
 
@@ -4298,6 +4495,7 @@
         t('optionsDiagnosticsDescriptionNew'),
         'section-description',
     );
+    activity.render(details.content, t);
     renderSafeExpertDetails(details.content);
 
   }
@@ -4474,29 +4672,39 @@
         t('optionsWhitelistHelpNew'),
         'section-description',
     );
+    const items = (pacMods.whitelist || []).slice();
+    const search = appendField(whitelist, 'search', 'whitelist.filter',
+        t('optionsFilterSiteRules'), '', {placeholder: 'example.com'});
     const rows = append(whitelist, 'div', 'pattern-rows');
-    (pacMods.whitelist || []).forEach((entry) =>
-      renderPatternRow(rows, entry),
-    );
-    if (!(pacMods.whitelist || []).length) {
-      appendText(
-          rows,
-          'p',
-          t('optionsNoWhitelistRules'),
-          'empty-state pattern-empty-state',
-      );
-    }
-    const add = createButton(
-        whitelist,
-        t('optionsAddWhitelistRow'),
-    );
+    const page = window.rcbSiteRuleList.pager(rows, {
+      t, items, search,
+      matches: (entry, query) => [entry.pattern, entry.note || '']
+          .join(' ').toLowerCase().includes(query),
+      render: (entry, index) => {
+        renderPatternRow(rows, entry, (next) => {
+          if (next) items[index] = next;
+          else {
+            items.splice(index, 1);
+            page.filter();
+            markDraftDirty(form);
+          }
+        });
+      },
+      rendered() {
+        search.parentNode.hidden = items.length <= window.rcbSiteRuleList.PAGE_SIZE &&
+          !search.value;
+        if (!items.length) {
+          appendText(rows, 'p', t('optionsNoWhitelistRules'), 'empty-state pattern-empty-state');
+        }
+      },
+    });
+    const add = createButton(whitelist, t('optionsAddWhitelistRow'));
     add.onclick = () => {
-      const empty = rows.querySelector('.pattern-empty-state');
-      if (empty) {
-        empty.remove();
-      }
-      renderPatternRow(rows, {pattern: '', enabled: true, note: ''});
+      items.push({pattern: '', enabled: true, note: ''});
+      page.reveal(items.length - 1);
       markDraftDirty(form);
+      const inputs = rows.querySelectorAll('[name="whitelist.pattern"]');
+      inputs[inputs.length - 1].focus();
     };
     const policy = append(form, 'fieldset', 'editor-panel');
     appendText(policy, 'legend', t('optionsDirectPolicy'), 'item-title');
@@ -4521,7 +4729,21 @@
         'primary',
         t('optionsSaving'),
     );
-    save.onclick = () => saveAdvancedRules(form, pacMods, save);
+    // A paged form must save its entire model, including off-screen edits.
+    form.readDraft = () => ({
+      whitelist: items.slice(),
+      replaceDirectWithProxy: getChecked(form, 'replaceDirectWithProxy'),
+      noDirect: getChecked(form, 'noDirect'),
+    });
+    form.restoreDraft = (values) => {
+      items.length = 0;
+      for (const entry of values.whitelist) items.push(entry);
+      page.filter();
+      for (const key of ['replaceDirectWithProxy', 'noDirect']) {
+        form.querySelector(`[name="${key}"]`).checked = values[key];
+      }
+    };
+    save.onclick = () => saveAdvancedRules(form, pacMods, save, page);
     const discard = createButton(
         actions,
         t('optionsDiscardAllChanges'),
@@ -4533,7 +4755,7 @@
 
   }
 
-  function renderPatternRow(parent, entry) {
+  function renderPatternRow(parent, entry, update) {
 
     const row = append(parent, 'div', 'rule-row');
     appendCheckbox(
@@ -4565,57 +4787,41 @@
         t('optionsRemove'),
         'danger quiet row-remove',
     );
-    remove.onclick = () => {
-      row.remove();
-      const form = parent.closest('form');
-      if (form) {
-        markDraftDirty(form);
-      }
-    };
+    const change = () => update({
+      pattern: getValue(row, 'whitelist.pattern'),
+      enabled: getChecked(row, 'whitelist.enabled'),
+      note: getValue(row, 'whitelist.note'),
+    });
+    row.addEventListener('input', change);
+    row.addEventListener('change', change);
+    remove.onclick = () => update(null);
 
   }
 
-  function collectPatternRows(form) {
-
-    return Array.from(form.querySelectorAll('.rule-row'))
-        .map((row) => ({
-          pattern: getValue(row, 'whitelist.pattern'),
-          enabled: getChecked(row, 'whitelist.enabled'),
-          note: getValue(row, 'whitelist.note'),
-        }))
-        .filter((entry) => entry.pattern);
-
-  }
-
-  async function saveAdvancedRules(form, originalPacMods, button) {
+  async function saveAdvancedRules(form, originalPacMods, button, page) {
 
     clearValidation(form);
-    let firstInvalid = null;
-    form.querySelectorAll('[name="whitelist.pattern"]').forEach((input) => {
-      if (!input.value.trim()) {
-        showFieldError(input, t('optionsPatternRequired'));
-        firstInvalid = firstInvalid || input;
-      }
-    });
-    if (firstInvalid) {
-      firstInvalid.focus();
+    const edited = form.readDraft();
+    const invalid = edited.whitelist.findIndex((entry) => !entry.pattern.trim());
+    if (invalid >= 0) {
+      page.reveal(invalid);
+      const input = form.querySelectorAll('[name="whitelist.pattern"]')[
+          invalid % window.rcbSiteRuleList.PAGE_SIZE];
+      showFieldError(input, t('optionsPatternRequired'));
+      input.focus();
       setMessage(t('optionsValidationFailed'), 'error');
       return;
     }
-    const pacMods = Object.assign({}, clone(originalPacMods), {
-      whitelist: collectPatternRows(form),
-      replaceDirectWithProxy: getChecked(form, 'replaceDirectWithProxy'),
-      noDirect: getChecked(form, 'noDirect'),
-    });
+    const pacMods = Object.assign({}, clone(originalPacMods), edited);
     const result = await savePacMods(
         'advanced-routing',
         button,
         pacMods,
-        () => saveAdvancedRules(form, originalPacMods, button),
+        () => saveAdvancedRules(form, originalPacMods, button, page),
     );
     if (result) {
       markDraftClean('advanced-routing', form);
-      await refresh({
+      await readSaved({
         message: t('optionsAdvancedRulesSavedApplyRequired'),
         tone: 'success',
       });
@@ -4712,11 +4918,13 @@
         '',
         t('optionsDownloading'),
     );
+    const savedSourceId = state.snapshot.savedSourceId;
     download.onclick = () => runExpertOperation(
         'expert:download',
         download,
         'downloadPac',
         t('optionsRoutingRulesDownloaded'),
+        savedSourceId,
     );
     const cook = createButton(
         actions,
@@ -4729,6 +4937,7 @@
         cook,
         'cookPac',
         t('optionsRoutingRulesRebuilt'),
+        savedSourceId,
     );
     const apply = createButton(
         actions,
@@ -4741,24 +4950,36 @@
         apply,
         'applyCookedPac',
         t('optionsPreparedRulesActivated'),
+        savedSourceId,
     );
 
   }
 
-  async function runExpertOperation(key, button, method, message) {
+  async function runExpertOperation(key, button, method, message, savedSourceId) {
 
+    const changed = () => savedSourceId !== state.snapshot.savedSourceId;
+    if (changed()) {
+      setMessage(t('providerTargetChanged'), 'warning');
+      return;
+    }
+    const params = savedSourceId !== undefined ? {expectedSourceId: savedSourceId} : {};
     const result = await runOperation(
         key,
         button,
-        () => rpc.callBackground(method, {}),
+        () => rpc.callBackground(method, params),
         {
           context: 'apply',
-          retry: () => runExpertOperation(key, button, method, message),
+          retry: () => runExpertOperation(key, button, method, message, savedSourceId),
         },
     );
-    if (result) {
-      await refresh({message, tone: 'success'});
+    const mismatch = state.lastErrorCode === 'PROVIDER_TARGET_CHANGED';
+    if (!await refresh()) return;
+    if (mismatch || changed()) {
+      setMessage(t('providerTargetChanged'), 'warning');
+      return;
     }
+    if (result) setMessage(message, 'success');
+    if (state.message) state.message.savedSourceId = savedSourceId;
 
   }
 
@@ -4905,6 +5126,11 @@
       apply.title = t('unifiedSaveFirst');
       return;
     }
+    if (state.readFailed) {
+      appendText(copy, 'strong', t('unifiedUnproven'));
+      createButton(buttons, t('optionsCheckAgain')).onclick = () => refresh();
+      return;
+    }
     if (view.external) {
       appendText(copy, 'strong', view.title);
       appendText(
@@ -4949,10 +5175,8 @@
     }
     const provider = getSelectedProvider();
     const current = configuration.active && !configuration.pending;
-    // The local file and Antifilter require explicit proxy candidates.
-    // The online Antizapret wizard also offers advice that is not mandatory.
-    const requirement = provider && ['antifilter', 'antizapret-local'].includes(provider.key) &&
-      getSetupProxyRequirement(provider.key);
+    // Outside setup, only show prerequisites that would actually prevent Apply.
+    const requirement = provider && !current && getSetupProxyRequirement(provider.key, false);
     if (!provider || provider.enabled === false) {
       appendText(copy, 'strong', t('optionsChooseSourceTitle'));
       appendText(copy, 'span', t('optionsChooseSourceBeforeApply'));
@@ -4978,6 +5202,11 @@
       const apply = createButton(buttons,
           t(configuration.active || configuration.blocked ? 'unifiedApply' : 'unifiedApplyOn'),
           'primary', t('optionsApplyingConfiguration'));
+      apply.disabled = Boolean(state.readback);
+      if (state.readback) {
+        apply.setAttribute('aria-busy', 'true');
+        apply.textContent = t('optionsReadSaved');
+      }
       apply.onclick = () => applyConfiguration(apply);
     }
     if (view.controlsPac || current) {
@@ -5019,6 +5248,7 @@
 
   async function applyConfiguration(button, fromSetup = false) {
 
+    if (state.readback || state.readFailed) return;
     if (hasDirtyDrafts()) {
       setMessage(t('optionsSaveSectionBeforeApply'), 'warning');
       return;
@@ -5042,7 +5272,7 @@
       await refresh({appliedRevision: requestedRevision, fromSetup});
       if (fromSetup && state.activeSection === 'overview' && ifShowInitialSetup()) focusSetup();
     } else {
-      await refresh();
+      if (!await refresh()) return;
       const download = state.snapshot.state.pacDownload;
       if (fromSetup && state.lastErrorCode === 'APPLY_FAILED' &&
           download && download.providerKey === 'Антизапрет' && download.status === 'error' &&
@@ -5054,13 +5284,17 @@
       const current = state.snapshot.configuration;
       if (state.lastErrorCode === 'SAVED_REVISION_CHANGED' || state.lastErrorCode === 'PAC_APPLY_STALE') {
         setMessage(t('unifiedConflict'), 'warning');
+      } else if (current && current.blocked) {
+        setMessage(t(deriveControlView().external ? 'unifiedControlLost' : 'unifiedUnproven'), 'warning');
       } else if (configuration && current && configuration.active && current.active &&
+          !current.applying && configuration.effectiveId &&
           configuration.effectiveId === current.effectiveId) {
         const addDetail = state.lastErrorCode === 'CREDENTIALS_REQUIRED' ||
           window.rucbRoutingDataStatus.issueKey(state.lastErrorCode) ||
           String(state.lastErrorCode).startsWith('ANTIZAPRET_LOCAL_');
         setMessage(t('unifiedApplyFailed') + (addDetail ?
           ` ${getSafeError({code: state.lastErrorCode}, 'apply')}` : ''), 'warning');
+        state.message.effectiveId = current.effectiveId;
       }
     }
 
@@ -5118,7 +5352,7 @@
     }
     const setupApply = root.querySelector('[data-setup-apply-action]');
     if (setupApply) {
-      setupApply.disabled = hasDirtyDrafts() || state.pending.size > 0;
+      setupApply.disabled = hasDirtyDrafts() || state.pending.size > 0 || Boolean(state.readback);
     }
     const live = root.querySelector('.ui-sr-only[aria-live="polite"]');
     if (live) {

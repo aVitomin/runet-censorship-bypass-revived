@@ -28,12 +28,18 @@ content scripts, external services or a background recorder.
 ## Reviewed rules
 
 For mixed results, **Errors only** filters the stopped snapshot by host failure
-count. Filtering neither restarts capture nor reads settings. Selections
+count. A type filter narrows failures to the observed resource categories.
+A host can serve both successful media requests and failing data requests.
+An HTTP error or a browser error does not establish a block.
+Filtering neither restarts capture nor reads settings. Selections
 survive toggling the filter. Only visible selected rows can be saved.
 
 No row is selected automatically. The user selects observed hosts after capture
 stops. Existing Direct rules, including matching domain wildcards, are preserved;
-hosts already covered by a Proxy rule cannot be selected again. A configured
+hosts already covered by a Proxy rule cannot be selected again. An eligible
+named group also protects a matching host from an accidental global override.
+The table reports the Saved pattern and scope, separately from any evidence
+of connectivity. A configured
 Proxy candidate is required. Configuration alone cannot establish reachability.
 When no candidate is configured, open Settings and use Review again to recheck
 Saved against the same table. This action does not start another capture.

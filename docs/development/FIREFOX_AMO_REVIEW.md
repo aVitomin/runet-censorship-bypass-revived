@@ -86,7 +86,7 @@ The extension parses only list data. The source name and data date are
 visible in the popup. Checking or downloading from the form uses its current
 choice. Enabling the backup does not authorize proxy use.
 Otherwise it can check Anticensority, including when users choose local
-Antizapret or **Only my rules and connections**. Downloading Antizapret
+Antizapret or **Choose sites yourself**. Downloading Antizapret
 rules requires a user action.
 
 In manual mode, Apply and recovery need no provider dataset. User rules, onion
@@ -146,20 +146,22 @@ not a public connectivity-test service. Source reproduction and package layout:
 5. Test Direct and Proxy with a reviewer-controlled web origin and enabled
    test proxy. Exercise Auto with the bundled rules and an appropriate local
    service, or record the missing service as an environmental prerequisite.
-   Do not interpret a provider match as a working proxy. Also choose Only my
-   rules and connections, Save and Apply; verify controlled explicit Proxy
-   and Direct routes without depending on an Anticensority match.
+   A provider match alone does not establish connectivity. Select **Choose
+   sites yourself**, save and apply. Verify explicit Proxy and Direct routes
+   independently of an Anticensority match.
 6. With Options already open, Apply from the popup/another extension surface.
    Confirm status updates without reload. Repeat with an unsaved Options draft:
    preserve its values, keep Save available and Apply disabled until resolved.
-   When changes are pending, **Review in Options** opens settings without
+   When changes are pending, **Review in Settings** opens settings without
    applying them. **Apply all saved changes** includes the other saved changes.
    Closing a popup before applying discards its local choice.
 7. Export settings and preview reimport. Confirm rules/proxy endpoints are
    present but usernames/passwords/custom-source URLs are absent. Confirm import
    replaces Saved only, makes no provider request and leaves active routing alone.
    Re-enter missing credentials (or explicitly mark unnecessary), Save, then Apply.
-   A support export contains environment, status and limited saved/applied routing summaries. It excludes site rules, endpoints and credentials and cannot be imported.
+   A support export contains environment, local source status and limited
+   saved/applied routing summaries. Export does not check connectivity. It
+   excludes site rules, endpoints and credentials and cannot be imported.
 8. Confirm Maintenance distinguishes source-data time, check time and HTTPS
    validation without an author signature. Refresh may return unchanged older
    data. Verify OFF stays off and an active refresh leaves pending Saved
@@ -179,9 +181,24 @@ not a public connectivity-test service. Source reproduction and package layout:
     **Clear results** should discard the capture. Repeat with a private tab
     and confirm capture is unavailable.
 
-Record results for the exact XPI submitted for review. The [public gallery](../user/SCREENSHOTS.md#english)
-illustrates the published interface with synthetic sites. Check the candidate
-separately when its version or interface differs.
+12. Test an optional named profile with two distinct local connections.
+    Assign a site to the second connection. Save, check the old route and
+    explicitly Apply. Stop that proxy and confirm neither a direct connection
+    nor the first proxy receives the request. Reassign sites before removing
+    a used profile.
+13. Paste a synthetic list with repeated hosts and one conflict. Verify the
+    counts, edit one section and undo the batch. Reorder two overlapping
+    named lists, pause one and confirm an explicit Direct rule still wins.
+    Reload the background page with a pending edit. Large rule arrays can be
+    stored as verified IndexedDB blocks. A settings export carries assignments
+    and order but omits labels, notes, credentials and PAC contents.
+    Check an explicit Direct exception under a broader Proxy rule before
+    and after an undo. Importing settings in a second tab must prevent
+    the old undo action from deleting a newly imported rule.
+
+Record results for the exact XPI submitted for review. The [screenshot guide](../user/SCREENSHOTS.md#english)
+uses synthetic sites and distinguishes build versions. Confirm each result
+using the package under review.
 
 ## Maintainer submission attachments
 

@@ -2,14 +2,16 @@
 
 (function publishFirefoxOperationalStatus(root, factory) {
 
-  const api = factory();
+  /* global require */
+  const api = factory(typeof module === 'object' && module.exports ?
+    require('../../shared/rule-policy') : root.rcbRulePolicy);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
   }
   root.rucbFirefoxOperationalStatus = api;
 
-})(typeof globalThis === 'object' ? globalThis : this, function() {
+})(typeof globalThis === 'object' ? globalThis : this, function(Policy) {
 
   const SCHEMA_VERSION = 1;
   const STORAGE_KEY = 'firefoxOperationalState';
@@ -860,7 +862,12 @@
       if (!site || !site.target.controllable || !site.route || site.route.mode !== 'PROXY') {
         return inconclusive('HEALTH_PROXY_RULE_REQUIRED');
       }
-      const {candidateType, enabledCount} = proxySummary(settings.settings);
+      const summary = proxySummary(settings.settings);
+      const {enabledCount} = summary;
+      const profile = settings.settings.rulePolicy &&
+        Policy.effectiveProfile('firefox', settings.settings, new URL(targetOrigin).hostname);
+      const candidateType = profile ? (profile.kind === 'own' ? 'ownProxy' : profile.kind) :
+        summary.candidateType;
       if (!candidateType || enabledCount < 1) return inconclusive('HEALTH_PROXY_CANDIDATE_UNAVAILABLE');
       const outcome = (status, code) => ({
         status, code, targetOrigin, effectiveId, candidateType, checkedAt: now(),

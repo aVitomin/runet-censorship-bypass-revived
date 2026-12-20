@@ -166,6 +166,10 @@ function profilePreferences(marionettePort, proxyPort) {
     'media.gmp-manager.updateEnabled': false,
     'network.captive-portal-service.enabled': false,
     'network.connectivity-service.enabled': false,
+    // Scheduled provider checks can run during long tests, even with routing
+    // off. Keep the process guard as a backstop and resolve names locally.
+    'network.trr.mode': 5,
+    'network.dns.native-is-localhost': true,
     'network.proxy.allow_hijacking_localhost': true,
     'network.proxy.http': '127.0.0.1',
     'network.proxy.http_port': proxyPort,

@@ -1,4 +1,800 @@
 {
+  "popupApplyTogether": {
+    "message": "Apply choice and all saved changes"
+  },
+  "popupReviewSaved": {
+    "message": "Review saved changes"
+  },
+  "rulesReplaceIssues": {
+    "message": "Invalid entries — $1. Conflicts — $2. The list is unchanged. Fix the lines and review again."
+  },
+  "rulesOppositeLine": {
+    "message": "Show line $1 — conflicts with a $2 rule"
+  },
+  "rulesDisabledLine": {
+    "message": "Show line $1 — rule disabled"
+  },
+  "rulesCheckRemoval": {
+    "message": "Confirm the removals before saving your changes."
+  },
+  "rulesSetupConnection": {
+    "message": "Set up a connection"
+  },
+  "rulesNeedConnection": {
+    "message": "Add or enable a connection for your Proxy rules. Then review and apply your settings."
+  },
+  "rulesSavedPending": {
+    "message": "Changes saved. Routing has not changed yet."
+  },
+  "optionsProxyHostHint": {
+    "message": "Enter just the server address, such as proxy.example. Leave out the protocol and port."
+  },
+  "rulesNoUndo": {
+    "message": "The list is over the current limit. You won’t be able to undo this reduction. Export your settings first."
+  },
+  "actionLogLater": {
+    "message": "Try again later"
+  },
+  "actionLogNotNeeded": {
+    "message": "Not needed"
+  },
+  "actionLogNetwork": {
+    "message": "Network error"
+  },
+  "actionLogUnavailable": {
+    "message": "Data unavailable"
+  },
+  "routingDataResult_CHANGED": {
+    "message": "The source changed. Check the current source before trying again."
+  },
+  "popupAssignmentList": {
+    "message": "The $2 rule matched in the “$1” list."
+  },
+  "popupAssignmentRule": {
+    "message": "The $1 rule selects this profile."
+  },
+  "popupAssignmentDomain": {
+    "message": "This assignment covers $1 and its subdomains."
+  },
+  "popupAssignmentHost": {
+    "message": "This assignment covers this host only."
+  },
+  "rulesOnlyProtected": {
+    "message": "The list contains only protected rules. They will stay in place. Review which other entries will be removed."
+  },
+  "rulesExportOverlap": {
+    "message": "Overlapping rules skipped on TXT import — $1. Export your settings as JSON to keep these exceptions."
+  },
+  "bulkLegacyOmitted": {
+    "message": "Conflicting rows will be skipped. Proxy — $1, Direct — $2, Auto — $3. Use a JSON settings backup to transfer rules with exceptions."
+  },
+  "bulkLegacyOnlyAuto": {
+    "message": "Only the Auto list will receive new entries. No Proxy or Direct rules will be added."
+  },
+  "transferExportCompact": {
+    "message": "Settings file prepared. Use RCB 1.4.0 or later to import it. Keep the file private."
+  },
+  "transferExportFirefoxLimit": {
+    "message": "Settings file prepared. To import a list this large in Firefox, update RCB there to 1.4.0 or later. Keep the file private."
+  },
+  "transferExportRecovery": {
+    "message": "File prepared. It exceeds the limit for a new installation. Keep your original profile. To transfer settings, use up to 100,000 entries and 8 MiB of normalized names. Keep the file private."
+  },
+  "bulkInvalidLine": {
+    "message": "Show error on line $LINE$",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      }
+    }
+  },
+  "bulkScopeCount": {
+    "message": "Rules that include subdomains — $NUMBER$.",
+    "placeholders": {
+      "number": {
+        "content": "$1"
+      }
+    }
+  },
+  "rulesInvalidHost": {
+    "message": "Enter a hostname without a path, spaces or *. To include subdomains, choose Domain and subdomains."
+  },
+  "rulesDuplicate": {
+    "message": "This rule already exists for the same address. Remove the duplicate or correct the address."
+  },
+  "bulkOpen": {
+    "message": "Add a list"
+  },
+  "bulkTitle": {
+    "message": "Add sites from a list"
+  },
+  "bulkRoute": {
+    "message": "How to open these sites"
+  },
+  "bulkProxy": {
+    "message": "Proxy"
+  },
+  "bulkDirect": {
+    "message": "Direct"
+  },
+  "bulkLegacy": {
+    "message": "List from the original extension (====)"
+  },
+  "bulkDomains": {
+    "message": "Domains"
+  },
+  "bulkFile": {
+    "message": "Open .txt file"
+  },
+  "bulkHelp": {
+    "message": "Enter one hostname per line without a URL. Use *.example.org for a domain and all its subdomains. Text after # is ignored."
+  },
+  "bulkLegacyHelp": {
+    "message": "List Proxy sites first, then Direct sites. The third section, for the Auto allowlist, is optional. Use one hostname per line and put ==== between sections on its own line."
+  },
+  "bulkCount": {
+    "message": "New rules — $COUNT$. Duplicates — $REPEATS$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "repeats": {
+        "content": "$2"
+      }
+    }
+  },
+  "bulkGroups": {
+    "message": "Proxy — $PROXY$. Direct — $DIRECT$. Auto allowlist — $LIST$.",
+    "placeholders": {
+      "proxy": {
+        "content": "$1"
+      },
+      "direct": {
+        "content": "$2"
+      },
+      "list": {
+        "content": "$3"
+      }
+    }
+  },
+  "bulkSkipped": {
+    "message": "We’ll skip conflicting or disabled rules ($CONFLICTS$) and invalid lines ($INVALID$).",
+    "placeholders": {
+      "conflicts": {
+        "content": "$1"
+      },
+      "invalid": {
+        "content": "$2"
+      }
+    }
+  },
+  "bulkLine": {
+    "message": "Show conflict on line $LINE$",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      }
+    }
+  },
+  "bulkAllowlist": {
+    "message": "Add the third section to the Auto allowlist. Sites outside the list will connect directly unless an explicit rule applies."
+  },
+  "bulkSaveHint": {
+    "message": "Only new rules will be saved. They take effect when you apply your settings."
+  },
+  "bulkNoProxy": {
+    "message": "You can save the list now. To use Proxy rules, add a connection in Proxy connections, then apply the settings."
+  },
+  "ruleCountLimit": {
+    "message": "This would exceed the 100,000 rule limit, including saved rules. Remove some entries and try again."
+  },
+  "ruleBytesLimit": {
+    "message": "The hostnames would take more than 8 MiB. Shorten the list and try again."
+  },
+  "ruleStorageFailed": {
+    "message": "The browser could not store the rules. Check available space and try again."
+  },
+  "rulePreparationFailed": {
+    "message": "Could not prepare the saved rules. Check the active settings and try applying again."
+  },
+  "bulkProgress": {
+    "message": "Lines checked — $1"
+  },
+  "bulkPreparing": {
+    "message": "Preparing the list…"
+  },
+  "popupWhyRoute": {
+    "message": "Why this route?"
+  },
+  "popupWhyDirect": {
+    "message": "The Direct rule $1 takes priority over Proxy rules."
+  },
+  "popupWhyProxy": {
+    "message": "The Proxy rule $1 applies to this site."
+  },
+  "popupWhyAutomatic": {
+    "message": "Automatic routing applies to this site. The route depends on your settings and any selected source’s data."
+  },
+  "popupWhyRuleDomain": {
+    "message": "This rule may affect other addresses in this domain."
+  },
+  "popupWhyRuleGlobal": {
+    "message": "This rule may affect other sites."
+  },
+  "popupWhyRuleHost": {
+    "message": "This rule applies to this host."
+  },
+  "popupWhyConfigured": {
+    "message": "This shows the routing decision from your settings. The connection’s actual route was not checked."
+  },
+  "popupWhyProfile": {
+    "message": "Active profile: $1"
+  },
+  "popupReloadTab": {
+    "message": "Reload this tab"
+  },
+  "resourcesMainDocument": {
+    "message": "Main page"
+  },
+  "resourcesTypeFilter": {
+    "message": "Request type"
+  },
+  "resourcesGroup_all": {
+    "message": "All types"
+  },
+  "resourcesGroup_media": {
+    "message": "Video and audio"
+  },
+  "resourcesGroup_content": {
+    "message": "Scripts, data and embedded pages"
+  },
+  "resourcesGroup_image": {
+    "message": "Images"
+  },
+  "resourcesGroup_other": {
+    "message": "Styles and other resources"
+  },
+  "resourcesLoginHint": {
+    "message": "If sign-in fails, check scripts, data requests and embedded pages."
+  },
+  "resourcesFailedTypes": {
+    "message": "Failed requests · $1"
+  },
+  "resourcesSavedRuleMatch": {
+    "message": "$1 in saved settings · $2 ($3)"
+  },
+  "resourcesRuleScope_all": {
+    "message": "all hosts"
+  },
+  "resourcesRuleScope_domain": {
+    "message": "domain and subdomains"
+  },
+  "resourcesRuleScope_legacy": {
+    "message": "hostname suffix"
+  },
+  "resourcesRuleScope_exact": {
+    "message": "this host only"
+  },
+  "resourcesVisibleSelection": {
+    "message": "$1 of $2 checked domains will be saved."
+  },
+  "rulesManage": {
+    "message": "Batch edit"
+  },
+  "rulesExport": {
+    "message": "Export TXT"
+  },
+  "rulesRollback": {
+    "message": "Undo last batch edit"
+  },
+  "rulesUndoHelp": {
+    "message": "You can undo this batch edit in this tab for 30 minutes."
+  },
+  "rulesRollbackDone": {
+    "message": "The batch edit was undone in saved settings. Review before applying."
+  },
+  "rulesUndoSkipped": {
+    "message": "Rules left unchanged — $1. The settings were saved again after the batch edit. Check which rules you need to restore."
+  },
+  "rulesUnchanged": {
+    "message": "No changes."
+  },
+  "rulesKeepLocked": {
+    "message": "Disabled rules, annotated rules, assigned connections and legacy patterns will stay unchanged."
+  },
+  "rulesPick": {
+    "message": "Select rules"
+  },
+  "rulesSection": {
+    "message": "Replace a section"
+  },
+  "rulesSectionHint": {
+    "message": "Only the sites listed here and protected entries will remain in this section. Other sections will stay unchanged."
+  },
+  "rulesSectionName": {
+    "message": "Section"
+  },
+  "rulesChooseAll": {
+    "message": "All routes"
+  },
+  "rulesAllowlist": {
+    "message": "Auto allowlist"
+  },
+  "rulesLegacyExport": {
+    "message": "All three legacy sections (====)"
+  },
+  "rulesExportHelp": {
+    "message": "TXT includes only saved hostnames and subdomain patterns. It omits proxy assignments, notes and settings state."
+  },
+  "rulesExportSkip": {
+    "message": "Entries in file — $1. Disabled or incompatible entries skipped — $2."
+  },
+  "rulesCopy": {
+    "message": "Copy"
+  },
+  "rulesCopied": {
+    "message": "List copied."
+  },
+  "rulesCopyManual": {
+    "message": "Press Ctrl+C to copy the selected text."
+  },
+  "rulesDownload": {
+    "message": "Download TXT"
+  },
+  "rulesFileName": {
+    "message": "List to export"
+  },
+  "rulesSearchBatch": {
+    "message": "Find a site"
+  },
+  "rulesFilterScope": {
+    "message": "Scope"
+  },
+  "rulesEveryScope": {
+    "message": "All scopes"
+  },
+  "rulesOnlyHost": {
+    "message": "This host only"
+  },
+  "rulesWithSubs": {
+    "message": "Domain and subdomains"
+  },
+  "rulesSelection": {
+    "message": "Select visible rules"
+  },
+  "rulesEditAction": {
+    "message": "Action for selected rules"
+  },
+  "rulesRemoveSelected": {
+    "message": "Delete"
+  },
+  "rulesPreview": {
+    "message": "Review changes"
+  },
+  "rulesCommit": {
+    "message": "Save changes"
+  },
+  "rulesDifference": {
+    "message": "To add — $1. To remove — $2."
+  },
+  "rulesReplaceLocked": {
+    "message": "Protected entries kept — $1."
+  },
+  "rulesBatchSaved": {
+    "message": "Changes saved. Select Apply in Overview to use them."
+  },
+  "rulesStale": {
+    "message": "The list changed in another tab. Reopen it and review the changes."
+  },
+  "rulesBatchConfirm": {
+    "message": "I confirm these changes"
+  },
+  "rulesReviewExamples": {
+    "message": "Examples of changes"
+  },
+  "rulesSelectHint": {
+    "message": "Select rows on this page. Changing page or filter clears the selection."
+  },
+  "rulesEmptyFilter": {
+    "message": "No editable rules."
+  },
+  "bulkConflictReplace": {
+    "message": "Some rows are invalid or overlap a different route. Resolve them before replacing. Nothing was deleted."
+  },
+  "bulkEmptyReplace": {
+    "message": "An empty list cannot replace existing rules. Add sites or select rows to delete."
+  },
+  "rulesBatchPickAction": {
+    "message": "Editing method"
+  },
+  "rulesChangeCount": {
+    "message": "Selected — $1"
+  },
+  "rulesBulkReady": {
+    "message": "Review changes. Active routes will stay unchanged until you apply."
+  },
+  "actionLogTitle": {
+    "message": "Recent actions in this settings tab"
+  },
+  "actionLogSave": {
+    "message": "Save"
+  },
+  "actionLogApply": {
+    "message": "Apply"
+  },
+  "actionLogImport": {
+    "message": "Import settings"
+  },
+  "actionLogCheck": {
+    "message": "Source check"
+  },
+  "actionLogUpdate": {
+    "message": "Rule update"
+  },
+  "actionLogDone": {
+    "message": "Completed"
+  },
+  "actionLogFailed": {
+    "message": "Failed"
+  },
+  "setupBringList": {
+    "message": "I have a site list"
+  },
+  "ruleProfileRequired": {
+    "message": "A site or list uses an unavailable proxy. In Site rules, assign another connection before disabling or deleting the old one."
+  },
+  "rulePolicyInvalid": {
+    "message": "Check list names, connections and site rules. Remove duplicate names and assignments without a matching rule."
+  },
+  "transferPolicyCounts": {
+    "message": "Profiles $1, assignments $2, groups $3. Group rules $4."
+  },
+  "transferPolicyProfilesChanged": {
+    "message": "The list of profiles available for assignments will change."
+  },
+  "transferPolicyBindingsChanged": {
+    "message": "Profile assignments for individual rules will change."
+  },
+  "transferPolicyGroupsChanged": {
+    "message": "The group list, order, enabled state or profile will change."
+  },
+  "transferPolicyGroupOrder": {
+    "message": "Group order in the file"
+  },
+  "transferPolicyGroupRow": {
+    "message": "$1 · profile $2 · rules $3"
+  },
+  "transferPolicyGeneratedNames": {
+    "message": "Import generates new names for profiles and groups."
+  },
+  "transferPolicyLimits": {
+    "message": "The file can hold up to $1 rules, $2 MiB of rule names, and $3 MiB in total. This browser also checks its own limits when saving."
+  },
+  "transferPolicyUnsupported": {
+    "message": "This browser cannot restore an assignment with the same rule and connection options. Review the assignments and options in the original browser."
+  },
+  "profilesOpen": {
+    "message": "Profiles and lists"
+  },
+  "profilesTask": {
+    "message": "What to set up"
+  },
+  "profilesAssign": {
+    "message": "Proxy for a site"
+  },
+  "profilesGroups": {
+    "message": "Site lists"
+  },
+  "profilesNames": {
+    "message": "Connection names"
+  },
+  "profilesNoConnection": {
+    "message": "Enable and save a connection for Proxy rules first. If you have duplicate connections to the same endpoint, keep just one."
+  },
+  "profilesConnections": {
+    "message": "Open connections"
+  },
+  "profilesNamesHelp": {
+    "message": "Name a connection so you can select it for a site or list. Keep passwords out of names."
+  },
+  "profilesConnection": {
+    "message": "Connection"
+  },
+  "profilesName": {
+    "message": "Profile name"
+  },
+  "profilesNameExample": {
+    "message": "For example, Work"
+  },
+  "profilesRemove": {
+    "message": "Remove profile"
+  },
+  "profilesUsed": {
+    "message": "Site rules using this profile — $1. Lists — $2."
+  },
+  "profilesSwitchTo": {
+    "message": "Reassign to"
+  },
+  "profilesPick": {
+    "message": "Choose a profile"
+  },
+  "profilesReassign": {
+    "message": "Choose a different profile. If necessary, name another connection first."
+  },
+  "profilesReviewRemove": {
+    "message": "Review removal"
+  },
+  "profilesRemoving": {
+    "message": "Remove profile “$1”."
+  },
+  "profilesReplacing": {
+    "message": "Rules and lists will use “$1”. The connection stays in settings."
+  },
+  "profilesConnectionKept": {
+    "message": "The connection stays in settings."
+  },
+  "profilesStrict": {
+    "message": "RCB will use only the selected proxy. If it is unavailable, the site may fail to load."
+  },
+  "profilesChoose": {
+    "message": "Profile"
+  },
+  "profilesGeneral": {
+    "message": "Remove assignment"
+  },
+  "profilesCurrent": {
+    "message": "Saved profile — $1."
+  },
+  "profilesSiteHelp": {
+    "message": "Enter a hostname or use *.example.org for a domain and its subdomains. A new host will get a Proxy rule."
+  },
+  "profilesGeneralHelp": {
+    "message": "The Proxy rule stays. The usual connection order applies unless another assignment matches."
+  },
+  "profilesSearch": {
+    "message": "Find an assignment by site or profile"
+  },
+  "profilesPriority": {
+    "message": "Manual rules take priority. The Auto allowlist applies next. The first enabled list that matches wins. Pausing a list does not force a direct connection."
+  },
+  "profilesGroup": {
+    "message": "List"
+  },
+  "profilesNewGroup": {
+    "message": "Create a list"
+  },
+  "profilesPaused": {
+    "message": "Paused"
+  },
+  "profilesUp": {
+    "message": "Move up"
+  },
+  "profilesDown": {
+    "message": "Move down"
+  },
+  "profilesPosition": {
+    "message": "“$1” will move to position $2."
+  },
+  "profilesRemoveGroup": {
+    "message": "Delete list"
+  },
+  "profilesDeletingGroup": {
+    "message": "Delete “$1” with $2 rules."
+  },
+  "profilesGroupName": {
+    "message": "List name"
+  },
+  "profilesEnabled": {
+    "message": "List enabled"
+  },
+  "profilesFileReady": {
+    "message": "The file replaced the text in the editor. Review the changes before saving."
+  },
+  "profilesGroupCounts": {
+    "message": "Entries in the list — $1. Duplicates skipped — $2."
+  },
+  "profilesStart": {
+    "message": "Name a connection first. You can then select it for a site or list."
+  },
+  "profilesImpact": {
+    "message": "List assignments changed for $1 names. Each wildcard counts its base domain. Subdomains may also change profiles."
+  },
+  "profilesHostInvalid": {
+    "message": "Enter one hostname without a path, such as example.org or *.example.org."
+  },
+  "profilesConflict": {
+    "message": "A Direct or disabled rule already covers this host. Review it in Site rules."
+  },
+  "profilesGroupInvalid": {
+    "message": "Add at least one valid domain. Check each line and remove URL paths."
+  },
+  "profilesHostMissing": {
+    "message": "This site has no assigned profile yet. Choose a connection."
+  },
+  "profilesNameInvalid": {
+    "message": "Enter a short name without addresses or passwords."
+  },
+  "profilesView": {
+    "message": "Choose a proxy for a site or list"
+  },
+  "profilesNameUsed": {
+    "message": "This rule uses the “$1” profile."
+  },
+  "popupWhyList": {
+    "message": "RCB uses the first matching list and offers only its assigned proxy."
+  },
+  "profileConnectionFailed": {
+    "message": "The page did not load using “$1”. Check this connection or choose a different profile in Site rules."
+  },
+  "profileImported": {
+    "message": "Profile $1"
+  },
+  "groupImported": {
+    "message": "List $1"
+  },
+  "profilesHostname": {
+    "message": "Site or domain"
+  },
+  "profilesUndoStale": {
+    "message": "A list changed or a profile was removed. Undo would overwrite newer edits."
+  },
+  "profilesUndoGroups": {
+    "message": "Restore the previous list order and contents? Lists after undo — $1. Manual rules stay unchanged."
+  },
+  "profilesManualWins": {
+    "message": "Manual rules keep their priority."
+  },
+  "resourcesSavedGroup": {
+    "message": "List “$1”"
+  },
+  "popupProfilePending": {
+    "message": "Profile after Apply — $1."
+  },
+  "popupProfileRemoved": {
+    "message": "The current assignment will end after Apply."
+  },
+  "profileDisableHelp": {
+    "message": "To disable this rule, first remove its assignment in Profiles and lists."
+  },
+  "profilesInherited": {
+    "message": "A broader rule will still use “$1” for this host."
+  },
+  "bulkTextPaged": {
+    "message": "Editing one page at a time. Review and Save include the entire list."
+  },
+  "bulkTextLocked": {
+    "message": "Too many rows or a very long line. Only an excerpt is shown. Edit the file and load it again."
+  },
+  "bulkExportPaged": {
+    "message": "Showing one page. Copy and download include the entire list."
+  },
+  "bulkClearText": {
+    "message": "Clear input"
+  },
+  "rulesCopyDownload": {
+    "message": "Copying was unavailable. Download the entire list as TXT."
+  },
+  "bulkInputLimit": {
+    "message": "Check up to 250,000 lines and 16 MiB at a time. Split the file into smaller parts."
+  },
+  "bulkSections": {
+    "message": "Choose the original extension format for a list with two or three sections. Put ==== on a separate line between sections."
+  },
+  "bulkFileFailed": {
+    "message": "Could not read the file. Choose a UTF-8 text file."
+  },
+  "bulkCancel": {
+    "message": "Cancel"
+  },
+  "bulkSave": {
+    "message": "Save new rules"
+  },
+  "bulkSaving": {
+    "message": "Saving…"
+  },
+  "bulkChanged": {
+    "message": "Settings changed in another window. Review the updated counts before saving."
+  },
+  "bulkFailed": {
+    "message": "Could not save the list. Your text is still here. Check your settings and try again."
+  },
+  "bulkSaved": {
+    "message": "New rules saved — $COUNT$. Routing is unchanged.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "bulkReadFailed": {
+    "message": "The list was submitted. Check the saved settings before applying them."
+  },
+  "bulkOverview": {
+    "message": "Open Overview"
+  },
+  "bulkPrevious": {
+    "message": "Previous"
+  },
+  "bulkNext": {
+    "message": "Next"
+  },
+  "bulkPage": {
+    "message": "$FROM$–$TO$ of $TOTAL$",
+    "placeholders": {
+      "from": {
+        "content": "$1"
+      },
+      "to": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "bulkNoMatches": {
+    "message": "No matches. Try another search."
+  },
+  "bulkNotReady": {
+    "message": "Rules cannot be changed right now. Check Overview for details."
+  },
+  "optionsReadFailed": {
+    "message": "Could not check the current settings. Select Retry."
+  },
+  "optionsSaveUnconfirmed": {
+    "message": "RCB accepted the settings but could not confirm the latest saved version."
+  },
+  "optionsManualNoList": {
+    "message": "Manual rules need no list"
+  },
+  "providerSeparateListHelp": {
+    "message": "You can check the Anticensority list and prepare it for later. Manual mode and local Antizapret rules do not use this list."
+  },
+  "providerCheckAnticensority": {
+    "message": "Check Anticensority list"
+  },
+  "providerUpdateUnconfirmed": {
+    "message": "Could not confirm the rules update."
+  },
+  "providerTargetChanged": {
+    "message": "The source changed. Check which source to update in Overview."
+  },
+  "resourcesOpenConnections": {
+    "message": "Open proxy connections"
+  },
+  "optionsSavedSourceData": {
+    "message": "Saved source data"
+  },
+  "optionsApplyFailed": {
+    "message": "Could not apply the settings. Check the routing status in Overview."
+  },
+  "optionsSaveFailed": {
+    "message": "Could not save your settings. Check the values you entered."
+  },
+  "antifilterConsentRequired": {
+    "message": "To use your connections for sites on the Antifilter list, select this checkbox."
+  },
+  "setupAntifilterConsent": {
+    "message": "In Routing source, allow RCB to use your connections for the Antifilter list."
+  },
+  "antizapretEnableSource": {
+    "message": "Turn on “Use my proxy for Antizapret rules”."
+  },
+  "optionsTooManyConnections": {
+    "message": "Keep up to 32 connections enabled for Proxy rules, including those under Advanced."
+  },
+  "optionsEnableConnection": {
+    "message": "Enable at least one connection for Proxy rules. You can also choose a local service in Advanced."
+  },
+  "optionsActiveRoutingSource": {
+    "message": "Active now"
+  },
+  "optionsSavedRoutingSource": {
+    "message": "Saved source"
+  },
+  "optionsPendingRoutingSource": {
+    "message": "Saved but not applied"
+  },
   "optionsSupportLink": {
     "message": "Help and troubleshooting"
   },
@@ -150,9 +946,6 @@
   "providerLifecycleBusyHelp": {
     "message": "Updating routing data. Saved changes stay pending."
   },
-  "providerLifecycleCheck": {
-    "message": "Check for updates"
-  },
   "transferCredentialsMissingLabel": {
     "message": "Credentials required"
   },
@@ -163,7 +956,7 @@
     "message": "Import / Export"
   },
   "transferHelp": {
-    "message": "Move saved settings manually. The file contains site rules and proxy addresses. Usernames, passwords and unsaved edits are excluded. Import saves settings for review before Apply."
+    "message": "The file contains saved rules, groups, assignments and proxy addresses. Profile and group names, notes, credentials and custom PAC URLs stay in the original browser. Review the settings after import before applying them."
   },
   "transferExport": {
     "message": "Export settings"
@@ -196,7 +989,7 @@
     "message": "Import preview"
   },
   "transferCounts": {
-    "message": "Rules: $1 (added/removed entries: $2). Proxy profiles: $3. Credentials to re-enter: $4."
+    "message": "Rules $1, added or removed $2. Proxy connections $3. Connections that need credentials re-entered $4."
   },
   "transferReplaceWarning": {
     "message": "This replaces saved routing settings. Missing credentials must be entered before Apply. Review the unsupported fields below; they are not transferred."
@@ -211,7 +1004,7 @@
     "message": "Settings imported. They are saved but not applied."
   },
   "transferExported": {
-    "message": "Settings file prepared. It contains site rules and proxy addresses; keep it private."
+    "message": "Settings file prepared. Keep it private because it contains site rules and proxy addresses."
   },
   "transferSupportExported": {
     "message": "Support report prepared. Review the file before attaching it manually to a GitHub issue."
@@ -226,7 +1019,7 @@
     "message": "This export format version is not supported."
   },
   "transferLimit": {
-    "message": "The import exceeds the size or complexity limit (maximum file size: 1 MiB)."
+    "message": "The settings file is too large or contains too many entries. Compact files can be up to 16 MiB and older files up to 4 MiB."
   },
   "transferDraft": {
     "message": "Review and save or discard your edits before importing. Your edits have been preserved."
@@ -370,7 +1163,7 @@
     "message": "Site rule saved, but not applied. Previous settings remain active."
   },
   "unifiedPopupPending": {
-    "message": "Applying this rule will also activate other saved changes."
+    "message": "Your selection for this site is unsaved. Closing the popup will discard it."
   },
   "unifiedTransition": {
     "message": "Currently: $1. Selected: $2."
@@ -388,7 +1181,7 @@
     "message": "Runet Censorship Bypass — Revived"
   },
   "extensionDescription": {
-    "message": "Choose which sites use a proxy. Review matching rules and see request failures by domain."
+    "message": "Use a proxy for one site or a list of sites. Import domains from a text file and review changes before applying them."
   },
   "popupTitle": {
     "message": "Routing status"
@@ -646,7 +1439,7 @@
     "message": "Routing is off. You changed the selection from $1 to $2."
   },
   "transferFirefoxRuleLimit": {
-    "message": "Firefox can import up to 4,096 enabled rules, including allowlist entries. Shorten the list and choose the file again. Your settings haven’t changed."
+    "message": "Firefox accepts up to 100,000 enabled rules including the Auto allowlist. Large lists are limited to 8 MiB of stored names. Shorten the list and try importing again."
   },
   "transferFirefoxProxyRoleLimit": {
     "message": "Too many proxy connections are assigned to rules. A connection used for several purposes counts once for each. Remove unused assignments or connections and choose the file again."
@@ -858,9 +1651,6 @@
   "optionsSourceLabel": {
     "message": "Routing source"
   },
-  "optionsManualSource": {
-    "message": "Only my rules and connections"
-  },
   "optionsManualSourceHelp": {
     "message": "Set a site’s mode in the RCB popup. Other ordinary sites connect directly by default. Separate settings apply to .onion sites."
   },
@@ -869,9 +1659,6 @@
   },
   "optionsMaintenanceHelp": {
     "message": "Routing data and site connectivity are checked separately."
-  },
-  "optionsLocalDatasetTitle": {
-    "message": "Current routing data"
   },
   "providerUpdateTitle": {
     "message": "Routing data update"
@@ -1054,10 +1841,10 @@
     "message": "Own proxies"
   },
   "optionsOwnProxiesHelp": {
-    "message": "Enter a proxy host and port here, or enable Tor, Tor Browser or WARP under Advanced. Firefox tries your proxies in order before local services. HTTP and HTTPS support sign-in. SOCKS sign-in depends on browser and extension support."
+    "message": "Enter the proxy type, server address and port. Firefox tries enabled proxies in order, then local apps. HTTP and HTTPS support passwords. SOCKS authentication depends on the browser and extension."
   },
   "optionsOwnProxyUntitled": {
-    "message": "Own proxy"
+    "message": "New proxy"
   },
   "optionsLocalTor": {
     "message": "Local Tor"
@@ -1360,10 +2147,10 @@
     "message": "Last successful check"
   },
   "routingDataCheck": {
-    "message": "Check for updates"
+    "message": "Update routing rules"
   },
   "routingDataChecking": {
-    "message": "Checking for updates…"
+    "message": "Updating routing rules…"
   },
   "routingDataAge_UNKNOWN": {
     "message": "The source data date is unknown. A successful check does not confirm freshness."
@@ -1390,7 +2177,7 @@
     "message": "The list of sites is too large for this version of RCB. Check for an extension update."
   },
   "routingDataResult_FAILED": {
-    "message": "Could not finish the update. Check the routing status and try again."
+    "message": "Could not update the rules. Check Maintenance in Settings for details."
   },
   "routingDataResult_UNAVAILABLE": {
     "message": "Updating is unavailable for the current source."
@@ -1423,10 +2210,10 @@
     "message": "Rulist (Antifilter backup)"
   },
   "routingDataAge_ANTIFILTER": {
-    "message": "The Antifilter list is over 7 days old. Check for updates."
+    "message": "The Antifilter list is over 7 days old. Check for new rules."
   },
   "routingDataAge_RULIST": {
-    "message": "The Rulist backup is over 14 days old. Check for updates."
+    "message": "The Rulist backup is over 14 days old. Check for new rules."
   },
   "routingDataResult_OLDER": {
     "message": "The available list is older than the local copy. RCB kept the newer data. Check again later."
@@ -1480,7 +2267,7 @@
     "message": "Only part of the page loaded"
   },
   "setupManualSiteHelp": {
-    "message": "Open the site and click RCB. Choose Proxy → This host only → Apply. Reload the page."
+    "message": "Open the site and click RCB. Choose Proxy and This host only. Review any other saved changes before applying. If routing is off, select Apply and turn on. Reload the page."
   },
   "setupConnectionTitle": {
     "message": "What can I use as my connection?"
@@ -1516,7 +2303,7 @@
     "message": "If you turn this off, even sites outside the list may use your proxy. Those sites may fail to open if the proxy is unavailable."
   },
   "resourcesPageIncomplete": {
-    "message": "Check the original tab. If the page will not open, check its mode in the RCB popup first. If only part of the page is missing, repeat the capture."
+    "message": "The main page returned an error or was still loading when capture stopped. Check its mode in the RCB popup."
   },
   "resourcesTimedOut": {
     "message": "Two minutes elapsed. Domains to review: $1. Unfinished requests may have no recorded outcome."
@@ -1528,16 +2315,16 @@
     "message": "Domain"
   },
   "resourcesRequestsColumn": {
-    "message": "Requests"
+    "message": "Total requests"
   },
   "resourcesFailuresColumn": {
-    "message": "Failures"
+    "message": "Total failures"
   },
   "resourcesReviewAgain": {
     "message": "Review again"
   },
   "resourcesIntro": {
-    "message": "Start capture, then reload the original tab or repeat the action that failed."
+    "message": "If the site won’t open, check its mode in the RCB popup first. For missing video or images, start capture, then retry the action or reload the original tab."
   },
   "resourcesPrivacy": {
     "message": "Capture is limited to the original non-private tab. It stops after 2 minutes, 100 hostnames or 1,000 requests, whichever comes first. The page load outcome, hostnames, request types and counts stay in memory. Full URLs, page content and passwords are not stored. Clear results at any time. They also clear when either tab closes, the original tab switches to a different hostname or 10 minutes after capture started."
@@ -1588,7 +2375,7 @@
     "message": "Capture results"
   },
   "resourcesCaution": {
-    "message": "Failures include browser errors and HTTP responses of 400 or above. Counts may exclude unfinished requests. They don’t identify the failed resource type or prove blocking."
+    "message": "Failures include browser errors and HTTP responses of 400 or above. Unfinished requests may be missing. The capture cannot confirm the actual route or the cause of an error."
   },
   "resourcesEmpty": {
     "message": "No other domains were recorded. Requests to this site are not listed. Start a new capture and repeat the action if needed."
@@ -1643,5 +2430,8 @@
   },
   "resourcesDetails": {
     "message": "Capture and privacy"
+  },
+  "optionsLocalProgramsLink": {
+    "message": "Tor, Tor Browser and WARP in Advanced"
   }
 }

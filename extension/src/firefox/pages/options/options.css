@@ -405,6 +405,17 @@ dd {
   padding: 3px var(--ui-space-1);
 }
 
+.local-programs {
+  justify-self: start;
+  padding-block: var(--ui-space-0-5);
+  color: var(--ui-color-accent);
+  text-underline-offset: 3px;
+}
+
+#proxy-connections:not([hidden]) ~ .form-actions .setup-connection {
+  display: none;
+}
+
 .proxy-editor summary {
   padding: var(--ui-space-1) 0;
   color: var(--ui-color-accent);

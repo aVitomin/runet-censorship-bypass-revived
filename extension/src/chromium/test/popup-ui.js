@@ -324,6 +324,10 @@ function createPopupHarness(options = {}) {
   const document = createDocument();
   const calls = [];
   const createdTabs = [];
+  const reloadedTabs = [];
+  let activeTab = Object.assign({id: 77, incognito: false,
+    url: options.tabUrl || 'https://audit.example/'}, options.tab);
+  const tabListeners = {onActivated: [], onUpdated: [], onRemoved: []};
   const storageListeners = [];
   const proxyListeners = [];
   let activeLanguage = options.language || 'en';
@@ -375,8 +379,7 @@ function createPopupHarness(options = {}) {
       tabs: {
         query(query, callback) {
 
-          callback([Object.assign({id: 77, incognito: false,
-            url: options.tabUrl || 'https://audit.example/'}, options.tab)]);
+          callback([Object.assign({}, activeTab)]);
 
         },
         create(value) {
@@ -384,6 +387,15 @@ function createPopupHarness(options = {}) {
           createdTabs.push(value);
 
         },
+        reload(tabId, callback) {
+
+          reloadedTabs.push(tabId);
+          if (callback) callback();
+
+        },
+        onActivated: {addListener: (listener) => tabListeners.onActivated.push(listener)},
+        onUpdated: {addListener: (listener) => tabListeners.onUpdated.push(listener)},
+        onRemoved: {addListener: (listener) => tabListeners.onRemoved.push(listener)},
       },
     },
     console: {error() {}, warn() {}},
@@ -417,6 +429,19 @@ function createPopupHarness(options = {}) {
   return {
     calls,
     createdTabs,
+    reloadedTabs,
+    switchTab(tab) {
+
+      activeTab = Object.assign({}, tab);
+      tabListeners.onActivated.forEach((listener) => listener({tabId: tab.id}));
+
+    },
+    navigate(url) {
+
+      activeTab = Object.assign({}, activeTab, {url});
+      tabListeners.onUpdated.forEach((listener) => listener(activeTab.id, {url}, activeTab));
+
+    },
     context,
     document,
     root: document.root,
@@ -504,6 +529,164 @@ function createDeferred() {
 }
 
 describe('Chromium popup UI', () => {
+
+  it('explains only the confirmed Direct rule when a wildcard Proxy rule is pending', async () => {
+    const state = createPopupState({
+      mode: 'direct',
+      configuration: pendingConfiguration(),
+      siteRule: {scope: 'host', pattern: 'audit.example', overlap: true},
+      savedRoute: {mode: 'proxy', scope: 'domain', pattern: '*.audit.example'},
+      effectiveProfileName: 'Work',
+    });
+    const h = createPopupHarness({state});
+    h.start();
+    await flushUi();
+    const why = findAll(h.root, (node) => node.dataset.area === 'route-explanation')[0];
+    expect(why).to.exist;
+    expect(why.textContent).to.include(translate(CATALOGS.en, 'popupWhyDirect', ['audit.example']));
+    expect(why.textContent).to.include(translate(CATALOGS.en, 'popupWhyProfile', ['Work']));
+    expect(why.textContent).to.not.include('*.audit.example');
+    expect(findLink(why, 'Site rules').href).to.match(/#site-rules$/);
+    expect(findButton(h.root, translate(CATALOGS.en, 'popupReloadTab'))).to.be.null;
+  });
+
+  it('explains an automatic profile choice and directs a failed tab back to site rules', async () => {
+    const state = createPopupState({configuration: pendingConfiguration(),
+      effectiveProfileName: 'Media', profileFailure: true});
+    const h = createPopupHarness({state});
+    h.start();
+    await flushUi();
+    const detail = findAll(h.root, (node) => node.dataset.area === 'route-explanation')[0];
+    expect(detail.textContent).to.include(translate(CATALOGS.en, 'popupWhyList'));
+    expect(detail.textContent).not.to.include(translate(CATALOGS.en, 'popupWhyAutomatic'));
+    const links = findAll(h.root, (n) => n.tagName === 'A' && /#site-rules$/.test(n.href));
+    expect(links).to.have.length(1);
+    expect(links[0].parentNode).to.equal(detail.parentNode);
+    expect(findLink(detail, 'Site rules')).to.equal(null);
+    expect(h.root.textContent).to.include(translate(CATALOGS.en, 'profileConnectionFailed', ['Media']));
+  });
+
+  it('distinguishes a reassigned profile from a pending duplicate of the same mode', async () => {
+    const state = createPopupState({configuration: pendingConfiguration(),
+      mode: 'proxy', siteRule: {scope: 'host', pattern: 'audit.example'},
+      savedRoute: {mode: 'proxy', scope: 'host', pattern: 'audit.example'},
+      effectiveProfileName: 'Media', savedProfileName: 'Work', profileFailure: true});
+    const h = createPopupHarness({state});
+    h.start();
+    await flushUi();
+    expect(h.root.textContent).to.include(translate(CATALOGS.en, 'popupProfilePending', ['Work']));
+    expect(findAll(h.root, (n) => n.tagName === 'A' && /#site-rules$/.test(n.href))).to.have.length(1);
+    expect(findLink(h.root, 'Review in Settings')).to.exist;
+    expect(h.root.textContent).not.to.include('Closing the popup');
+  });
+
+  it('uses localized imported labels including pending assignments', async function() {
+    for (const language of ['ru', 'en']) {
+      const state = createPopupState({configuration: pendingConfiguration(),
+        uiLanguage: language, mode: 'proxy', siteRule: {scope: 'host', pattern: 'audit.example'},
+        savedRoute: {mode: 'proxy', scope: 'host', pattern: 'audit.example'},
+        effectiveProfileName: 'Profile 1', savedProfileName: 'Profile 2',
+        effectiveAssignment: {source: 'manual', pattern: 'audit.example', profileNumber: 1},
+        savedAssignment: {source: 'manual', pattern: 'audit.example', profileNumber: 2}});
+      const h = createPopupHarness({state, language});
+      h.start();
+      await flushUi();
+      for (const n of ['1', '2']) {
+        expect(h.root.textContent).to.include(translate(CATALOGS[language], 'profileImported', [n]));
+      }
+    }
+  });
+
+  it('explains a broader assignment and never infers removal from overlap alone', async () => {
+    for (const removed of [false, true]) {
+      const state = createPopupState({configuration: pendingConfiguration(),
+        mode: 'proxy', siteRule: {scope: 'host', pattern: 'audit.example'},
+        savedRoute: {mode: 'proxy', scope: 'host', pattern: 'audit.example', overlap: true}});
+      if (removed) {
+        Object.assign(state, {effectiveProfileName: 'Work', profileRemoved: true,
+          effectiveAssignment: {source: 'manual', pattern: '*.audit.example'}});
+      }
+      const h = createPopupHarness({state});
+      h.start();
+      await flushUi();
+      expect(h.root.textContent.includes(translate(CATALOGS.en, 'popupProfileRemoved'))).to.equal(removed);
+      if (removed) expect(h.root.textContent).to.include('*.audit.example');
+    }
+  });
+
+  it('describes automatic routing without implying an observed source or connection', async () => {
+    const state = createPopupState({configuration: pendingConfiguration(), routingData: null});
+    const h = createPopupHarness({state});
+    h.start();
+    await flushUi();
+    const why = findAll(h.root, (node) => node.dataset.area === 'route-explanation')[0];
+    expect(why.textContent).to.include(translate(CATALOGS.en, 'popupWhyAutomatic'));
+    expect(why.textContent).to.include(translate(CATALOGS.en, 'popupWhyConfigured'));
+    const link = findLink(why, translate(CATALOGS.en, 'optionsNavRoutingSources'));
+    expect(link.href).to.match(/#routing-sources$/);
+  });
+
+  it('offers an explicit reload only for the original tab after a successful Apply', async () => {
+    const initial = createPopupState({configuration: pendingConfiguration()});
+    const applied = createPopupState({configuration: Object.assign({}, initial.configuration, {
+      effectiveId: 'generation-new', pending: false, pendingCategories: [],
+    })});
+    const h = createPopupHarness({rpcHandler: async (method) => {
+      if (method === 'applySavedConfiguration') return {ok: true, popupState: applied};
+      return method === 'getConfigurationStatus' ? applied.configuration : initial;
+    }});
+    h.start();
+    await flushUi();
+    const label = translate(CATALOGS.en, 'popupReloadTab');
+    expect(findButton(h.root, label)).to.be.null;
+    await findButton(h.root, translate(CATALOGS.en, 'unifiedApplyAll')).onclick();
+    const reload = findButton(h.root, label);
+    expect(reload).to.exist;
+    expect(h.reloadedTabs).to.deep.equal([]);
+    await reload.onclick();
+    expect(h.reloadedTabs).to.deep.equal([77]);
+    await reload.onclick();
+    expect(h.reloadedTabs).to.deep.equal([77]);
+  });
+
+  it('suppresses reload when navigation happens before Apply resolves', async () => {
+    const state = createPopupState({configuration: pendingConfiguration()});
+    const applied = createPopupState({configuration: Object.assign({}, state.configuration, {
+      effectiveId: 'generation-new', pending: false, pendingCategories: [],
+    })});
+    const waiting = createDeferred();
+    const h = createPopupHarness({rpcHandler: async (method) =>
+      method === 'applySavedConfiguration' ? waiting.promise : state});
+    h.start();
+    await flushUi();
+    const apply = findButton(h.root, translate(CATALOGS.en, 'unifiedApplyAll')).onclick();
+    h.navigate('https://audit.example/next');
+    waiting.resolve({ok: true, popupState: applied});
+    await apply;
+    expect(findButton(h.root, translate(CATALOGS.en, 'popupReloadTab'))).to.be.null;
+    expect(h.reloadedTabs).to.deep.equal([]);
+  });
+
+  it('revokes an offer on navigation or activation before the guarded reload', async () => {
+    for (const change of [(h) => h.navigate('https://audit.example/next'),
+      (h) => h.switchTab({id: 79, url: 'https://audit.example/'})]) {
+      const initial = createPopupState({configuration: pendingConfiguration()});
+      const applied = createPopupState({configuration: Object.assign({}, initial.configuration, {
+        effectiveId: 'generation-new', pending: false, pendingCategories: [],
+      })});
+      const h = createPopupHarness({rpcHandler: async (method) => method === 'applySavedConfiguration' ?
+        {ok: true, popupState: applied} : initial});
+      h.start();
+      await flushUi();
+      await findButton(h.root, translate(CATALOGS.en, 'unifiedApplyAll')).onclick();
+      const offered = findButton(h.root, translate(CATALOGS.en, 'popupReloadTab'));
+      expect(offered).to.exist;
+      change(h);
+      await offered.onclick();
+      expect(h.reloadedTabs).to.deep.equal([]);
+      expect(findButton(h.root, translate(CATALOGS.en, 'popupReloadTab'))).to.be.null;
+    }
+  });
   it('opens resource discovery by tab ID only and disables private or unsupported targets',
       async () => {
 
@@ -569,9 +752,9 @@ describe('Chromium popup UI', () => {
     expect(harness.root.textContent).to.include('Current source: Antizapret');
     const direct = getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct');
     direct.checked = true; direct.onchange();
-    const button = findButton(harness.root, 'Check for updates');
+    const button = findButton(harness.root, 'Update routing rules');
     const first = button.onclick(); button.onclick();
-    expect(findButton(harness.root, 'Checking for updates…').disabled).to.equal(true);
+    expect(findButton(harness.root, 'Updating routing rules…').disabled).to.equal(true);
     deferred.resolve({status: 'DEFERRED', privateValue: 'synthetic-secret'});
     await first;
     expect(harness.calls.filter((call) => call.method === 'refreshRoutingData')).to.have.length(1);
@@ -579,6 +762,36 @@ describe('Chromium popup UI', () => {
     expect(getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct').checked).to.equal(true);
     expect(harness.root.textContent).to.include('Applying it is unavailable right now');
     expect(harness.root.textContent).not.to.include('synthetic-secret');
+  });
+
+  it('discards a stale update receipt on a new source or failed readback', async function() {
+    for (const fail of [false, true]) {
+      const current = createPopupState({sourceId: 'original', routingData: {
+        source: 'custom', sourceUpdatedAt: null, lastCheckedAt: null,
+        canCheck: true, updating: false, active: true}});
+      let finished = false;
+      const h = createPopupHarness({rpcHandler: async (method) => {
+        if (method === 'refreshRoutingData') {
+          finished = true;
+          return {status: 'APPLIED'};
+        }
+        if (finished && fail) throw new Error('test readback');
+        return current;
+      }});
+      h.start();
+      await flushUi();
+      await findButton(h.root, 'Update routing rules').onclick();
+      const text = CATALOGS.en.routingDataResult_APPLIED.message;
+      if (fail) {
+        expect(findButton(h.root, CATALOGS.en.popupRetry.message)).to.exist;
+      } else {
+        expect(h.root.textContent).to.include(text);
+        current.sourceId = 'replacement';
+        await h.emitStorageChange({savedRevision: 7}, {savedRevision: 8});
+        await flushUi();
+      }
+      expect(h.root.textContent).not.to.include(text);
+    }
   });
 
   function pendingConfiguration() {
@@ -620,10 +833,17 @@ describe('Chromium popup UI', () => {
     const direct = getRadios(harness.root, 'site-mode').find((input) => input.value === 'direct');
     direct.checked = true;
     direct.onchange();
-    expect(harness.root.textContent).to.include('Applying this rule will also activate other saved changes.');
-    expect(findLink(harness.root, 'Review in Settings')).to.exist;
+    expect(findButton(harness.root, 'Apply choice and all saved changes')).to.exist;
+    expect(findButton(harness.root, 'Apply all saved changes')).not.to.exist;
+    expect(harness.root.textContent).to.include('Closing the popup');
+    const review = findLink(harness.root, 'Review saved changes');
+    expect(review.href).to.match(/#overview$/);
+    const nodes = findAll(harness.root, () => true);
+    const index = nodes.findIndex((n) => n.id === 'popup-site-pending-status');
+    expect(index).to.be.greaterThan(nodes.indexOf(getRadios(harness.root, 'site-mode')[2]));
+    expect(index).to.be.lessThan(nodes.indexOf(getRadios(harness.root, 'site-scope')[0]));
     expect(harness.calls.some((entry) => entry.method === 'applySiteConfiguration')).to.equal(false);
-    await findButton(harness.root, 'Apply all saved changes').onclick();
+    await findButton(harness.root, 'Apply choice and all saved changes').onclick();
     const sent = harness.calls.find((entry) => entry.method === 'applySiteConfiguration');
     expect(sent.params).to.deep.equal({tabUrl: 'https://audit.example/',
       mode: 'direct', scope: 'domain', expectedRevision: 5,
@@ -1629,6 +1849,40 @@ describe('Chromium popup UI', () => {
     choose('auto');
     expect(getRadios(harness.root, 'site-scope')).to.have.length(0);
     expect(harness.calls.map((call) => call.method)).to.deep.equal(['getPopupState']);
+  });
+
+  it('shows the subdomain hint only for a domain and keeps the host-only explanation', async () => {
+    for (const language of ['ru', 'en']) {
+      const t = (key) => translate(CATALOGS[language], key);
+      for (const available of [true, false]) {
+        const state = createPopupState({uiLanguage: language});
+        state.sitePatterns.wildcardAvailable = available;
+        if (!available) state.siteRule = {scope: 'host', pattern: state.host};
+        const h = createPopupHarness({state, language});
+        h.start();
+        await flushUi();
+        const choose = (group, value) => {
+          const radio = getRadios(h.root, group).find((el) => el.value === value);
+          radio.checked = true;
+          radio.onchange();
+        };
+        choose('site-mode', 'proxy');
+        const domain = () => getRadios(h.root, 'site-scope').find((el) => el.value === 'domain');
+        const help = available ? 'popupDomainScopeSafeHelp' : 'popupHostScopeOnly';
+        expect(h.root.textContent).to.include(t(help));
+        expect(domain().getAttribute('aria-describedby')).to.equal('popup-scope-help');
+        if (available) {
+          choose('site-scope', 'host');
+          expect(h.root.textContent).not.to.include(t('popupDomainScopeSafeHelp'));
+          expect(domain().getAttribute('aria-describedby')).to.equal(null);
+          choose('site-scope', 'domain');
+          expect(h.root.textContent).to.include(t('popupDomainScopeSafeHelp'));
+        } else {
+          expect(domain().disabled).to.equal(true);
+        }
+        expect(h.calls.map((call) => call.method)).to.deep.equal(['getPopupState']);
+      }
+    }
   });
 
   it('requires a decision before covering another saved host from Auto', async () => {

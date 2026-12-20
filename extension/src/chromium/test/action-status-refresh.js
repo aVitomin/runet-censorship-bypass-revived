@@ -552,6 +552,25 @@ Mocha.describe('Chromium active-tab action status refresh', function() {
 
       });
 
+  Mocha.it('keeps external ownership above busy without calculating the full popup', async function() {
+    const harness = createHarness({refreshOnStart: false});
+    await harness.start();
+    for (const [controlledByThisExtension, levelOfControl, text] of [
+      [true, 'controlled_by_this_extension', '…'],
+      [false, 'controlled_by_other_extensions', 'EXT'],
+    ]) {
+      const state = harness.setState({controlledByThisExtension, proxyControl: {
+        controlledByThisExtension, levelOfControl, canControl: controlledByThisExtension,
+      }});
+      harness.calls.length = 0;
+      await harness.coordinator.requestRefresh({state, overrides: {operation: 'apply'}});
+      Chai.expect(harness.calls).to.deep.include({method: 'setBadgeText', params: {text, tabId: 1}});
+      Chai.expect(harness.counts.statusBuilds).to.equal(0);
+    }
+    await harness.coordinator.requestRefresh({});
+    Chai.expect(harness.counts.statusBuilds).to.equal(1);
+  });
+
   Mocha.it('refreshes status after external proxy control changes', async function() {
 
     const harness = createHarness();

@@ -214,6 +214,23 @@ Use disposable profiles, synthetic data and authorized proxies. Record browser
 versions. Native behavior needs native evidence. Each shipping package still
 needs [verification and a clean start](RELEASE_PROCESS.md#4-inspect-the-trusted-artifact).
 
+### Rule storage and list changes
+
+For a capacity or format change, use deterministic data with exact hosts, IDNs,
+wildcards, repeated rows and a long-name case. Verify a new write, an active
+replacement, a single edit, export, import, restart with pending settings and
+recovery after a rejected write. Measure initial and replacement storage separately.
+Exercise the final combined provider PAC size as well as the input file size.
+For backup compatibility, check the immediately preceding release's reader
+and writer, including size boundaries. File acceptance, a clean profile's
+storage budget and recovery without growth are separate outcomes.
+For batch edits, verify immediate undo across a Direct exception and a broad
+Proxy rule, later edits, page boundaries and the route after explicit Apply.
+For a profile change, use two independent loopback proxy receivers and a direct
+origin. Assert the selected receiver, the other receivers' silence after a
+forced failure, explicit Direct precedence and the correct credential binding.
+Keep these checks scoped to the affected path.
+
 ### Existing profiles and upgrades
 
 Ask what could fail **only because the extension was installed before**.
@@ -315,6 +332,15 @@ deterministic tests.
 accept absolute `FIREFOX_PACKAGE_ROOT`, defaulting to `extension/build/firefox`.
 It does not modify the manifest. Marionette system access is confined to the
 launched process and profile.
+
+Use the shared `profilePreferences` for offline Firefox tests. Keep
+`MOZ_DISABLE_NONLOCAL_CONNECTIONS=1` on the test process and the local DNS
+overrides in its disposable profile. A newly scheduled provider check can run
+after five minutes even in manual mode or with routing off. With normal DNS,
+the nonlocal connection guard can terminate the test process. A network error
+from an offline provider check is expected. Confirm that the pending and active
+configurations and the routes seen by the local receivers stay intact. These
+tests do not establish public DNS or provider availability.
 
 ### Optional Firefox ESR check on Linux
 

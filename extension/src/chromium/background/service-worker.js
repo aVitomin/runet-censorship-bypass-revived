@@ -4,15 +4,18 @@
 /* global mv3ActionStatus, mv3Hash, mv3PacArtifacts, mv3PacCook, mv3PacDownload */
 /* global mv3PacMods, mv3PeriodicUpdate, mv3SiteScope, mv3DomainProviderPac */
 /* global mv3Providers, mv3ProxyAuth, mv3ProxyHealth, mv3ProxySettings */
-/* global mv3State, mv3Effective, mv3ConfigurationTransfer, rucbConfigurationTransfer */
-/* global rucbAntizapretPac, rucbAntifilterSource, mv3RoutingContract */
+/* global mv3State, mv3Effective, mv3ConfigurationTransfer, rucbConfigurationTransfer, mv3Storage */
+/* global rucbAntizapretPac, rucbAntifilterSource, mv3RoutingContract, rcbRulePolicy */
 
 importScripts(
     'vendor/tldts/dist/index.umd.min.js',
+    'common/rule-policy.js',
+    'common/rule-store.js',
     'storage.js',
     'pac-artifacts.js',
     '../pages/shared/warp-proxy.js',
     'pac-mods.js',
+    'common/rule-budget.js',
     'common/routing-contract.js',
     'site-scope.js',
     'proxy-health.js',
@@ -91,6 +94,7 @@ const PAC_APPLY_STALE_ERROR = Object.freeze({
   message: 'PAC application was superseded by newer PAC settings or an operation.',
   details: null,
 });
+const failureNotice = rcbRulePolicy.failureNotice();
 const actionStatusRefresh = mv3ActionStatus.createRefreshCoordinator({
   chromeApi: chrome,
   loadState: () => mv3State.loadState(),
@@ -154,6 +158,43 @@ async function allowSavedRulist() {
 function getProviderDefinition(provider) {
 
   return mv3Providers.cacheDefinition(provider);
+
+}
+
+function retrievalId(key, policy, definition = null) {
+
+  if (key === 'antifilter' && policy.useRulistFallback) return 'antifilter+rulist';
+  return mv3Providers.isCustomProviderKey(key) ? definition : key || null;
+
+}
+
+// Built-in keys identify a fixed source. An editable key can outlive several
+// ordered sets of addresses. Use the same opaque identity as the verified cache.
+async function updateSourceId(config) {
+
+  const key = config.currentPacProviderKey;
+  if (!mv3Providers.isCustomProviderKey(key)) return retrievalId(key, config.pacMods);
+  const provider = getProviderForState(config, key);
+  return provider ? mv3Hash.sha256Hex(getProviderDefinition(provider)) : null;
+
+}
+
+function matchesReceipt(values, key, sourceId) {
+
+  if (!key || key !== values.currentPacProviderKey) return false;
+  if (key === 'antifilter') {
+    return sourceId === retrievalId(key, values.pacMods);
+  }
+  if (!mv3Providers.isCustomProviderKey(key)) return true;
+  const cache = values.pacCache;
+  return Boolean(sourceId && cache && cache.providerKey === key &&
+    sourceId === cache.providerDefinitionSha256);
+
+}
+
+function sourceChanged(trigger) {
+
+  return createPeriodicSkip('PROVIDER_TARGET_CHANGED', 'The selected source changed.', {trigger});
 
 }
 
@@ -359,7 +400,7 @@ function getNextPacWorkflowGeneration(state) {
 
 }
 
-async function beginPacWorkflow({periodicRefresh = false} = {}) {
+async function beginPacWorkflow({periodicRefresh = false, beforeWrite} = {}) {
 
   if (!periodicRefresh) invalidatePacApplyFreshness();
   let deferred = false;
@@ -369,6 +410,7 @@ async function beginPacWorkflow({periodicRefresh = false} = {}) {
       deferred = true;
       return mv3State.ATOMIC_NO_CHANGE;
     }
+    if (beforeWrite) beforeWrite(currentState);
     return {pacWorkflowGeneration: getNextPacWorkflowGeneration(currentState)};
   });
   if (deferred) return null;
@@ -727,6 +769,23 @@ function summarizePacProvider(provider) {
 
 }
 
+function activeCustomSourceForOptions(saved, effective) {
+
+  if (!effective) return null;
+  const config = effective.config;
+  const key = config.currentPacProviderKey;
+  const active = config.customPacProviders.find((item) => item.key === key);
+  if (!active) return null;
+  const selected = key === saved.currentPacProviderKey && getProviderForState(saved, key);
+  // Never send the effective addresses, description or full definition to the page.
+  return {
+    label: /:\/\/|@/.test(active.label) ? null : active.label,
+    renamed: Boolean(selected && active.label !== selected.label),
+    addressesChanged: Boolean(selected && !mv3Effective.sameValue(active.urls, selected.urls)),
+  };
+
+}
+
 function createProviderMutationResult(state, provider, metadata = {}) {
 
   return Object.assign({
@@ -851,10 +910,9 @@ async function updateCustomPacProvider(params) {
       patch.pacCache = null;
       patch.pacCook = null;
       patch.cookedPacCache = null;
-      patch.periodicUpdate = {
-        lastSuccessfulProviderKey: null,
-        nextRunAt: null,
-      };
+      // A newer check can still describe Effective. Its definition proof
+      // prevents it from being applied to the newly saved source.
+      patch.periodicUpdate = {nextRunAt: null};
     }
     if (ifSelected && (urlsChanged || selectedProviderCleared)) {
       patch.proxyHealth = null;
@@ -987,6 +1045,8 @@ const RPC_METHODS = Object.freeze({
     if (!parsed.configuration) rucbConfigurationTransfer.fail('TRANSFER_NO_CONFIGURATION');
     const candidate = mv3ConfigurationTransfer.toPatch(parsed.configuration);
     const saved = await mv3State.loadState();
+    const candidateMods = mv3PacMods.withCanonicalRulePolicy(candidate.patch.pacMods);
+    mv3State.assertRuleBudget(candidateMods, saved.pacMods);
     return {expectedRevision: saved.savedRevision,
       summary: mv3ConfigurationTransfer.preview(
           saved, parsed.configuration, candidate.unsupported),
@@ -1050,6 +1110,9 @@ const RPC_METHODS = Object.freeze({
         };
       });
       return {savedRevision: saved.savedRevision};
+    } catch (error) {
+      if (mv3Storage.isQuotaError(error)) throw mv3Storage.writeFailure('save', 'quota');
+      throw error;
     } finally {
       localAntizapretImportInFlight = false;
       await collectPacArtifactsSafely();
@@ -1058,6 +1121,9 @@ const RPC_METHODS = Object.freeze({
 
   async checkRoutingSource(params = {}) {
     const saved = await mv3State.loadState();
+    if (params.expectedSourceId !== undefined &&
+        (params.providerKey !== saved.currentPacProviderKey ||
+          params.expectedSourceId !== await updateSourceId(saved))) return {code: 'changed'};
     const provider = getProviderForState(saved, params.providerKey);
     if (!provider || provider.enabled === false) return {code: 'unavailable'};
     if (provider.key === 'onlyOwnSites') return {code: 'manual'};
@@ -1123,8 +1189,13 @@ const RPC_METHODS = Object.freeze({
       getCookedPacStaleness(state),
       mv3Effective.current(),
     ]);
+    const savedSourceId = await updateSourceId(state);
     return Object.assign({}, PHASE_TEN_STATUS, {
       state: createOptionsStateForRpc(state),
+      activeSource: effective ? effective.config.currentPacProviderKey : null,
+      savedSourceId,
+      sourceId: effective ? await updateSourceId(effective.config) : savedSourceId,
+      activeCustomSource: activeCustomSourceForOptions(state, effective),
       proxyCandidates: getPopupProxyCandidateSummary(state.pacMods),
       configuration: await configurationStatus(state, effective),
       providers: getProvidersForState(state, true).map(summarizePacProvider),
@@ -1208,9 +1279,10 @@ const RPC_METHODS = Object.freeze({
 
       },
     });
+    const savedRevision = state.savedRevision;
     state = await reconcileProxyHealthSupervisor({startupDelay: true});
     await requestActionStatusRefresh({state});
-    return {ok: true};
+    return {ok: true, savedRevision};
 
   },
 
@@ -1218,7 +1290,12 @@ const RPC_METHODS = Object.freeze({
 
     await actionStatusRecoveryPromise.catch(() => undefined);
     const state = await mv3State.loadState();
-    return createPopupState(params.tabUrl, state);
+    const result = await createPopupState(params.tabUrl, state);
+    if (result.effectiveProfileName && result.configuration &&
+        failureNotice.matches(params.tabId, result.configuration.effectiveId)) {
+      result.profileFailure = true;
+    }
+    return result;
 
   },
 
@@ -1576,21 +1653,32 @@ const RPC_METHODS = Object.freeze({
 
   async runPeriodicUpdateNow(params = {}) {
 
+    const {expectedSourceId} = params;
+    if (expectedSourceId !== undefined) {
+      const current = await mv3Effective.current();
+      const config = current ? current.config : await mv3State.loadState();
+      if (!expectedSourceId || expectedSourceId !== await updateSourceId(config)) {
+        return sourceChanged('manual');
+      }
+    }
     return runPeriodicUpdate({
       trigger: 'manual',
+      expectedSourceId,
       applyIfSafe: params.applyIfSafe !== false,
     });
 
   },
 
-  refreshRoutingData() {
+  refreshRoutingData({expectedSourceId} = {}) {
 
     if (!popupRoutingRefresh) {
-      popupRoutingRefresh = refreshPopupRoutingData().finally(() => {
+      const task = refreshPopupRoutingData(expectedSourceId).finally(() => {
         popupRoutingRefresh = null;
       });
+      popupRoutingRefresh = {expectedSourceId, task};
     }
-    return popupRoutingRefresh;
+    if (expectedSourceId !== popupRoutingRefresh.expectedSourceId) return {status: 'CHANGED'};
+    return popupRoutingRefresh.task;
 
   },
 
@@ -1652,6 +1740,7 @@ if (chrome.alarms && chrome.alarms.onAlarm) {
 
 if (chrome.proxy && chrome.proxy.settings && chrome.proxy.settings.onChange) {
   chrome.proxy.settings.onChange.addListener(() => {
+    failureNotice.reset();
     handleProxySettingsChanged()
         .catch((err) => console.warn('Failed to refresh proxy control.', err));
   });
@@ -1673,14 +1762,20 @@ if (chrome.webRequest && chrome.webRequest.onAuthRequired) {
       ['asyncBlocking'],
   );
   chrome.webRequest.onCompleted.addListener(
-      clearWebRequestAuthAttempt,
+      (details) => {
+        failureNotice.finish(details);
+        clearWebRequestAuthAttempt(details);
+      },
       {urls: ['<all_urls>']},
   );
 }
 
 if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
   chrome.webRequest.onBeforeRequest.addListener(
-      (details) => mv3Effective.bindRequest(details).catch(() => undefined),
+      (details) => {
+        failureNotice.start(details);
+        return mv3Effective.bindRequest(details).catch(() => undefined);
+      },
       {urls: ['<all_urls>']},
   );
 }
@@ -1766,8 +1861,18 @@ function handleWebRequestError(details) {
 
   clearWebRequestAuthAttempt(details);
   if (!mv3ProxyHealth.isProxyError(details && details.error)) {
+    failureNotice.finish(details);
     return;
   }
+  failureNotice.failed(details, async () => {
+    const ordinary = await new Promise((resolve) => chrome.tabs.get(details.tabId,
+        (tab) => resolve(!chrome.runtime.lastError && tab && tab.incognito === false)));
+    if (!ordinary) return null;
+    const record = await mv3Effective.current();
+    const host = mv3ProxyHealth.sanitizeHostname(details.url);
+    return record && rcbRulePolicy.effectiveName('chromium', record.config.pacMods, host) ?
+      record.id : null;
+  }).catch(() => undefined);
   recordProxyHealthFailure(details)
       .catch((err) => console.warn('Failed to record proxy health error.', err));
 
@@ -1785,7 +1890,7 @@ function initializeAutomaticPacUpdates(trigger) {
 
 async function recoverActionStatusOnWorkerStart() {
 
-  const refreshed = await refreshProxyControlAndPersistWithState();
+  const refreshed = await refreshProxyControlAndPersistWithState({startup: true});
   const cleared = await reconcileDurableProxyClearIntent(refreshed.state);
   const ownership = await reconcileProxyOwnershipOnWorkerStart(
       cleared.state || refreshed.state,
@@ -1794,6 +1899,10 @@ async function recoverActionStatusOnWorkerStart() {
       'service-worker-startup',
       ownership.state,
   );
+  // Recovery decides which generations are live before orphan cleanup.
+  if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
+    mv3Storage.collect().catch(() => undefined);
+  }
   return requestActionStatusRefresh({state});
 
 }
@@ -1872,9 +1981,21 @@ async function applyPopupChanges(params = {}) {
     );
   }
   if (operation !== 'save') {
+    const draft = params.draft || {};
+    const beforeWrite = draft.siteMode ? (current) => {
+      if (params.expectedRevision !== undefined &&
+          params.expectedRevision !== current.savedRevision) {
+        throw configurationConflict();
+      }
+      const mods = applyPopupDraftToPacMods(current.pacMods, params.tabUrl, draft);
+      mv3State.assertRuleBudget(mods, current.pacMods);
+    } : undefined;
     return runWithActionOperation(
         operation === 'updatePac' ? 'refresh' : 'apply',
-        async () => applyPopupChangesForWorkflow(params, operation, await beginPacWorkflow()),
+        async () => {
+          const workflow = await beginPacWorkflow({beforeWrite});
+          return applyPopupChangesForWorkflow(params, operation, workflow);
+        },
     );
   }
   return applyPopupChangesForWorkflow(params, operation, null);
@@ -1891,15 +2012,22 @@ async function applyPopupChangesForWorkflow(params, operation, workflow) {
   if (validation.error) {
     return createPopupNoCandidateFailure(params.tabUrl, validation.state);
   }
-  if (workflow && !await getFreshPacWorkflowState(workflow)) {
+  let state = workflow && await getFreshPacWorkflowState(workflow);
+  if (workflow && !state) {
     return createPopupPipelineFailure(
         createPacApplyStaleResult(),
         params.tabUrl,
     );
   }
-  let state;
   try {
-    state = await persistPopupDraft(params.tabUrl, draft, workflow, params.expectedRevision);
+    // Options already saved this revision. A second Save would rewrite every
+    // rule and invalidate references to unchanged proxy credentials.
+    if (workflow && operation === 'apply' && !Object.keys(draft).length &&
+        params.expectedRevision !== undefined) {
+      if (state.savedRevision !== params.expectedRevision) throw configurationConflict();
+    } else {
+      state = await persistPopupDraft(params.tabUrl, draft, workflow, params.expectedRevision);
+    }
   } catch (err) {
     if (err && err.code === PAC_APPLY_STALE_ERROR.code) {
       return createPopupPipelineFailure(
@@ -2005,7 +2133,7 @@ async function applyPopupChangesForWorkflow(params, operation, workflow) {
   }
 
   if (params.expectedEffectiveId !== undefined &&
-      (await configurationStatus()).effectiveId !== params.expectedEffectiveId) {
+      await mv3Effective.currentId() !== params.expectedEffectiveId) {
     return createPopupPipelineFailure({ok: false, error: {
       code: 'SAVED_REVISION_CHANGED', message: 'Settings changed elsewhere.',
     }}, params.tabUrl);
@@ -2331,9 +2459,10 @@ function popupRoutingDataStatus(state, effective) {
   const download = state.pacDownload || {};
   const periodic = state.periodicUpdate || {};
   const times = [cache.fetchedAt,
-    download.providerKey === key && ['success', 'not_modified'].includes(download.status) ?
-      download.finishedAt : null,
-    periodic.lastSuccessfulProviderKey === key ? periodic.lastSuccessfulUpdateAt : null,
+    matchesReceipt(values, download.providerKey, download.sourceId) &&
+      ['success', 'not_modified'].includes(download.status) ? download.finishedAt : null,
+    matchesReceipt(values, periodic.lastSuccessfulProviderKey, periodic.lastSuccessfulSourceId) ?
+      periodic.lastSuccessfulUpdateAt : null,
   ].filter((value) => Number.isSafeInteger(value) && value > 0);
   return {
     source,
@@ -2349,16 +2478,23 @@ function popupRoutingDataStatus(state, effective) {
 
 }
 
-async function refreshPopupRoutingData() {
+async function refreshPopupRoutingData(expectedSourceId) {
 
   const state = await mv3State.loadState();
   const effective = await mv3Effective.current();
   const before = popupRoutingDataStatus(state, effective);
+  const target = await updateSourceId(effective ? effective.config : state);
+  if (expectedSourceId !== undefined && expectedSourceId !== target) return {status: 'CHANGED'};
   if (!before.canCheck) return {status: 'UNAVAILABLE'};
   const previousCache = effective ? effective.cookedPacCache : state.cookedPacCache;
   // The existing periodic pipeline snapshots Effective and rechecks ownership.
   // Never call applyPopupChanges/updatePac: that path can save the UI draft.
-  const result = await runPeriodicUpdate({trigger: 'manual', applyIfSafe: true});
+  const result = await runPeriodicUpdate({
+    trigger: 'manual', applyIfSafe: true, expectedSourceId: target,
+  });
+  if (result && result.error && result.error.code === 'PROVIDER_TARGET_CHANGED') {
+    return {status: 'CHANGED'};
+  }
   if (!result || result.ok !== true) {
     const code = result && result.error && result.error.code;
     if (code === 'ANTIZAPRET_COOLDOWN') return {status: 'COOLDOWN'};
@@ -2384,7 +2520,8 @@ async function popupHealth(tabUrl, state, mode, effective, forAction) {
   const active = forAction ? await mv3Effective.current().catch(() => null) : effective;
   if (!active || active.id !== health.effectiveId) return unknown;
   const classification = mv3ProxyHealth.classifyFreshness(health, {
-    candidate: mv3ProxyHealth.getCandidateSummary(active.config.pacMods),
+    candidate: mv3ProxyHealth.getCandidateSummary(
+        active.config.pacMods, mv3ProxyHealth.sanitizeHostname(tabUrl)),
     candidateRevision: state.pacModsRevision,
     sessionId: await mv3ProxyHealth.ensureSessionId().catch(() => null),
   }, {ifCheckingActive: ifProxyHealthCheckIsActive(health)});
@@ -2407,6 +2544,8 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
   const warnings = [];
   let mode = 'auto';
   let savedRoute = null;
+  const assignments = effective && target.controllable ? rcbRulePolicy.popupAssignments('chromium',
+      effective.config.pacMods, configuration.pending ? pacMods : null, target.host) : {};
   let siteRule = {
     scope: 'host',
     pattern: '',
@@ -2427,7 +2566,8 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
         Boolean(effective && covered(effective.config.pacMods));
     }
     if (effective && configuration.pending) {
-      savedRoute = pendingSiteRoute(pacMods, target.host, siteRule);
+      savedRoute = pendingSiteRoute(pacMods, target.host, siteRule,
+          effective.config.pacMods, assignments);
     }
     if (mode === 'proxy' && candidates.available === false) {
       warnings.push(NO_PROXY_CANDIDATE_MESSAGE);
@@ -2454,10 +2594,12 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
       proxyControl.rawValue.mode === 'pac_script',
   );
   const autoUpdate = getPacAutoUpdateSummary(state, effective);
-  return {
+  return Object.assign({
     configuration,
     proxyAuthBinding: includeConfiguration ? await mv3Effective.getBindingStatus() : null,
     routingData: includeConfiguration ? popupRoutingDataStatus(state, effective) : null,
+    sourceId: includeConfiguration ?
+      await updateSourceId(effective ? effective.config : state) : null,
     uiLanguage: state.uiLanguage || 'auto',
     host: target.host || '',
     controllable: target.controllable,
@@ -2506,7 +2648,7 @@ async function createPopupState(tabUrl, state, includeConfiguration = true) {
     proxyCandidates: candidates,
     quickProxies: getPopupQuickProxyState(pacMods),
     warnings,
-  };
+  }, assignments);
 
 }
 
@@ -2574,11 +2716,13 @@ function normalizePopupTabUrl(tabUrl) {
 
 }
 
-function pendingSiteRoute(mods, host, active) {
+function pendingSiteRoute(mods, host, active, activeMods,
+    assignments = rcbRulePolicy.popupAssignments('chromium', activeMods, mods, host)) {
 
   const saved = getPopupHostRuleState(mods, host);
   return saved.mode !== active.mode || saved.pattern !== active.pattern ||
-    saved.overlap !== active.overlap ? saved : null;
+    saved.overlap !== active.overlap || assignments.savedAssignment || assignments.profileRemoved ?
+    saved : null;
 
 }
 
@@ -2658,7 +2802,7 @@ function getEffectivePacUpdateSuccess(state) {
   const providerKey = state.currentPacProviderKey;
   const periodic = state.periodicUpdate || {};
   let lastSuccessfulUpdateAt =
-    periodic.lastSuccessfulProviderKey === providerKey ?
+    matchesReceipt(state, periodic.lastSuccessfulProviderKey, periodic.lastSuccessfulSourceId) ?
       periodic.lastSuccessfulUpdateAt :
       null;
   const ifCurrentCacheBelongsToFailedPeriodicRun =
@@ -2756,11 +2900,14 @@ async function runAutomaticPacUpdateIfDue(params = {}) {
     ) {
       periodicPatch.lastSuccessfulUpdateAt = success.lastSuccessfulUpdateAt;
       periodicPatch.lastSuccessfulProviderKey = success.providerKey;
+      periodicPatch.lastSuccessfulSourceId = retrievalId(providerKey, routing.pacMods,
+          routing.pacCache.providerDefinitionSha256);
     }
     const effectivePeriodic = Object.assign(
         {},
         currentState.periodicUpdate,
         periodicPatch,
+        {lastSuccessfulUpdateAt: success.lastSuccessfulUpdateAt},
     );
     if (mv3PeriodicUpdate.isUpdateDue(
         effectivePeriodic,
@@ -2845,7 +2992,7 @@ function runPeriodicUpdate(params = {}) {
       () => mv3PeriodicUpdate.runUpdate({
         trigger,
         applyIfSafe: params.applyIfSafe !== false,
-        execute: executePeriodicUpdatePipeline,
+        execute: (options) => executePeriodicUpdatePipeline(options, params.expectedSourceId),
       }),
   )
       .then(async (result) => {
@@ -2867,7 +3014,7 @@ function runPeriodicUpdate(params = {}) {
 
 }
 
-async function executePeriodicUpdatePipeline({trigger, applyIfSafe}) {
+async function executePeriodicUpdatePipeline({trigger, applyIfSafe}, expectedSourceId) {
 
   let workflow = await beginPacWorkflow({periodicRefresh: true});
   if (!workflow || isPacProxyOperationPending()) {
@@ -2907,6 +3054,21 @@ async function executePeriodicUpdatePipeline({trigger, applyIfSafe}) {
     return createPeriodicSkip('EFFECTIVE_GENERATION_UNPROVEN',
         'Apply saved settings to confirm the active generation before automatic updates.', {trigger});
   }
+  const providerKey = initialState.currentPacProviderKey;
+  const sourceId = await updateSourceId(initialState);
+  if (expectedSourceId !== undefined && expectedSourceId !== sourceId) {
+    return sourceChanged(trigger);
+  }
+  const result = await updateFromSource(initialState, effective, workflow, trigger, applyIfSafe);
+  if (mv3Providers.isCustomProviderKey(providerKey) || providerKey === 'antifilter') {
+    result.sourceId = sourceId;
+  }
+  return result;
+
+}
+
+async function updateFromSource(initialState, effective, workflow, trigger, applyIfSafe) {
+
   const providerKey = initialState.currentPacProviderKey;
   if (providerKey === 'antizapret-local') {
     return createPeriodicSkip('SOURCE_LOCAL_FILE', 'Update the local file in Settings.', {trigger, providerKey});
@@ -3278,7 +3440,7 @@ async function configurationStatus(saved = null, knownEffective = undefined) {
     const next = saved.pacMods;
     const differs = (keys) => keys.some((key) =>
       !mv3Effective.sameValue(old[key], next[key]));
-    if (differs(['exceptions', 'rules', 'whitelist'])) categories.push('siteRules');
+    if (differs(['exceptions', 'rules', 'whitelist', 'rulePolicy'])) categories.push('siteRules');
     if (differs(['ownProxies', 'localTor', 'torBrowser', 'warp']) ||
         effective.config.proxyAuth.enabled !== saved.proxyAuth.enabled) {
       categories.push('proxyConnections');
@@ -3310,9 +3472,13 @@ async function applyUnifiedConfiguration(params, sitePatch) {
   if (sitePatch && before.pendingCategories.includes('siteRules')) {
     const target = normalizePopupTabUrl(params.tabUrl);
     const effective = await mv3Effective.current();
-    if (effective && target.controllable && pendingSiteRoute((await mv3State.loadState()).pacMods,
-        target.host, getPopupHostRuleState(effective.config.pacMods, target.host))) {
-      throw configurationConflict();
+    if (effective && target.controllable) {
+      const activeMods = effective.config.pacMods;
+      const active = getPopupHostRuleState(activeMods, target.host);
+      const saved = await mv3State.loadState();
+      if (pendingSiteRoute(saved.pacMods, target.host, active, activeMods)) {
+        throw configurationConflict();
+      }
     }
   }
   if (sitePatch && (!['auto', 'proxy', 'direct'].includes(params.mode) ||
@@ -3330,10 +3496,20 @@ async function applyUnifiedConfiguration(params, sitePatch) {
         draft: sitePatch ? {siteMode: params.mode, siteScope: params.scope} : {},
       });
     } catch (error) {
-      result = {ok: false, status: 'error', error: {
-        code: ['SAVED_REVISION_CHANGED', 'SITE_RULE_OVERLAP'].includes(error.code) ? error.code : 'APPLY_FAILED',
-        message: 'The saved configuration was not applied.',
-      }, popupState: await createPopupState(params.tabUrl, await mv3State.loadState())};
+      let failure = error;
+      if (error.code === 'RULE_STORAGE_FAILED' && !(error.details && error.details.stage)) {
+        const unchanged = sitePatch &&
+          (await mv3State.loadState()).savedRevision === before.savedRevision;
+        const stage = unchanged ? 'save' : 'prepare';
+        failure = mv3Storage.writeFailure(stage, error.details && error.details.reason || 'write');
+      }
+      const recognized = ['SAVED_REVISION_CHANGED', 'SITE_RULE_OVERLAP', 'RULE_COUNT_LIMIT',
+        'RULE_BYTES_LIMIT', 'RULE_STORAGE_FAILED', 'RULE_PROFILE_REQUIRED', 'RULE_POLICY_INVALID']
+          .includes(failure.code);
+      if (!recognized) failure = createStructuredError('APPLY_FAILED', 'The saved configuration was not applied.');
+      result = Object.assign(createErrorResponse(failure), {
+        status: 'error', popupState: await createPopupState(params.tabUrl, await mv3State.loadState()),
+      });
     }
     const after = await configurationStatus();
     after.applying = false;
@@ -3363,6 +3539,11 @@ async function handleRpcMessage(message, sender) {
   try {
     const params = message.params || {};
     const invoke = async () => {
+      if (params.expectedSourceId !== undefined &&
+          ['downloadPac', 'cookPac', 'applyCookedPac'].includes(message.method) &&
+          params.expectedSourceId !== await updateSourceId(await mv3State.loadState())) {
+        return sourceChanged('manual');
+      }
       if (params.expectedRevision !== undefined && CONFIGURATION_MUTATIONS.has(message.method) &&
           params.expectedRevision !== (await mv3State.loadState()).savedRevision) {
         throw configurationConflict();
@@ -3410,7 +3591,7 @@ function createPacDownloadFailure(code, message, metadata = {}) {
     error: {
       code,
       message,
-      details: null,
+      details: metadata.details || null,
     },
   };
 
@@ -3421,6 +3602,7 @@ function createPacDownloadState(status, metadata = {}) {
   return {
     status,
     providerKey: metadata.providerKey || null,
+    sourceId: metadata.sourceId || null,
     startedAt: metadata.startedAt || null,
     finishedAt: metadata.finishedAt || null,
     httpStatus: metadata.httpStatus || null,
@@ -3722,7 +3904,6 @@ async function getProxyStatusFromState(state, cookedPacStale) {
 
 function getProxyHealthRelevance(state, options = {}) {
 
-  const candidate = mv3ProxyHealth.getCandidateSummary(state.pacMods);
   const targetOrigin = mv3ProxyHealth.sanitizeOrigin(
       state.proxyHealth && state.proxyHealth.targetOrigin,
   );
@@ -3730,6 +3911,7 @@ function getProxyHealthRelevance(state, options = {}) {
   if (targetOrigin) {
     host = new URL(targetOrigin).hostname.toLowerCase();
   }
+  const candidate = mv3ProxyHealth.getCandidateSummary(state.pacMods, host);
   const control = state.proxyControl || {};
   const relevant = Boolean(
       candidate.type &&
@@ -4002,7 +4184,7 @@ async function recordProxyHealthFailure(details) {
   const ifExplicitProxyRule = failureHost &&
     getPopupHostRuleState(state.pacMods, failureHost).mode === 'proxy';
   const candidate = ifExplicitProxyRule ?
-    mv3ProxyHealth.getCandidateSummary(state.pacMods) :
+    mv3ProxyHealth.getCandidateSummary(state.pacMods, failureHost) :
     {type: null, endpoint: '', key: ''};
   if (
     !failureOrigin ||
@@ -4025,7 +4207,7 @@ async function recordProxyHealthFailure(details) {
     const ifLatestExplicitProxyRule = failureHost &&
       getPopupHostRuleState(currentState.pacMods, failureHost).mode === 'proxy';
     latestCandidate = ifLatestExplicitProxyRule ?
-      mv3ProxyHealth.getCandidateSummary(currentState.pacMods) :
+      mv3ProxyHealth.getCandidateSummary(currentState.pacMods, failureHost) :
       {type: null, endpoint: '', key: ''};
     if (!latestCandidate.type) {
       return mv3State.ATOMIC_NO_CHANGE;
@@ -4237,7 +4419,7 @@ async function runProxyHealthCheckInternal(params, task) {
     );
   }
 
-  let candidate = mv3ProxyHealth.getCandidateSummary(state.pacMods);
+  let candidate = mv3ProxyHealth.getCandidateSummary(state.pacMods, host);
   if (!candidate.type) {
     return createProxyCheckResult(
         'inconclusive',
@@ -4292,7 +4474,7 @@ async function runProxyHealthCheckInternal(params, task) {
       };
       return mv3State.ATOMIC_NO_CHANGE;
     }
-    candidate = mv3ProxyHealth.getCandidateSummary(currentState.pacMods);
+    candidate = mv3ProxyHealth.getCandidateSummary(currentState.pacMods, host);
     if (!candidate.type) {
       startFailure = {
         code: 'NO_PROXY_CANDIDATE',
@@ -4487,10 +4669,18 @@ async function refreshProxyControlAndPersist() {
 
 }
 
-async function refreshProxyControlAndPersistWithState() {
+async function refreshProxyControlAndPersistWithState({startup = false} = {}) {
 
   const proxyControl = await mv3ProxySettings.getProxyControlState();
-  const state = await mv3State.saveStatePatch({proxyControl});
+  let state;
+  try {
+    state = await mv3State.saveStatePatch({proxyControl});
+  } catch (error) {
+    if (!startup || error.code !== 'RULE_STORAGE_FAILED') throw error;
+    // The control cache is advisory. Retry the verified read, never bypass
+    // broken references or suppress a required Clear or generation write.
+    state = Object.assign({}, await mv3State.loadState(), {proxyControl});
+  }
   return {
     proxyControl: state.proxyControl,
     state,
@@ -4536,7 +4726,8 @@ async function handleProxySettingsChanged() {
 
 async function handlePacOperationResult(result, fallbackMessage) {
 
-  if (result && result.error && result.error.code === 'ANTIZAPRET_COOLDOWN') return result;
+  if (result && result.error &&
+      ['ANTIZAPRET_COOLDOWN', 'PROVIDER_TARGET_CHANGED'].includes(result.error.code)) return result;
   if (result && result.ok === false && result.status !== 'stale') {
     const error = result.error || {};
     await notifyErrorIfEnabled(
@@ -4551,6 +4742,7 @@ async function handlePacOperationResult(result, fallbackMessage) {
 
 async function handleProxyOperationResult(result, fallbackMessage) {
 
+  if (result && result.error && result.error.code === 'PROVIDER_TARGET_CHANGED') return result;
   if (result && result.ok === false && result.status !== 'stale') {
     const error = result.error || {};
     await notifyErrorIfEnabled(
@@ -4679,7 +4871,7 @@ async function applyCookedPacAndPersist(
 
 async function applyCookedPacAndPersistForOperation(params, operation) {
   if (params.expectedEffectiveId !== undefined &&
-      (await configurationStatus()).effectiveId !== params.expectedEffectiveId) {
+      await mv3Effective.currentId() !== params.expectedEffectiveId) {
     return createPacApplyStaleResult();
   }
 
@@ -4695,6 +4887,10 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
     return createPacApplyStaleResult();
   }
   const providerKey = state.currentPacProviderKey;
+  if (params.expectedSourceId !== undefined &&
+      params.expectedSourceId !== await updateSourceId(state)) {
+    return sourceChanged('manual');
+  }
   if (params.expectedRevision !== undefined && params.expectedRevision !== state.savedRevision) {
     return createPacApplyStaleResult();
   }
@@ -4795,6 +4991,7 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
   const fingerprint = createPacApplyFingerprint(state);
   let latestProxyControl = control;
   let candidate = null;
+  let nativeSetCompleted = false;
 
   try {
     const cookedArtifact = await mv3PacArtifacts.getCookedPacArtifact({
@@ -4822,6 +5019,7 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
       },
       ifCurrent: () => ifPacApplyOperationIsFresh(operation),
     });
+    nativeSetCompleted = true;
     if (!ifPacApplyOperationIsFresh(operation)) {
       return createPacApplyStaleResult();
     }
@@ -4842,6 +5040,7 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
       );
     }
     await mv3Effective.commit(candidate, refreshId);
+    failureNotice.reset();
     const appliedState = await savePacWorkflowStatePatch(operation.workflow, {
       proxyApply: createProxyApplyState('applied', {
         providerKey,
@@ -4883,6 +5082,13 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
     ) {
       return createPacApplyStaleResult();
     }
+    if (err && err.code === 'RULE_STORAGE_FAILED') {
+      if (nativeSetCompleted) await mv3Effective.recover().catch(() => null);
+      const failure = mv3Storage.writeFailure(nativeSetCompleted ? 'recovery' : 'prepare',
+          err.details && err.details.reason || 'write');
+      return createProxyFailure(failure.code, failure.message, {details: failure.details,
+        providerKey, cookedPacSha256: cache.cookedPacSha256});
+    }
     const error = normalizeProxyError(
         err,
         'PROXY_SET_FAILED',
@@ -4902,6 +5108,9 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
         error,
         warnings,
       }),
+    }).catch((writeError) => {
+      if (writeError.code !== 'RULE_STORAGE_FAILED') throw writeError;
+      return {proxyApply: null};
     });
     if (!failedState) {
       return createPacApplyStaleResult();
@@ -5105,6 +5314,7 @@ async function createProxyClearSuccess(
     return createProxyClearStaleResult(saved.state);
   }
   await mv3Effective.completeClear(proxyControl.levelOfControl);
+  failureNotice.reset();
   return {
     ok: true,
     status: 'cleared',
@@ -5245,6 +5455,8 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
   const providerKey = params.providerKey === undefined ?
     state.currentPacProviderKey :
     params.providerKey;
+  if (params.expectedSourceId !== undefined && (providerKey !== state.currentPacProviderKey ||
+      params.expectedSourceId !== await updateSourceId(state))) return sourceChanged('manual');
   if (providerKey === 'antizapret-local') {
     const cache = state.localAntizapretCache;
     if (!cache || !cache.artifactRef || cache.providerKey !== providerKey) {
@@ -5297,6 +5509,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
   }
 
   const providerDefinitionSha256 = await mv3Hash.sha256Hex(getProviderDefinition(provider));
+  const sourceId = retrievalId(providerKey, provider, providerDefinitionSha256);
   const matchingCache = ifPacCacheMatchesProvider(
       state.pacCache, provider, providerDefinitionSha256);
   const cacheForHeaders = !params.force && matchingCache ? state.pacCache : null;
@@ -5403,11 +5616,12 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
           return createPacApplyStaleResult();
         }
       }
-    } catch (_err) {
+    } catch (error) {
+      const storageFailure = mv3Storage.isQuotaError(error) ? mv3Storage.writeFailure('prepare', 'quota') : null;
       const failure = createPacDownloadFailure(
-          'PAC_ARTIFACT_STORE_FAILED',
-          'Failed to store raw PAC artifact.',
-          {providerKey},
+          storageFailure ? storageFailure.code : 'PAC_ARTIFACT_STORE_FAILED',
+          storageFailure ? storageFailure.message : 'Failed to store raw PAC artifact.',
+          {providerKey, details: storageFailure && storageFailure.details},
       );
       const nextState = await savePacWorkflowStatePatch(currentWorkflow, {
         pacDownload: createPacDownloadState(
@@ -5436,6 +5650,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
       pacDownload: createPacDownloadState(
           'success',
           Object.assign({}, result, {
+            sourceId,
             startedAt: Math.min(startedAt, finishedAt),
             finishedAt,
           }),
@@ -5461,6 +5676,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
       pacDownload: createPacDownloadState(
           'not_modified',
           Object.assign({}, result, {
+            sourceId,
             startedAt,
             finishedAt,
           }),
@@ -5509,6 +5725,8 @@ async function cookPacAndPersist(params = {}, workflow = null) {
   const providerKey = params.providerKey === undefined ?
     state.currentPacProviderKey :
     params.providerKey;
+  if (params.expectedSourceId !== undefined && (providerKey !== state.currentPacProviderKey ||
+      params.expectedSourceId !== await updateSourceId(state))) return sourceChanged('manual');
   if (!providerKey) {
     const failure = createPacCookFailure(
         'PROVIDER_NOT_SELECTED',
@@ -5720,7 +5938,7 @@ async function cookPacAndPersist(params = {}, workflow = null) {
       }
     } catch (err) {
       const error = normalizeProxyError(
-          err,
+          mv3Storage.isQuotaError(err) ? mv3Storage.writeFailure('prepare', 'quota') : err,
           'PAC_ARTIFACT_STORE_FAILED',
           'Failed to store cooked PAC artifact.',
       );

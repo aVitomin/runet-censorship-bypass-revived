@@ -1,5 +1,7 @@
 'use strict';
 
+/* global rcbRulePolicy */
+
 /* global mv3WarpProxy */
 
 (function(exports) {
@@ -388,7 +390,43 @@
           false,
       ),
       noDirect: normalizeBoolean(source.noDirect, false),
-    }, source.useRulistFallback === true ? {useRulistFallback: true} : {});
+    }, source.useRulistFallback === true ? {useRulistFallback: true} : {},
+    Object.prototype.hasOwnProperty.call(source, 'rulePolicy') ? {rulePolicy: source.rulePolicy} : {});
+
+  }
+
+  function withCanonicalRulePolicy(mods) {
+
+    if (!Object.prototype.hasOwnProperty.call(mods, 'rulePolicy')) return mods;
+    const policy = rcbRulePolicy.canonical('chromium', mods);
+    const result = Object.assign({}, mods);
+    if (!policy || !policy.profiles.length && !policy.assignments.length && !policy.groups.length) {
+      delete result.rulePolicy;
+      return result;
+    }
+
+    // Chromium exposes only the auth challenger host and port. Refuse a
+    // profile that could receive credentials from a different connection
+    // sharing that address, even when their proxy types differ.
+    const authenticated = new Map();
+    const address = (proxy) => proxy.host.replace(/\.+$/u, '').replace(/^\[|\]$/g, '')
+        .toLowerCase() + ':' + proxy.port;
+    for (const proxy of mods.ownProxies) {
+      if (!proxy.enabled || !(proxy.username || proxy.password)) continue;
+      const key = address(proxy);
+      const peers = authenticated.get(key) || [];
+      peers.push(proxy);
+      authenticated.set(key, peers);
+    }
+    for (const profile of policy.profiles) {
+      const peers = authenticated.get(address(profile)) || [];
+      if (peers.some((proxy) => profile.kind !== 'own' || !rcbRulePolicy.sameEndpoint(profile, proxy))) {
+        throw Object.assign(new Error('The selected proxy has an ambiguous authentication address.'),
+            {code: 'RULE_PROFILE_REQUIRED'});
+      }
+    }
+    result.rulePolicy = policy;
+    return result;
 
   }
 
@@ -913,9 +951,12 @@
       });
     });
     assertDuplicateCredentialOrder(credentialSources, currentOwnProxies);
-    return normalizePacMods(Object.assign({}, requested, {
-      ownProxies: restoredOwnProxies,
-    }));
+    const candidate = Object.assign({}, requested, {ownProxies: restoredOwnProxies});
+    if (!Object.prototype.hasOwnProperty.call(requested, 'rulePolicy') &&
+        currentPacMods && currentPacMods.rulePolicy) {
+      candidate.rulePolicy = currentPacMods.rulePolicy;
+    }
+    return withCanonicalRulePolicy(normalizePacMods(candidate));
 
   }
 
@@ -1019,6 +1060,7 @@
     DEFAULT_PAC_MODS,
     REDACTED_PASSWORD,
     normalizePacMods,
+    withCanonicalRulePolicy,
     normalizeOwnProxy,
     parseProxyString,
     proxyEntryToPacString,

@@ -12,7 +12,13 @@
     root.mv3RoutingContract;
   const datasetRuntime = typeof module === 'object' && module.exports ?
     require('./dataset-runtime') : root.rucbFirefoxDatasetRuntime;
-  const api = factory(productConfig, productionProvider, routing, datasetRuntime);
+  const ruleBudget = typeof module === 'object' && module.exports ?
+    require('../../shared/rule-budget') : root.rcbRuleBudget;
+  const rulePolicy = typeof module === 'object' && module.exports ?
+    require('../../shared/rule-policy') : root.rcbRulePolicy;
+  const api = factory(
+      productConfig, productionProvider, routing, datasetRuntime, ruleBudget, rulePolicy,
+  );
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
@@ -20,7 +26,7 @@
   root.rucbFirefoxSettingsControl = api;
 
 })(typeof globalThis === 'object' ? globalThis : this,
-    function(ProductConfig, ProductionProvider, Routing, DatasetRuntime) {
+    function(ProductConfig, ProductionProvider, Routing, DatasetRuntime, RuleBudget, RulePolicy) {
 
       const SCHEMA_VERSION = 1;
       const COMMIT_SCHEMA_VERSION = 1;
@@ -106,6 +112,11 @@
         ANTIZAPRET_PREPARATION_REQUIRED: 'ANTIZAPRET_PREPARATION_REQUIRED',
         ANTIFILTER_PROXY_REQUIRED: 'ANTIFILTER_PROXY_REQUIRED',
         ANTIZAPRET_PROXY_REQUIRED: 'ANTIZAPRET_PROXY_REQUIRED',
+        RULE_COUNT_LIMIT: 'RULE_COUNT_LIMIT',
+        RULE_BYTES_LIMIT: 'RULE_BYTES_LIMIT',
+        RULE_POLICY_INVALID: 'RULE_POLICY_INVALID',
+        RULE_PROFILE_REQUIRED: 'RULE_PROFILE_REQUIRED',
+        RULE_STORAGE_FAILED: 'RULE_STORAGE_FAILED',
         SETTINGS_MALFORMED: 'SETTINGS_MALFORMED',
         SETTINGS_MUTATION_REQUIRES_OFF: 'SETTINGS_MUTATION_REQUIRES_OFF',
         SETTINGS_REVISION_CONFLICT: 'SETTINGS_REVISION_CONFLICT',
@@ -114,6 +125,7 @@
         SETTINGS_TRANSACTION_INCOMPLETE: 'SETTINGS_TRANSACTION_INCOMPLETE',
         SETTINGS_VERSION_UNSUPPORTED: 'SETTINGS_VERSION_UNSUPPORTED',
       });
+      const RULE_POLICY_ERRORS = [ERRORS.RULE_POLICY_INVALID, ERRORS.RULE_PROFILE_REQUIRED];
 
       function settingsError(code, options) {
 
@@ -135,9 +147,11 @@
 
       }
 
-      function clone(value) {
+      function cloneSettings(value) {
 
-        return JSON.parse(JSON.stringify(value));
+        const clone = JSON.parse(JSON.stringify(Object.assign({}, value, {rules: null})));
+        clone.rules = Object.fromEntries(RULE_KEYS.map((key) => [key, value.rules[key].slice()]));
+        return clone;
 
       }
 
@@ -148,6 +162,20 @@
           left.configurationKey === right.configurationKey &&
           left.configurationVersion === right.configurationVersion &&
           left.configurationSha256 === right.configurationSha256);
+
+      }
+
+      function sameCanonicalRoutingConfig(left, right) {
+
+        for (const key of RULE_KEYS) {
+          const a = left.rules[key];
+          const b = right.rules[key];
+          if (a.length !== b.length || a.findIndex((rule, index) => rule !== b[index]) !== -1) {
+            return false;
+          }
+        }
+        return JSON.stringify(Object.assign({}, left, {rules: null, rulePolicy: null})) ===
+          JSON.stringify(Object.assign({}, right, {rules: null, rulePolicy: null}));
 
       }
 
@@ -173,9 +201,14 @@
           throw settingsError(ERRORS.SETTINGS_MALFORMED);
         }
         const result = {};
+        let count = 0;
         for (const key of RULE_KEYS) {
           if (!Array.isArray(value[key])) {
             throw settingsError(ERRORS.SETTINGS_MALFORMED);
+          }
+          count += value[key].length;
+          if (count > ProductConfig.MAX_STORED_RULES) {
+            throw settingsError(storedOnly ? ERRORS.SETTINGS_MALFORMED : ERRORS.RULE_COUNT_LIMIT);
           }
           result[key] = value[key].map((pattern) =>
             canonicalPattern(pattern, storedOnly));
@@ -334,7 +367,9 @@
         if (!Object.prototype.hasOwnProperty.call(value, 'source')) {
           value = Object.assign({source: 'anticensority'}, value);
         }
-        if (!hasExactKeys(value, SETTINGS_KEYS) ||
+        const hasPolicy = Object.hasOwn(value, 'rulePolicy');
+        const keys = hasPolicy ? [...SETTINGS_KEYS, 'rulePolicy'] : SETTINGS_KEYS;
+        if (!hasExactKeys(value, keys) ||
             !['anticensority', 'manual', 'antifilter', 'antizapret-local'].includes(value.source) ||
             !Array.isArray(value.ownProxies) ||
             value.ownProxies.length > MAX_PUBLIC_PROXIES) {
@@ -353,7 +388,7 @@
         if (new Set(identifiers).size !== identifiers.length) {
           throw settingsError(ERRORS.SETTINGS_MALFORMED);
         }
-        return Object.freeze({
+        const canonical = {
           schemaVersion: SCHEMA_VERSION,
           source: value.source,
           rules: canonicalRules(value.rules, storedOnly),
@@ -362,7 +397,13 @@
           torBrowser,
           warp,
           flags: canonicalFlags(value.flags),
-        });
+        };
+        if (hasPolicy) {
+          canonical.rulePolicy = value.rulePolicy;
+          canonical.rulePolicy = RulePolicy.canonical('firefox', canonical);
+          if (!canonical.rulePolicy) throw settingsError(ERRORS.RULE_POLICY_INVALID);
+        }
+        return Object.freeze(canonical);
 
       }
 
@@ -518,12 +559,14 @@
           providerFallback: base.providerFallback,
           rules: settings.rules,
         };
+        if (Object.hasOwn(settings, 'rulePolicy')) routingConfig.rulePolicy = settings.rulePolicy;
         let canonicalRoutingConfig;
         try {
           canonicalRoutingConfig = ProductConfig.canonicalRoutingConfig(
               routingConfig,
           ).value;
         } catch (error) {
+          if (error && RULE_POLICY_ERRORS.includes(error.code)) throw error;
           throw settingsError(ERRORS.SETTINGS_MALFORMED, {cause: error});
         }
         return Object.freeze({
@@ -536,7 +579,7 @@
 
       function createDefaultSettings() {
 
-        return clone(canonicalSettings({
+        return cloneSettings(canonicalSettings({
           schemaVersion: SCHEMA_VERSION,
           source: 'anticensority',
           rules: {direct: [], proxy: [], whitelist: []},
@@ -701,7 +744,8 @@
           let verified;
           try {
             verified = await ProductConfig.verifyProductConfig(rawConfig, sha256);
-          } catch (_error) {
+          } catch (error) {
+            if (error && RULE_POLICY_ERRORS.includes(error.code)) throw error;
             throw settingsError(ERRORS.SETTINGS_STATE_UNAVAILABLE);
           }
           const config = verified.config;
@@ -758,20 +802,20 @@
                 config.routingDescriptor)) {
               throw settingsError(ERRORS.SETTINGS_STATE_UNAVAILABLE);
             }
+            if (JSON.stringify(commit.settings.rulePolicy) !==
+                JSON.stringify(config.routingConfig.rulePolicy)) {
+              throw settingsError(ERRORS.RULE_POLICY_INVALID);
+            }
             const rebuilt = buildRoutingSnapshot(commit.settings, {
               settings: commit.settings,
               credentials,
             });
-            const expected = await ProductConfig.createProductConfig({
-              configurationKey: ProductionProvider.CONFIGURATION_KEY,
-              configurationVersion: `settings-${commit.revision}`,
-              datasetIdentity: config.datasetIdentity,
-              providerKey: config.providerKey,
-              routingConfig: rebuilt.routingConfig,
-              sha256,
-            });
-            if (!sameDescriptor(expected.routingDescriptor,
-                config.routingDescriptor)) {
+            // The stored routing digest is already verified. Compare the
+            // rebuilt canonical routing directly with those exact inputs.
+            const descriptor = config.routingDescriptor;
+            if (descriptor.configurationKey !== ProductionProvider.CONFIGURATION_KEY ||
+                descriptor.configurationVersion !== `settings-${commit.revision}` ||
+                !sameCanonicalRoutingConfig(rebuilt.routingConfig, config.routingConfig)) {
               throw settingsError(ERRORS.SETTINGS_STATE_UNAVAILABLE);
             }
             if (rebuilt.credentials.length !== credentials.size ||
@@ -829,7 +873,7 @@
           });
           return Object.freeze({
             revision: current.commit.revision,
-            settings: clone(current.commit.settings),
+            settings: cloneSettings(current.commit.settings),
           });
 
         }
@@ -872,17 +916,8 @@
               !Number.isSafeInteger(expectedRevision + 1)) {
             throw settingsError(ERRORS.SETTINGS_REVISION_CONFLICT);
           }
-          // A legacy ON record must be pinned before Saved can overwrite the
-          // only provable configuration/credential snapshot for recovery.
-          try {
-            await ProductConfig.preserveLegacyEffective({
-              storageArea,
-              sha256,
-              createDatasetStore: () => ({loadVerifications: datasetIdentityAvailable}),
-            });
-          } catch (_error) {
-            throw settingsError(ERRORS.SETTINGS_STATE_UNAVAILABLE);
-          }
+          const issue = RuleBudget.issue('firefox', settings, current.commit.settings);
+          if (issue) throw settingsError(issue);
           const nextRevision = expectedRevision + 1;
           const built = buildRoutingSnapshot(settings, {
             settings: current.commit.settings,
@@ -934,30 +969,47 @@
             routingDescriptor: config.routingDescriptor,
             settings: built.settings,
           };
+          const records = {
+            [ProductConfig.CONFIG_STORAGE_KEY]: config,
+            [ProductConfig.CREDENTIALS_STORAGE_KEY]: credentialConfig,
+            [ProductConfig.SETTINGS_COMMIT_STORAGE_KEY]: commit,
+          };
+          const mutation = {schemaVersion: MUTATION_SCHEMA_VERSION, status: 'WRITING'};
+          if (expectedRevision === 0) {
+            mutation.schemaVersion = INITIAL_MUTATION_SCHEMA_VERSION;
+            mutation.initialTupleSha256 = await initialTupleSha256(current.config,
+                current.stored[ProductConfig.CREDENTIALS_STORAGE_KEY] !== undefined);
+          }
+          // A legacy ON record must be pinned before Saved can overwrite the
+          // only provable configuration/credential snapshot for recovery.
           try {
-            const mutation = {schemaVersion: MUTATION_SCHEMA_VERSION, status: 'WRITING'};
-            if (expectedRevision === 0) {
-              mutation.schemaVersion = INITIAL_MUTATION_SCHEMA_VERSION;
-              mutation.initialTupleSha256 = await initialTupleSha256(current.config,
-                  current.stored[ProductConfig.CREDENTIALS_STORAGE_KEY] !== undefined);
-            }
+            await ProductConfig.checkSettingsCapacity(
+                storageArea, records, mutation, current.commit.settings,
+            );
+            await ProductConfig.preserveLegacyEffective({
+              storageArea,
+              sha256,
+              createDatasetStore: () => ({loadVerifications: datasetIdentityAvailable}),
+            });
+          } catch (error) {
+            throw settingsError(ProductConfig.isStorageQuotaError(error) ?
+              ERRORS.RULE_STORAGE_FAILED : ERRORS.SETTINGS_STATE_UNAVAILABLE);
+          }
+          try {
             await storageArea.set({
               [ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY]: mutation,
             });
-            await storageArea.set({
-              [ProductConfig.CONFIG_STORAGE_KEY]: config,
-              [ProductConfig.CREDENTIALS_STORAGE_KEY]: credentialConfig,
-              [ProductConfig.SETTINGS_COMMIT_STORAGE_KEY]: commit,
-            });
+            await storageArea.set(records);
             await storageArea.remove(
                 ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY,
             );
-          } catch (_error) {
-            throw settingsError(ERRORS.SETTINGS_STORAGE_FAILED);
+          } catch (error) {
+            throw settingsError(ProductConfig.isStorageQuotaError(error) ?
+              ERRORS.RULE_STORAGE_FAILED : ERRORS.SETTINGS_STORAGE_FAILED);
           }
           return Object.freeze({
             revision: nextRevision,
-            settings: clone(built.settings),
+            settings: cloneSettings(built.settings),
           });
 
         }

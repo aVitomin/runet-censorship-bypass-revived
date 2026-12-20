@@ -95,9 +95,19 @@
 
   }
 
-  function getCandidateSummary(pacMods) {
+  function getCandidateSummary(pacMods, host) {
 
     const normalized = mv3PacMods.normalizePacMods(pacMods);
+    const profile = host && normalized.rulePolicy &&
+      exports.rcbRulePolicy.effectiveProfile('chromium', normalized, host);
+    if (profile) {
+      return createCandidateSummary({
+        type: profile.kind === 'own' ? 'ownProxy' : profile.kind,
+        proxyType: profile.type === 'HTTP' ? 'PROXY' : profile.type,
+        host: profile.host,
+        port: profile.port,
+      });
+    }
     const ownProxy = normalized.ownProxies.find((proxy) =>
       proxy.enabled !== false && proxy.host && proxy.port,
     );

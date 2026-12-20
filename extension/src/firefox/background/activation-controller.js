@@ -9,7 +9,9 @@
     require('./off-state') : root.rucbFirefoxOffState;
   const proxyControl = typeof module === 'object' && module.exports ?
     require('./proxy-control') : root.rucbFirefoxProxyControl;
-  const api = factory(datasetRuntime, offState, proxyControl);
+  const productConfig = typeof module === 'object' && module.exports ?
+    require('./product-config') : root.rucbFirefoxProductConfig;
+  const api = factory(datasetRuntime, offState, proxyControl, productConfig);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
@@ -17,7 +19,7 @@
   root.rucbFirefoxActivationController = api;
 
 })(typeof globalThis === 'object' ? globalThis : this,
-    function(DatasetRuntime, OffState, ProxyControl) {
+    function(DatasetRuntime, OffState, ProxyControl, ProductConfig) {
 
       const PREPARED_KEYS = Object.freeze([
         'datasetIdentity',
@@ -86,6 +88,8 @@
         'PRODUCT_CONFIG_STORAGE_UNAVAILABLE',
         'PRODUCT_CONFIG_VERSION_UNSUPPORTED',
         'REQUIRED_CREDENTIAL_MISSING',
+        'RULE_POLICY_INVALID',
+        'RULE_PROFILE_REQUIRED',
         'ROUTING_CONFIG_TOO_LARGE',
         'EFFECTIVE_CONFIG_UNAVAILABLE',
       ]);
@@ -537,8 +541,10 @@
               datasetIdentity: prepared.datasetIdentity,
               routingDescriptor: prepared.routingDescriptor,
             });
-          } catch (_error) {
-            return null;
+          } catch (error) {
+            const code = ProductConfig.isStorageQuotaError(error) ?
+              ProductConfig.ERRORS.RULE_STORAGE_FAILED : ERRORS.DURABLE_ON_PERSIST_FAILED;
+            throw Object.assign(new Error(code), {code});
           }
 
         }
@@ -613,11 +619,11 @@
             if (pendingFloor.lost) {
               return rejectFloorAccess(durableState, ERRORS.CONTROL_LOSS);
             }
-            const persistedOn = await persistOn(prepared, acquiredFloor);
-            if (!persistedOn) {
-              return rollback(ERRORS.DURABLE_ON_PERSIST_FAILED);
+            try {
+              durableState = await persistOn(prepared, acquiredFloor);
+            } catch (error) {
+              return rollback(error.code);
             }
-            durableState = persistedOn;
             if (afterDurableOnPersisted) {
               await afterDurableOnPersisted();
             }
@@ -695,6 +701,7 @@
           }
 
           let writing = false;
+          let committed = false;
           try {
             const access = await checkPromotionAccess();
             if (!access.ok) return access;
@@ -710,7 +717,7 @@
             // point; a restart selects exactly its retained generation.
             writing = true;
             const nextState = await persistOn(prepared, previousState.floorIdentity);
-            if (!nextState) throw new Error(ERRORS.DURABLE_ON_PERSIST_FAILED);
+            committed = true;
             if (prepared.checkSavedRevision) await prepared.checkSavedRevision();
             const finalAccess = await checkPromotionAccess();
             if (!finalAccess.ok) return finalAccess;
@@ -727,6 +734,20 @@
                 RECOVERY_STATUS.ACTIVE);
             return {ok: true, status: RESULTS.ACTIVE, dataset: exactRuntime.selected};
           } catch (error) {
+            if (writing && !committed && ProductConfig.isStorageQuotaError(error)) {
+              // A failed reply alone cannot prove that the old ON record survived.
+              let stored;
+              try {
+                stored = (await storageArea.get(OffState.STORAGE_KEY))[OffState.STORAGE_KEY];
+              } catch (_error) {
+                // Fall through to the existing fail-closed recovery path.
+              }
+              if (OffState.isCanonicalOnState(stored) &&
+                  JSON.stringify(stored) === JSON.stringify(previousState)) {
+                const access = await checkPromotionAccess();
+                return access.ok ? errorResult(ProductConfig.ERRORS.RULE_STORAGE_FAILED) : access;
+              }
+            }
             if (writing) {
               clearEphemeralState();
               setUnavailable(ERRORS.DURABLE_ON_PERSIST_FAILED);
@@ -763,9 +784,7 @@
               throw new Error(ERRORS.DATASET_NOT_READY);
             }
             targetWriteAttempted = true;
-            const nextState = await persistOn(prepared, floor);
-            if (!nextState) throw new Error(ERRORS.DURABLE_ON_PERSIST_FAILED);
-            durableState = nextState;
+            durableState = await persistOn(prepared, floor);
             const finalError = floorAccessError(await readFloorAccess(floor));
             if (finalError) throw new Error(finalError);
             if (exactRuntime.runtime.getState() !== DatasetRuntime.STATES.READY) {

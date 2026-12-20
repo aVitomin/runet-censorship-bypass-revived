@@ -491,7 +491,8 @@ function getDownloadPacAndPersist() {
     const line = SERVICE_WORKER_SOURCE.lastIndexOf('\n', start) + 1;
     return SERVICE_WORKER_SOURCE.slice(line, end + 2);
   };
-  const helpers = ['getProviderDefinition', 'ifPacCacheMatchesProvider',
+  const helpers = ['getProviderDefinition', 'retrievalId', 'updateSourceId',
+    'sourceChanged', 'createPeriodicSkip', 'ifPacCacheMatchesProvider',
     'loadVerifiedRawPacArtifact', 'downloadPacAndPersist'].map(workerFunction).join('\n');
   return Vm.runInThisContext(`(() => { ${helpers}\nreturn downloadPacAndPersist; })()`);
 

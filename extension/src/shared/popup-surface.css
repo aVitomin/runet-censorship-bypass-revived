@@ -322,6 +322,23 @@ h1, h2, h3, p, dl, dd, fieldset {
 .resource-action:enabled::after { content: "↗"; font-size: 15px; }
 .panel-tools .resource-action:disabled { display: none; }
 
+.popup-route-explanation {
+  font-size: 13px;
+  color: var(--ui-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.popup-route-explanation summary {
+  width: fit-content;
+  min-height: 28px;
+  line-height: 28px;
+  cursor: pointer;
+}
+
+.popup-route-explanation > p { margin: 0 0 6px; }
+
+.popup-route-explanation > a { color: var(--ui-color-accent); }
+
 .details-body, .daily-details-content {
   display: grid;
   gap: 12px;

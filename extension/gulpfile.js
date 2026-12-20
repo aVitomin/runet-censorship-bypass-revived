@@ -78,6 +78,9 @@ const sharedIconSrc = './src/assets/icons/**/*';
 const sharedUiSrc = ['./src/shared/ui-theme.js', './src/shared/ui-theme.css',
   './src/shared/site-resources.js', './src/shared/site-resources-ui.js', './src/shared/site-resources.css',
   './src/shared/routing-data-status.js', './src/shared/routing-data-status.css',
+  './src/shared/rule-actions.js',
+  './src/shared/profile-editor.js',
+  './src/shared/site-rule-list.js', './src/shared/site-rule-list.css',
   './src/shared/options-setup.css', './src/shared/popup-surface.css'];
 const firefoxRuntimeSrc = [
   './src/firefox/manifest.json',
@@ -127,6 +130,9 @@ const firefoxCommonSrc = [
   './src/shared/domain-candidate-store.js',
   './src/shared/configuration-transfer.js',
   './src/shared/configuration-transfer-ui.js',
+  './src/shared/rule-policy.js',
+  './src/shared/rule-store.js',
+  './src/shared/rule-budget.js',
   './src/shared/routing-contract.js',
   './src/shared/provider-dataset.js',
   './src/shared/provider-dataset-state.js',
@@ -181,6 +187,9 @@ const copyChromiumIcons = function(cb) {
 const copyChromiumTransfer = function(cb) {
 
   gulp.src([
+    './src/shared/rule-policy.js',
+    './src/shared/rule-store.js',
+    './src/shared/rule-budget.js',
     './src/shared/routing-contract.js',
     './src/shared/domain-block-codec.js',
     './src/shared/domain-source-policy.js',

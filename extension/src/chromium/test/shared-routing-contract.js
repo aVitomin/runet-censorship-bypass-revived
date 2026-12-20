@@ -815,6 +815,28 @@ Mocha.describe('browser-neutral routing contract', function() {
     });
   });
 
+  Mocha.it('matches frozen Firefox rule buckets like their mutable equivalents at scale', function() {
+    const names = Array.from({length: 20000}, (_, i) => 's' + i + '.example');
+    const input = coreInput({host: 's0.example', providerResult: PROVIDER_PROXY,
+      providerSource: 'PROVIDER_DEFAULT', pacMods: {ownProxies: [ownProxy()]}});
+    const rules = {proxy: names.concat(['*.family.example', '*legacy.test', '*']),
+      direct: ['direct.family.example'], whitelist: names.concat(['*.permit.test', '*'])};
+    const frozen = Object.fromEntries(Object.entries(rules).map(([k, v]) =>
+      [k, Object.freeze(v.slice())]));
+    for (const hostname of ['s0.example', 's19999.example', 'inner.s1.example', 'notfamily.example',
+      'family.example', 'child.family.example', 'direct.family.example', 'a-legacy.test',
+      'permit.test', 'child.permit.test', 'unrelated.example']) {
+      const expected = Routing.decideRoute(Object.assign({}, input, {rules, hostname}));
+      const actual = Routing.decideRoute(Object.assign({}, input, {rules: frozen, hostname}));
+      Chai.expect(actual, hostname).to.deep.equal(expected);
+    }
+    rules.proxy[0] = 'changed.example';
+    Chai.expect(Routing.decideRoute(Object.assign({}, input, {rules})).source)
+        .not.to.equal(Routing.SOURCES.EXPLICIT_PROXY);
+    Chai.expect(Routing.decideRoute(Object.assign({}, input, {rules: frozen})).source)
+        .to.equal(Routing.SOURCES.EXPLICIT_PROXY);
+  });
+
   Mocha.it('fails closed when a candidate contains credential fields', function() {
 
     const decision = Routing.decideRoute({

@@ -450,6 +450,7 @@
         patch.lastSuccessfulUpdateAt =
           result && result.successfulUpdateAt || finishedAt;
         patch.lastSuccessfulProviderKey = providerKey || null;
+        patch.lastSuccessfulSourceId = result.sourceId || null;
         patch.lastFailureAt = null;
         patch.lastFailureCode = null;
         patch.lastError = null;

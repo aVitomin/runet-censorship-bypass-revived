@@ -3,6 +3,7 @@
 const Assert = require('node:assert/strict');
 const Vm = require('node:vm');
 const Format = require('../../shared/configuration-transfer');
+const Policy = require('../../shared/rule-policy');
 const Ui = require('../../shared/configuration-transfer-ui');
 const Firefox = require('../../firefox/background/configuration-transfer');
 const FirefoxSettings = require('../../firefox/background/settings-control');
@@ -13,6 +14,35 @@ const metadata = {exportedAt: '2026-09-20T00:00:00.000Z', browser: {family: 'fir
 const portable = () => Firefox.fromSettings(FirefoxSettings.createDefaultSettings());
 const file = (config = portable()) => Format.create(config, metadata);
 const copy = (value) => JSON.parse(JSON.stringify(value));
+
+function policySettings() {
+  const settings = FirefoxSettings.createDefaultSettings();
+  settings.source = 'manual';
+  settings.rules.proxy = ['*.assigned.example', 'exact.assigned.example'];
+  settings.ownProxies = ['first-proxy.example', 'second-proxy.example'].map((host, index) => ({
+    id: `private-connection-${index}`, enabled: true, type: 'HTTP', host, port: 8080,
+    proxyDNS: false, failoverTimeoutSeconds: null, useAsDirectReplacement: false,
+    credentials: index ? {mode: 'NONE'} : {mode: 'KEEP', username: 'private-account'},
+  }));
+  settings.rulePolicy = {
+    profiles: settings.ownProxies.map(({type, host, port}, index) => ({
+      id: `private-profile-${index}`, name: `Private profile name ${index}`, kind: 'own', type, host, port,
+    })),
+    assignments: [
+      {pattern: '*.assigned.example', profileId: 'private-profile-0'},
+      {pattern: 'exact.assigned.example', profileId: 'private-profile-1'},
+    ],
+    groups: [
+      {id: 'private-group-0', name: 'Private group A', enabled: false,
+        profileId: 'private-profile-0', domains: ['paused.example']},
+      {id: 'private-group-1', name: 'Private group B', enabled: true,
+        profileId: 'private-profile-1', domains: ['*.group.example']},
+      {id: 'private-group-2', name: 'Private group C', enabled: true,
+        profileId: 'private-profile-0', domains: ['test.group.example']},
+    ],
+  };
+  return settings;
+}
 
 async function importChromiumCustomSource(h, urls) {
   const exported = await h.callRpc('exportConfiguration');
@@ -66,6 +96,138 @@ function findTransferNode(root, predicate) {
 }
 
 describe('Portable configuration boundary', function() {
+  it('uses v2 connection indices for profile assignments and ordered groups without local labels', async function() {
+    const settings = policySettings();
+    const exported = file(Firefox.fromSettings(settings));
+    Assert.equal(exported.schemaVersion, 2);
+    const text = Format.stringifyExport(exported);
+    Assert.doesNotMatch(text, /private-|Private profile|Private group|username|password/);
+    Assert.deepEqual(exported.configuration.rulePolicy.profiles, [0, 1]);
+    Assert.deepEqual(exported.configuration.rulePolicy.assignments, [[0, 0], [1, 1]]);
+    Assert.deepEqual(exported.configuration.rulePolicy.groups,
+        [[0, 0, ['paused.example']], [1, 1, ['*.group.example']], [0, 1, ['test.group.example']]]);
+    const h = await createRuntimeHarness();
+    const adapter = h.context.mv3ConfigurationTransfer;
+    const {patch} = adapter.toPatch(Format.parse(text).configuration);
+    const projected = adapter.fromState(Object.assign({}, h.getState(), patch));
+    const reexported = Format.parse(Format.stringifyExport(file(projected))).configuration;
+    const restored = Firefox.toSettings(reexported).settings;
+    const policy = restored.rulePolicy;
+    Assert.deepEqual(policy.profiles.map(({id, name, host}) => [id, name, host]), [
+      ['import-profile-1', 'Profile 1', 'first-proxy.example'],
+      ['import-profile-2', 'Profile 2', 'second-proxy.example'],
+    ]);
+    Assert.deepEqual(policy.assignments.map(({pattern, profileId}) => [pattern, profileId]), [
+      ['*.assigned.example', 'import-profile-1'], ['exact.assigned.example', 'import-profile-2'],
+    ]);
+    const groups = policy.groups.map(({enabled, profileId, domains}) =>
+      [enabled, profileId, domains]);
+    Assert.deepEqual(groups, [
+      [false, 'import-profile-1', ['paused.example']],
+      [true, 'import-profile-2', ['*.group.example']],
+      [true, 'import-profile-1', ['test.group.example']],
+    ]);
+    Assert.equal(Policy.choose(policy, 'exact.assigned.example', 'manual').id, 'import-profile-2');
+    Assert.equal(Policy.choose(policy, 'test.group.example', 'group').id, 'import-profile-2');
+    Assert.equal(restored.ownProxies[0].credentials.mode, 'MISSING');
+    const support = Format.create(null, metadata, {active: true}, {
+      saved: Firefox.supportSettings(settings), effective: Firefox.supportSettings(restored),
+    });
+    Assert.equal(support.configuration, null);
+    Assert.doesNotMatch(Format.stringifyExport(support), /profile|assignments|groups|example|private/i);
+  });
+
+  it('detects changed profile targets and group priority with unchanged manual rules', function() {
+    const exported = file(Firefox.fromSettings(policySettings()));
+    Assert.equal(exported.schemaVersion, 2);
+    const before = Format.parse(Format.stringifyExport(exported)).configuration;
+    const edited = copy(exported);
+    edited.configuration.proxies[0].host = 'different-proxy.example';
+    const moved = edited.configuration.rulePolicy.groups.splice(2, 1)[0];
+    edited.configuration.rulePolicy.groups.unshift(moved);
+    const after = Format.parse(Format.stringifyExport(edited)).configuration;
+    const summary = Format.preview(before, after);
+    Assert.equal(summary.rulesChanged, 0);
+    Assert.equal(summary.bindingsChanged, true);
+    Assert.equal(summary.groupsChanged, true);
+    Assert.equal(summary.profileCount, 2);
+    Assert.equal(summary.assignmentCount, 2);
+    Assert.equal(summary.groupCount, 3);
+    Assert.equal(summary.groupRuleCount, 3);
+  });
+
+  it('rejects malformed, disabled or stale policy references before import', function() {
+    const original = file(Firefox.fromSettings(policySettings()));
+    Assert.equal(original.schemaVersion, 2);
+    for (const edit of [
+      (config) => {
+        config.rulePolicy.profiles[0] = 100;
+      },
+      (config) => {
+        config.proxies[0].enabled = false;
+      },
+      (config) => {
+        config.rulePolicy.assignments[0][0] = config.routes.length;
+      },
+      (config) => {
+        config.routes[0][2] = 2;
+      },
+      (config) => {
+        config.rulePolicy.assignments[0][1] = -1;
+      },
+      (config) => {
+        config.rulePolicy.groups[0].push('private group label');
+      },
+      (config) => {
+        config.rulePolicy.groups[0][2] = [];
+      },
+      (config) => {
+        config.rulePolicy.profiles.push(0);
+      },
+    ]) {
+      const value = copy(original);
+      edit(value.configuration);
+      Assert.throws(() => Format.parse(Format.stringifyExport(value)), {code: 'TRANSFER_INVALID'});
+    }
+    const v1 = file();
+    v1.configuration.rulePolicy = original.configuration.rulePolicy;
+    Assert.throws(() => Format.parse(Format.stringifyExport(v1)), {code: 'TRANSFER_INVALID'});
+    const oversized = copy(original);
+    oversized.configuration.rulePolicy.groups[0][2] = Array(Format.MAX_RULES - 1).fill('example.com');
+    Assert.throws(() => Format.validate(oversized), {code: 'TRANSFER_LIMIT'});
+  });
+
+  it('backs up 100,000 assignments without storing a second copy of the manual rule names', function() {
+    const config = Firefox.fromSettings(policySettings());
+    const suffix = `${'a'.repeat(55)}.${'b'.repeat(24)}`;
+    const patterns = Array.from({length: 100000}, (_, index) =>
+      `r${String(index).padStart(6, '0')}.${suffix}`);
+    config.routes = patterns.map((pattern) => Format.fromPattern(pattern, 'proxy'));
+    config.rulePolicy = Object.assign({}, config.rulePolicy, {
+      assignments: patterns.map((pattern) => ({pattern, profileId: 'import-profile-1'})),
+    });
+    const exported = file(config);
+    const text = Format.stringifyExport(exported);
+    Assert.equal(exported.schemaVersion, 2);
+    Assert.ok(text.length < 11 * 1024 * 1024);
+    Assert.deepEqual(exported.configuration.rulePolicy.assignments.at(-1), [99999, 0]);
+    const restored = Format.parse(text).configuration;
+    Assert.equal(restored.rulePolicy.assignments.length, 100000);
+    Assert.equal(restored.rulePolicy.assignments.at(-1).pattern, patterns.at(-1));
+  });
+
+  it('rejects a bound WARP endpoint when Firefox cannot preserve its routing role', function() {
+    const value = file(Firefox.fromSettings(policySettings()));
+    const enabled = value.configuration.proxies[0];
+    Object.assign(enabled, {kind: 'warp', name: 'warp-21', credentialsRequired: false});
+    value.credentials.missing = [];
+    value.configuration.proxies.push(Object.assign({}, enabled, {
+      name: 'warp-22', enabled: false, host: 'disabled-warp.example',
+    }));
+    const {configuration} = Format.parse(Format.stringifyExport(value));
+    Assert.throws(() => Firefox.toSettings(configuration), {code: 'TRANSFER_POLICY_UNSUPPORTED'});
+  });
+
   it('exports a browser-neutral versioned schema with explicit scopes and no storage identities', function() {
     const config = portable();
     config.routes = [{host: 'example.com', scope: 'host', mode: 'proxy', enabled: true},
@@ -86,8 +248,62 @@ describe('Portable configuration boundary', function() {
     Assert.doesNotMatch(JSON.stringify(value), /private|password|not-exportable|secret/);
   });
 
+  it('uses portable proxy names and strips a custom PAC URL from newly created backups', function() {
+    const config = portable();
+    config.proxies[0].name = 'private connection label';
+    config.source = {kind: 'custom', urls: ['https://private.example/access-token.pac']};
+    const value = file(config);
+    Assert.equal(value.schemaVersion, 1);
+    Assert.deepEqual(value.configuration.source, {kind: 'omitted'});
+    Assert.equal(value.configuration.proxies[0].name, 'localTor-1');
+    Assert.doesNotMatch(Format.stringifyExport(value), /private|access-token/);
+  });
+
+  it('round-trips 100,000 rules and over 8 MiB of normalized names within the compact file limit', function() {
+    const config = portable();
+    const longName = (index) => `${'a'.repeat(61)}.${String(index).padStart(6, '0')}.${'b'.repeat(17)}`;
+    config.routes = Array.from({length: 99999}, (_, index) => ({
+      host: longName(index), scope: index % 2 ? 'domain' : 'host', mode: index % 2 ? 'proxy' : 'direct',
+      enabled: index % 3 !== 0,
+    }));
+    config.allowlist = [{host: longName(99999), scope: 'host', enabled: false}];
+    Assert.ok(100000 * longName(0).length > 8 * 1024 * 1024);
+    const value = file(config);
+    const text = Format.stringifyExport(value);
+    Assert.equal(value.schemaVersion, 2);
+    Assert.ok(text.length < 10 * 1024 * 1024);
+    const result = Format.parse(text).configuration;
+    Assert.deepEqual(result.routes, config.routes);
+    Assert.deepEqual(result.allowlist, config.allowlist);
+  });
+
+  it('rejects a partial compact file, out-of-range tuple values and settings beyond recovery limits', function() {
+    const value = Object.assign(file(), {schemaVersion: 2});
+    value.configuration.routes = [['one.example', 0, 2, 1]];
+    const text = Format.stringifyExport(value);
+    Assert.throws(() => Format.parse(text.slice(0, -1)), {code: 'TRANSFER_INVALID'});
+    for (const route of [
+      ['one.example', 0, 2], ['one.example', 3, 2, 1], ['one.example', 0, 3, 1],
+      ['one.example', 0, 2, '1'], ['one.example', 0, 2, 1, 'note'],
+    ]) {
+      value.configuration.routes = [route];
+      Assert.throws(() => Format.parse(Format.stringifyExport(value)), {code: 'TRANSFER_INVALID'});
+    }
+    value.configuration.routes = [];
+    value.configuration.source = {kind: 'custom', urls: ['https://private.example/source.pac']};
+    Assert.throws(() => Format.parse(Format.stringifyExport(value)), {code: 'TRANSFER_INVALID'});
+    value.configuration.source = {kind: 'none'};
+    const shortRow = ['one.example', 0, 2, 1];
+    value.configuration.routes = Array(Format.MAX_RULES).fill(shortRow);
+    value.configuration.allowlist = [['one.example', 0, 1]];
+    Assert.throws(() => Format.validate(value), {code: 'TRANSFER_LIMIT'});
+    const longName = [63, 63, 63, 61].map((length) => 'x'.repeat(length)).join('.');
+    value.configuration.routes = Array(50000).fill([longName, 0, 2, 1]);
+    Assert.throws(() => Format.validate(value), {code: 'TRANSFER_LIMIT'});
+  });
+
   it('rejects unsupported versions, oversize input and excessive nesting', function() {
-    Assert.throws(() => Format.parse(JSON.stringify(Object.assign(file(), {schemaVersion: 2}))),
+    Assert.throws(() => Format.parse(JSON.stringify(Object.assign(file(), {schemaVersion: 3}))),
         {code: 'TRANSFER_VERSION'});
     Assert.throws(() => Format.parse(' '.repeat(Format.MAX_BYTES + 1)), {code: 'TRANSFER_LIMIT'});
     let nested = {};
@@ -152,7 +368,7 @@ describe('Portable configuration boundary', function() {
         value.configuration.source = {kind: 'custom', urls: ['https://example.com/?token=secret']};
       },
       (value) => {
-        value.configuration.routes = Array(5001).fill({});
+        value.configuration.routes = Array(Format.MAX_V1_RULES + 1).fill({});
       },
       (value) => {
         value.diagnostics = {cookies: 'secret'};
@@ -187,6 +403,30 @@ describe('Portable configuration boundary', function() {
     Assert.deepEqual(imported.rules, settings.rules);
     Assert.deepEqual(imported.ownProxies.map((value) => value.host), ['first.example', 'second.example']);
     Assert.ok(imported.ownProxies.every((value) => value.credentials.mode === 'MISSING'));
+  });
+
+  it('switches to compact files by bytes and preserves large Firefox and Chromium transfers', async function() {
+    const settings = FirefoxSettings.createDefaultSettings();
+    const suffix = [63, 63, 63, 52].map((length) => 'x'.repeat(length)).join('.');
+    settings.rules.proxy = Array.from({length: 13000}, (_, index) => {
+      const host = `s${index}.${suffix}`;
+      return index % 2 ? host : `*.${host}`;
+    });
+    settings.rules.direct = ['direct.example'];
+    settings.rules.whitelist = ['*.allowed.example'];
+    const firefoxFile = file(Firefox.fromSettings(settings));
+    Assert.equal(firefoxFile.schemaVersion, 2);
+    const h = await createRuntimeHarness();
+    const patch = h.context.mv3ConfigurationTransfer.toPatch(
+        Format.parse(Format.stringifyExport(firefoxFile)).configuration,
+    ).patch;
+    const chromiumFile = file(h.context.mv3ConfigurationTransfer.fromState(
+        Object.assign({}, h.getState(), patch),
+    ));
+    Assert.equal(chromiumFile.schemaVersion, 2);
+    const chromiumConfiguration = Format.parse(Format.stringifyExport(chromiumFile)).configuration;
+    const restored = Firefox.toSettings(chromiumConfiguration);
+    Assert.deepEqual(restored.settings.rules, settings.rules);
   });
 
   it('uses the same safe source and routing flags in both browser summaries', async function() {
@@ -238,6 +478,116 @@ describe('Portable configuration boundary', function() {
 });
 
 describe('Chromium configuration transfer RPC', function() {
+  it('imports policies into Saved, omits policies from support and previews later removal by a legacy file',
+      async function() {
+        const h = await createRuntimeHarness();
+        const legacy = await h.callRpc('exportConfiguration');
+        const text = Format.stringifyExport(file(Firefox.fromSettings(policySettings())));
+        h.resetCounts();
+        const preview = await h.callRpc('previewConfigurationImport', {text});
+        Assert.equal(preview.summary.bindingsChanged, true);
+        Assert.equal(preview.summary.groupsChanged, true);
+        Assert.equal(h.getState().pacMods.rulePolicy, undefined);
+        const saved = await h.callRpc('importConfiguration',
+            {text, expectedRevision: preview.expectedRevision});
+        Assert.equal(saved.savedRevision, preview.expectedRevision + 1);
+        Assert.equal(h.getState().pacMods.rulePolicy.groups.length, 3);
+        const support = await h.callRpc('exportConfiguration', {support: true});
+        Assert.equal(support.schemaVersion, 1);
+        Assert.equal(support.configuration, null);
+        Assert.doesNotMatch(Format.stringifyExport(support), /profile|assignments|groups|example|private/i);
+        const removal = await h.callRpc('previewConfigurationImport', {text: Format.stringifyExport(legacy)});
+        Assert.equal(removal.summary.profileCount, 0);
+        Assert.equal(removal.summary.bindingsChanged, true);
+        Assert.equal(removal.summary.groupsChanged, true);
+        Assert.equal(h.counts.proxySettingsWrites, 0);
+        Assert.equal(h.counts.pacDownloads, 0);
+      });
+
+  it('rejects unsupported options for a bound connection without writing Saved', async function() {
+    const settings = policySettings();
+    settings.ownProxies[0].failoverTimeoutSeconds = 15;
+    const text = Format.stringifyExport(file(Firefox.fromSettings(settings)));
+    const h = await createRuntimeHarness();
+    const before = h.getState();
+    h.resetCounts();
+    for (const method of ['previewConfigurationImport', 'importConfiguration']) {
+      const result = await h.callRpcRaw(method, {text, expectedRevision: before.savedRevision});
+      Assert.equal(result.error.code, 'TRANSFER_POLICY_UNSUPPORTED');
+    }
+    Assert.deepEqual(h.getState(), before);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+    Assert.equal(h.counts.pacDownloads, 0);
+  });
+
+  it('exports a previously saved 25,001-rule profile as a compact settings file', async function() {
+    const h = await createRuntimeHarness();
+    const stored = h.getState();
+    const mods = stored.pacMods;
+    mods.exceptions = [];
+    mods.whitelist = [];
+    mods.rules = Array.from({length: 25001}, (_, index) => ({
+      pattern: `legacy-${index}.example`, action: 'DIRECT', enabled: true,
+    }));
+    mods.rules[20000] = {pattern: '*.scope.example', action: 'PROXY', enabled: false,
+      note: 'private transfer regression note'};
+    // Seed existing storage without going through current Saved write limits.
+    await new Promise((resolve) => h.context.chrome.storage.local.set({mv3State: stored}, resolve));
+    const saved = await h.callRpc('exportConfiguration');
+    const text = JSON.stringify(saved);
+    Assert.equal(saved.schemaVersion, 2);
+    Assert.doesNotMatch(text, /private transfer regression note/);
+    const restored = Format.parse(text).configuration;
+    Assert.equal(restored.routes.length, mods.rules.length);
+    Assert.deepEqual(restored.routes[20000], {
+      host: 'scope.example', scope: 'domain', mode: 'proxy', enabled: false,
+    });
+    Assert.equal(restored.routes.at(-1).host, 'legacy-25000.example');
+    const support = await h.callRpc('exportConfiguration', {support: true});
+    Assert.equal(support.schemaVersion, 1);
+    Assert.equal(support.configuration, null);
+    Assert.doesNotMatch(Format.stringifyExport(support), /legacy-|scope\.example/);
+  });
+
+  it('rejects incomplete compact imports without writing settings or applying routing', async function() {
+    const h = await createRuntimeHarness();
+    const value = await h.callRpc('exportConfiguration');
+    value.schemaVersion = 2;
+    value.configuration.routes = [['valid.example', 0, 2, 1], ['incomplete.example', 1, 2]];
+    const text = Format.stringifyExport(value);
+    const before = h.getState();
+    h.resetCounts();
+    const args = {text, expectedRevision: before.savedRevision};
+    for (const method of ['previewConfigurationImport', 'importConfiguration']) {
+      const result = await h.callRpcRaw(method, args);
+      Assert.equal(result.error.code, 'TRANSFER_INVALID');
+    }
+    Assert.deepEqual(h.getState(), before);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+    Assert.equal(h.counts.pacDownloads, 0);
+  });
+
+  it('previews and imports a compact file into Saved without applying routing', async function() {
+    const h = await createRuntimeHarness();
+    const value = await h.callRpc('exportConfiguration');
+    value.schemaVersion = 2;
+    value.configuration.routes = [['direct.example', 0, 2, 1], ['disabled.example', 1, 1, 0]];
+    const text = Format.stringifyExport(value);
+    h.resetCounts();
+    const before = h.getState();
+    const preview = await h.callRpc('previewConfigurationImport', {text});
+    Assert.equal(preview.summary.rules, 2);
+    Assert.equal(preview.expectedRevision, before.savedRevision);
+    Assert.deepEqual(h.getState(), before);
+    const imported = await h.callRpc('importConfiguration', {text, expectedRevision: preview.expectedRevision});
+    Assert.equal(imported.savedRevision, before.savedRevision + 1);
+    const savedRules = h.getState().pacMods.rules;
+    Assert.deepEqual(savedRules.map(({pattern, action, enabled}) => [pattern, action, enabled]),
+        [['direct.example', 'DIRECT', true], ['*.disabled.example', 'PROXY', false]]);
+    Assert.equal(h.counts.proxySettingsWrites, 0);
+    Assert.equal(h.counts.pacDownloads, 0);
+  });
+
   for (const unavailable of [false, true]) {
     it(`binds imported PACs to the full retrieval definition (unavailable=${unavailable})`, async function() {
       const h = await createRuntimeHarness();
@@ -515,14 +865,14 @@ describe('Chromium configuration transfer RPC', function() {
     const replacement = await h.callRpc('exportConfiguration');
     replacement.configuration.routes = [];
     const text = JSON.stringify(replacement);
-    for (const [pattern, count] of [['*.example.test..', 1], ['*.', 1], ['one.example', Format.MAX_RULES + 1]]) {
+    for (const pattern of ['*.example.test..', '*.']) {
       const mods = await h.callRpc('getPacMods');
       mods.exceptions = [];
-      mods.rules = Array.from({length: count}, () => ({pattern, action: 'DIRECT', enabled: true}));
+      mods.rules = [{pattern, action: 'DIRECT', enabled: true}];
       await h.callRpc('setPacMods', {pacMods: mods});
       const before = h.getState().savedRevision;
       const preview = await h.callRpc('previewConfigurationImport', {text});
-      Assert.equal(preview.summary.rulesChanged, count);
+      Assert.equal(preview.summary.rulesChanged, 1);
       Assert.equal(preview.expectedRevision, before);
       Assert.equal(h.getState().savedRevision, before);
       if (pattern === '*.example.test..') {
@@ -530,11 +880,11 @@ describe('Chromium configuration transfer RPC', function() {
         Assert.equal(Format.pattern(saved.configuration.routes[0]), '*.example.test');
       } else {
         const bad = await h.callRpcRaw('exportConfiguration');
-        Assert.equal(bad.error.code, count > Format.MAX_RULES ? 'TRANSFER_LIMIT' : 'TRANSFER_INVALID');
+        Assert.equal(bad.error.code, 'TRANSFER_INVALID');
       }
     }
     const invalid = copy(replacement);
-    invalid.configuration.routes = Array(Format.MAX_RULES + 1).fill({
+    invalid.configuration.routes = Array(Format.MAX_V1_RULES + 1).fill({
       scope: 'host', host: 'one.example', enabled: true, mode: 'direct',
     });
     const blocked = await h.callRpcRaw('previewConfigurationImport', {text: JSON.stringify(invalid)});
@@ -638,6 +988,73 @@ describe('Chromium configuration transfer RPC', function() {
 });
 
 describe('Shared Options transfer controller', function() {
+  it('uses the 1.3.1 file envelope on export but keeps the wider recovery reader', function() {
+    const cfg = portable();
+    const make = (i) => Format.fromPattern('host-' + i + '.example', 'proxy');
+    cfg.routes = Array.from({length: 5000}, (_, i) => make(i));
+    const near = file(cfg);
+    Assert.equal(near.schemaVersion, 1);
+    cfg.routes.push(make(5000));
+    const larger = file(cfg);
+    Assert.equal(larger.schemaVersion, 2);
+    Assert.equal(Format.parse(Format.stringifyExport(larger)).configuration.routes.length, 5001);
+    near.configuration.routes.push(make(5000));
+    Assert.equal(Format.parse(Format.stringifyExport(near)).configuration.routes.length, 5001);
+    cfg.routes = Array.from({length: 5000}, (_, i) =>
+      Format.fromPattern('host-' + i + '.' + 'a'.repeat(60) + '.' + 'b'.repeat(60) + '.example', 'proxy'));
+    Assert.equal(file(cfg).schemaVersion, 2);
+    cfg.routes = [];
+    cfg.allowlist = Array.from({length: 5001}, (_, i) => Format.fromPattern('allowed-' + i + '.test'));
+    Assert.equal(file(cfg).schemaVersion, 2);
+  });
+
+  it('warns about the recipient before relying on a recovery-only settings export', async function() {
+    const cfg = portable();
+    const check = async (rows, key) => {
+      cfg.routes = rows;
+      const model = Ui.createController({call: async () => file(cfg), download: async () => {}});
+      await model.export(false);
+      Assert.equal(model.state.error, null);
+      Assert.equal(model.state.message, key);
+    };
+    const rows = Array.from({length: 100001}, (_, i) => Format.fromPattern('host-' + i + '.test', 'proxy'));
+    await check(rows.slice(0, 4096), 'transferExported');
+    await check(rows.slice(0, 4097), 'transferExportFirefoxLimit');
+    const ignored = [Object.assign({}, rows[4096], {enabled: false}),
+      Object.assign({}, rows[4097], {mode: 'auto'})];
+    await check(rows.slice(0, 4096).concat(ignored), 'transferExported');
+    await check(rows.slice(0, 100000), 'transferExportCompact');
+    await check(rows, 'transferExportRecovery');
+    const long = '.' + 'a'.repeat(56) + '.' + 'b'.repeat(56) + '.example';
+    await check(Array.from({length: 70000}, (_, i) =>
+      Format.fromPattern('name-' + i + long, 'proxy')), 'transferExportRecovery');
+  }).timeout(15000);
+
+  it('shows profile changes, group order, generated names and limits in the policy preview', async function() {
+    const document = createTransferDocument();
+    const parent = document.createElement('section');
+    const text = Format.stringifyExport(file(Firefox.fromSettings(policySettings())));
+    let render;
+    const summary = Format.preview(portable(), Format.parse(text).configuration);
+    const model = Ui.createController({changed: () => render(), hasDraft: () => false,
+      call: async () => ({expectedRevision: 7, summary})});
+    const t = (key, values = []) => [key, ...values].join('|');
+    Ui.mount(parent, {t, model, bind: (update) => {
+      render = update;
+    }});
+    await model.preview({size: text.length, text: async () => text});
+    for (const key of ['transferPolicyBindingsChanged', 'transferPolicyGroupsChanged',
+      'transferPolicyGeneratedNames', 'transferPolicyLimits|200000|12|16']) {
+      Assert.ok(findTransferNode(parent, (node) => node.textContent === key));
+    }
+    const list = findTransferNode(parent, (node) => node.tag === 'ol');
+    Assert.deepEqual(list.children.map((row) => row.textContent), [
+      'transferPolicyGroupRow|optionsDisabled|1|1',
+      'transferPolicyGroupRow|optionsEnabled|2|1',
+      'transferPolicyGroupRow|optionsEnabled|1|1',
+    ]);
+  });
+
   it('keeps Help on the canonical support page for both UI languages', function() {
     const page = 'https://github.com/aVitomin/runet-censorship-bypass-revived/blob/main/SUPPORT.md';
     Assert.equal(Ui.supportPage('ru'), page);

@@ -16,7 +16,10 @@ body.standalone { width: min(392px, 100%); }
 }
 
 .route-option input:checked + span::before { content: "✓"; font-weight: 700; }
+.site-card > a[href$="#site-rules"],
 .site-card > button[data-action="optionsNavSiteRules"] {
+  display: inline-flex;
+  align-items: center;
   width: fit-content;
   min-height: 32px;
   border: 0;
