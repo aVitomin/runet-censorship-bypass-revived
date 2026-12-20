@@ -19,9 +19,9 @@
 в Firefox тоже нужно своё подключение.
 После применения настроек обновите сайт и проверьте его режим в панели.
 
-В локальной сборке 1.4.0 кнопка **У меня есть список сайтов** ведёт к [импорту доменов](docs/user/GUIDE.md#добавить-сайты-списком).
+Кнопка **У меня есть список сайтов** ведёт к [импорту доменов](docs/user/GUIDE.md#добавить-сайты-списком).
 Массовая правка и [назначение прокси](docs/user/GUIDE.md#назначить-прокси-сайту-или-списку)
-тоже доступны в этой сборке. Опубликованная версия 1.3.1 вышла раньше этих функций.
+доступны с версии 1.4.0. Если этих кнопок нет, [проверьте версию и способ обновления](docs/user/INSTALLATION.md#обновить-расширение).
 
 ## Что получает прокси
 
@@ -40,7 +40,7 @@
 
 | Что произошло | Что проверить |
 | --- | --- |
-| Не открывается один сайт | В панели RCB проверьте имя сайта и режим. В локальной сборке раскройте **Почему так?**. Если указан профиль, проверьте именно его подключение |
+| Не открывается один сайт | В панели RCB проверьте имя сайта и режим. В версии 1.4.0 раскройте **Почему так?**. Если указан профиль, проверьте именно его подключение |
 | Не получается сохранить список или изменения | При ошибке строки исправьте её в редакторе. При ошибке объёма [сверьте пределы ввода и сохранённых правил](docs/user/GUIDE.md#добавить-сайты-списком). Если список изменился в другой вкладке, откройте его заново и проверьте правки до сохранения |
 | Браузер не смог записать правила | Проверьте свободное место и повторите сохранение. Ошибку применения проверяйте отдельно в **Обзоре** |
 | Нельзя отключить или удалить прокси | Если к подключению привязаны правила или списки, [переназначьте их](docs/user/GUIDE.md#назначить-прокси-сайту-или-списку), сохраните настройки и повторите действие |
@@ -54,7 +54,7 @@
 | Прокси контролирует другая программа | Проверьте другие расширения и политики браузера. Повторное сохранение правил не возвращает управление |
 | База не изменилась после проверки | Посмотрите дату данных и время последней успешной проверки. При ручном источнике обновление базы не переключает маршрутизацию |
 
-В локальной сборке откройте **Обслуживание → Диагностика** (в Firefox —
+В версии 1.4.0 откройте **Обслуживание → Диагностика** (в Firefox —
 **Безопасная диагностика**). Там видны время, операция и результат для
 восьми последних действий с настройками в этой вкладке. При перезагрузке
 вкладки история очищается.
@@ -138,9 +138,9 @@ using a proxy server or a compatible local app. You also need your own connectio
 for Antifilter and for Antizapret in Firefox.
 After applying your settings, reload the site and check its mode in the popup.
 
-In the local 1.4.0 build, **I have a site list** opens the [domain list editor](docs/user/GUIDE.md#add-sites-from-a-list).
-This build also supports batch edits and [proxy assignments](docs/user/GUIDE.md#assign-a-proxy-to-a-site-or-list).
-The published 1.3.1 release predates these features.
+In 1.4.0, **I have a site list** opens the [domain list editor](docs/user/GUIDE.md#add-sites-from-a-list).
+This version also supports batch edits and [proxy assignments](docs/user/GUIDE.md#assign-a-proxy-to-a-site-or-list).
+If the controls are missing, [check your version and update options](docs/user/INSTALLATION.md#english-summary).
 
 ### What the proxy receives
 
@@ -158,7 +158,7 @@ cloud synchronization. [Privacy notice](docs/release/PRIVACY.md#english).
 ### Troubleshooting
 
 - If one site will not open, check the hostname and mode in the RCB popup.
-  In the local build, open **Why this route?**. If it shows a profile,
+  In 1.4.0, open **Why this route?**. If it shows a profile,
   check that specific connection.
 - If a list will not save, fix any flagged lines or [check the input and storage limits](docs/user/GUIDE.md#add-sites-from-a-list).
   If another tab changed the list, reopen it and review your changes before saving.
@@ -171,7 +171,7 @@ cloud synchronization. [Privacy notice](docs/release/PRIVACY.md#english).
 - If the page opens with missing images, video or other elements,
   [check the resources requested by that tab](docs/user/GUIDE.md#when-a-page-loads-only-partially).
 
-In the local build, **Maintenance → Diagnostics** (**Sanitized diagnostics**
+In 1.4.0, **Maintenance → Diagnostics** (**Sanitized diagnostics**
 in Firefox) shows up to eight recent actions from this Settings tab.
 It records the time, operation and outcome, and clears when the tab reloads.
 

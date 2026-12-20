@@ -4,34 +4,28 @@
 
 ## Current channel status
 
-- [GitHub release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1) provides the Chromium ZIP and Mozilla-signed Firefox XPI for 1.3.1.
-- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers 1.3.1, Mozilla file **5411673**.
-- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) lists 1.3.1 in Russian and English. Google’s update service delivered the signed 1.3.1 package. See [channel metadata](../release-current.json) for the last check.
+- [GitHub release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.0) provides both installable files for 1.4.0. The Chromium ZIP requires manual updates. [Release announcement](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105#issuecomment-7890896179).
+- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers 1.4.0 for desktop Firefox, Mozilla file **5438479**.
+- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) still offers 1.3.1. Version 1.4.0 is under review. See [channel metadata](../release-current.json) for the observation date.
 
 ## Build and verification
 
-[RCB Revived 1.3.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.3.1)
-was published as a stable release on December 16, 2026 at 00:48 UTC.
-The tag points to `35be4107baa3a5496abe34bea39b9793ef073f51`.
-Both public downloads matched the uploaded files byte for byte.
+[RCB Revived 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.0) was published as a stable release on December 20, 2026 at 17:05 UTC.
+The tag points to `58742adacca32a3f4ce0a90ef67d5ddc985a80fd`. Both public downloads matched the uploaded files byte for byte.
 
-[GitHub Actions #164](https://github.com/aVitomin/runet-censorship-bypass-revived/actions/runs/49681177027)
-produced the Chromium ZIP, the unsigned Firefox candidate and the Mozilla reviewer
-source archive. All three matched the clean local builds. Mozilla's signed XPI
-has the same manifest semantics and all 94 other runtime files match the unsigned
-candidate byte for byte. Mozilla added five signing files.
+[GitHub Actions #170](https://github.com/aVitomin/runet-censorship-bypass-revived/actions/runs/50645594661) built the Chromium ZIP, unsigned Firefox XPI and matching reviewer sources twice. The clean local builds matched all three archives. Rebuilding the reviewer sources reproduced all 98 Chromium and 102 Firefox files. Mozilla added five signing entries. The signed manifest has the same content and all 101 other files are byte-identical to the unsigned XPI. The permission sets and extension IDs are unchanged from 1.3.1.
 
 | GitHub download | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `runet-censorship-bypass-chromium-1.3.1-35be410.zip` | 1360308 | `3f723586189be43943b9690890aa85f430ebdf07ffb31d5f2a9b5524e63969a6` |
-| `runet-censorship-bypass-firefox-1.3.1-signed.xpi` | 3959324 | `d3f7adfe43ec7156100ea2cd31f4e56e7a62dfc769876b5f12d3a64c7e0186f3` |
+| [`runet-censorship-bypass-chromium-1.4.0-58742ad.zip`](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-chromium-1.4.0-58742ad.zip) | 1624545 | `0b7faf79e2c2c1f433dc30258053f1035d399c977308abe4b4d24e36ced4df41` |
+| [`runet-censorship-bypass-firefox-1.4.0-signed.xpi`](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-firefox-1.4.0-signed.xpi) | 4032860 | `b1752c4bb6ddb1505776cf88228f65d2c9fe830b39bb9b8df2cfbd4347646431` |
 
 ## Browser checks
 
-- **Chromium.** On Windows, Chrome 159.0.8154.59 reused a checked Antizapret file on Apply. Manual and scheduled retries respected the shared one-minute interval, including after a background restart. These checks used simulated source responses.
-- **Chrome Web Store delivery.** The CRX3 signatures verified the production store key and extension ID. All 90 files outside the manifest matched the release ZIP byte for byte. Google added `update_url` to the manifest and `_metadata/verified_contents.json` to the archive. The unpacked store package passed 17 routing checks against local servers in a separate Chrome 159.0.8154.59 profile. This check did not measure automatic update timing.
-- **Firefox.** Firefox 159.0.1 kept local PAC import available during the one-minute wait. In a separate Windows profile with signature checks enabled, we installed the signed 1.3.1 XPI over 1.3.0. Six local requests confirmed that the active proxy and a pending Direct rule survived the update and restart. Requests went directly to the test server after Apply. This test did not measure automatic update timing.
-- **Scope.** Mozilla validation reported zero errors and one Android compatibility warning. This release targets desktop browsers. See [compatibility and limits](../development/BROWSER_COMPATIBILITY.md).
+- **Chromium.** The Chrome Stable smoke test passed on 158.0.8127.88 in CI. In a separate Windows profile, Chrome 159.0.8154.110 loaded the unpacked 1.4.0 package with routing off. The panel and setup were usable without applying a source.
+- **Firefox.** With signature checks enabled, Firefox 159.0.1 installed the signed 1.4.0 update over 1.3.1 in the same Windows profile. The active proxy and a pending Direct rule survived both the update and a restart without another install. Six local requests confirmed that Direct took effect only after Apply. This test did not measure automatic delivery time.
+- **Google delivery.** The current 1.3.1 CRX passed the production store and extension identity checks. All 90 files outside its manifest matched the 1.3.1 ZIP. This check covers the version still available from Google.
+- **Desktop scope.** Both browsers passed list editing, conflict navigation, removal confirmation and undo checks in isolated profiles. The tests used synthetic domains and local endpoints. Mozilla validation reported no errors and one Android compatibility warning. See [compatibility and limits](../development/BROWSER_COMPATIBILITY.md).
 
 ## Maintainer links
 

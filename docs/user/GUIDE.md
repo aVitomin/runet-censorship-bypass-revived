@@ -20,15 +20,15 @@
 - **Со своим прокси.** Выберите **Выбирать сайты вручную**, [добавьте подключение](#добавить-свой-прокси)
   и разрешите использовать его для правил **Через прокси**. Сохраните и примените
   настройки, затем [задайте правило в панели RCB](#выбрать-маршрут-сайта).
-- **Есть список сайтов.** В локальной сборке нажмите **У меня есть список сайтов**.
+- **Есть список сайтов.** В версии 1.4.0 нажмите **У меня есть список сайтов**.
   Выберите маршрут, [вставьте домены или откройте TXT](#добавить-сайты-списком)
   и сохраните результат. Если для правил **Через прокси** нет подключения,
   нажмите **Настроить подключение**. Для правил **Напрямую** этот шаг не нужен.
   В **Обзоре** завершите выбор источника, если требуется, и примените настройки.
   Для переноса полного файла JSON используйте [Импорт / Экспорт](#перенести-настройки-или-обратиться-за-помощью).
 
-Кнопка для списка, массовая правка и профили описаны для локальной сборки 1.4.0.
-В опубликованной версии 1.3.1 этих функций ещё нет.
+Добавление списком, массовая правка и профили доступны с версии 1.4.0.
+[Сверьте версию в вашем магазине](INSTALLATION.md#установить-из-магазина), если этих функций пока нет.
 
 **Что такое своё подключение?** Подойдёт готовый прокси, адрес и порт которого
 вы знаете, или запущенная на компьютере программа с локальным прокси.
@@ -236,8 +236,8 @@ PAC для выбора маршрута, поэтому используйте 
 3. Чтобы изменить только один хост, выберите **Только этот хост**
    (в Firefox 1.3.0 — **Точный хост**). Сверьте область перед подтверждением.
 4. Нажмите **Применить** или, если маршрутизация выключена, **Применить и включить**.
-   Обновите вкладку и проверьте действующий режим в панели. После применения
-   в локальной сборке можно выбрать **Обновить эту вкладку**, если кнопка
+   Обновите вкладку и проверьте действующий режим в панели. В версии 1.4.0
+   после применения можно выбрать **Обновить эту вкладку**, если кнопка
    показана для исходной страницы.
 
 В 1.4.0 откройте **Почему так?**. Здесь видно, какое правило действует
@@ -271,7 +271,7 @@ Firefox не принимает такой шаблон при импорте. �
 
 ### Добавить сайты списком
 
-В локальной сборке откройте **Настройки → Правила сайтов → Добавить списком**.
+В версии 1.4.0 откройте **Настройки → Правила сайтов → Добавить списком**.
 Сначала сохраните или отмените другие правки.
 
 1. Выберите **Через прокси** или **Напрямую**. Для первого варианта
@@ -352,7 +352,7 @@ RCB сохранит более новые настройки.
 
 ### Назначить прокси сайту или списку
 
-В локальной сборке откройте **Правила сайтов → Профили и списки**.
+В версии 1.4.0 откройте **Правила сайтов → Профили и списки**.
 В разделе **Названия подключений** дайте имя уже включённому подключению.
 При дублирующихся адресах проверьте подключения перед созданием профиля.
 
@@ -439,7 +439,7 @@ Chromium может выбрать собственный прямой марш�
 3. Если часть запросов завершилась ошибками, включите **Только с ошибками**
    (с версии 1.3.1). Повторный сбор не нужен. Скрытые строки не сохранятся.
    Отключите фильтр, чтобы снова видеть все отмеченные хосты.
-   В локальной сборке при наличии фильтра **Тип запроса** можно сузить список,
+   В версии 1.4.0 при наличии фильтра **Тип запроса** можно сузить список,
    например до изображений или видео. Под именем хоста указаны типы запросов
    с ошибками. Причину и фактический маршрут проверяйте отдельно. Если подключения нет, нажмите **Открыть прокси-подключения**
    (в 1.3.1 — **Открыть настройки** → **Прокси-подключения**).
@@ -508,15 +508,15 @@ extension to run in private windows.
   Antizapret in Firefox requires your own proxy.
 - **Already have a proxy.** Select **Choose sites yourself**, [add your connection](#add-your-own-proxy),
   and enable it for **Proxy** rules. Save and apply, then [set a rule in the RCB popup](#site-rules-and-routing-data).
-- **Have a site list.** In the local build, select **I have a site list**.
+- **Have a site list.** In 1.4.0, select **I have a site list**.
   Choose a route, [paste the domains or open a TXT file](#add-sites-from-a-list),
   and save. If your **Proxy** rules need a connection, select **Set up a connection**.
   Skip this step for **Direct** rules. In **Overview**, finish choosing
   a source if prompted, then apply. To move a
   full JSON backup, use [Import / Export](#transfer-settings-or-get-help).
 
-The list shortcut, batch editor and profiles are available in the local
-1.4.0 build. The published 1.3.1 release predates these features.
+List import, batch edits and profiles require version 1.4.0 or later.
+If these features are missing, [check the version in your store](INSTALLATION.md#english-summary).
 
 **What counts as your own connection?** You can use a proxy host and port
 you already have or an app that runs a proxy on your computer. You don't
@@ -712,8 +712,8 @@ developer telemetry or cloud synchronization.
 3. Select **This host only** (**Exact host** in Firefox 1.3.0) to change a
    single host. Check the scope before confirming.
 4. Select **Apply** or, if routing is off, **Apply and turn on**.
-   Reload the tab and check the active mode in the popup. After applying in
-   the local build, use **Reload this tab** if offered for the original page.
+   Reload the tab and check the active mode in the popup. In 1.4.0,
+   use **Reload this tab** if offered for the original page.
 
 In 1.4.0, open **Why this route?** to see which rule applies and how RCB
 chose the profile. For example, `watch.example.org` can have a Proxy rule
@@ -774,7 +774,7 @@ check tells you when RCB last checked the list with the source.
 
 ### Add sites from a list
 
-In the local build, save or discard other edits, then open
+In 1.4.0, save or discard other edits, then open
 **Settings → Site rules → Add a list**.
 
 1. Choose **Proxy** or **Direct**. Proxy rules need an
@@ -840,7 +840,7 @@ changed a list or the previous profile is gone, RCB keeps the newer settings.
 
 ### Assign a proxy to a site or list
 
-In the local build, open **Site rules → Profiles and lists**. Under **Connection
+In 1.4.0, open **Site rules → Profiles and lists**. Under **Connection
 names**, name an enabled connection. If the same endpoint appears more than
 once, check the connections before creating a profile.
 
@@ -886,7 +886,7 @@ the bottom of the panel.
 3. If some requests failed, select **Errors only** (1.3.1 and later).
    This filters existing results. Hidden rows will not be saved. Turn the
    filter off to see all your selections again.
-   In the local build, use **Request type** when available to narrow the list,
+   In 1.4.0, use **Request type** when available to narrow the list,
    for example to images or video. Each host shows which types of requests
    failed. Check the cause and actual route separately. If you need a connection, select **Open proxy connections**
    (**Open settings** → **Proxy connections** in 1.3.1). Enable a connection

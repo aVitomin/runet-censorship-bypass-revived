@@ -19,7 +19,7 @@
 попытке авторизации. Доступ к профилю может дать доступ и к этим данным.
 Хранилище расширения не заменяет зашифрованный менеджер паролей.
 
-В локальной сборке 1.4.0 имена профилей, их назначения и порядок списков хранятся
+В версии 1.4.0 имена профилей, их назначения и порядок списков хранятся
 в браузере. Для крупных наборов RCB использует локальную базу IndexedDB.
 До завершения текущих запросов или восстановления настроек могут сохраняться
 предыдущие варианты правил. Открытая вкладка настроек помнит до восьми
@@ -169,7 +169,7 @@ RCB обрабатывает вставленный текст или выбра
 При переносе через JSON сохраняются также связи правил с подключениями
 и порядок списков. Имена профилей и списков создаются заново.
 
-Сборка 1.4.0 читает файлы JSON до 4 МиБ в формате v1 и до 16 МиБ
+Версия 1.4.0 читает файлы JSON до 4 МиБ в формате v1 и до 16 МиБ
 в компактном формате v2. При экспорте в v1 RCB учитывает пределы 1.3.1 —
 1 МиБ на файл и до 5 000 записей в каждом разделе. Для больших наборов
 и профилей RCB создаёт файл v2. Размер файла и объём правил, которые можно
@@ -254,7 +254,7 @@ uploaded to a developer service. Storage is local, not an encrypted password
 vault or cloud synchronization service. People/software with access to your
 browser profile may be able to access it.
 
-The local 1.4.0 build stores profile names, assignments and ordered lists locally.
+Version 1.4.0 stores profile names, assignments and ordered lists locally.
 Large sets use IndexedDB. Older rule versions may be retained while requests
 finish or recovery is pending. The open settings tab shows the last eight
 settings operations, times and outcomes. It keeps the affected rules or list
