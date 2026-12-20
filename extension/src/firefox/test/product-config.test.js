@@ -73,7 +73,7 @@ async function productConfig(options = {}) {
     datasetIdentity: options.datasetIdentity || datasetIdentity(),
     providerKey: options.providerKey || Helpers.PROVIDER_KEY,
     routingConfig: options.routingConfig || routingConfig(),
-    sha256,
+    sha256: options.sha256 || sha256,
   });
 
 }
@@ -313,6 +313,57 @@ describe('Firefox production recovery configuration', function() {
         Config.ERRORS.PRODUCT_CONFIG_HASH_MISMATCH,
     );
 
+  });
+
+  it('hashes an immutable canonical configuration once when building and once when verifying', async function() {
+    let hashes = 0;
+    const calculate = (bytes) => {
+      hashes += 1;
+      return sha256(bytes);
+    };
+    const rules = {direct: ['*.bücher.example'], proxy: [], whitelist: []};
+    const config = await productConfig({routingConfig: routingConfig({rules}), sha256: calculate});
+    Assert.strictEqual(hashes, 1);
+    Assert.strictEqual(config.routingDescriptor.configurationSha256,
+        await sha256(Config.routingConfigBytes(config.routingConfig)));
+    rules.direct[0] = 'changed.example';
+    Assert.deepStrictEqual(config.routingConfig.rules.direct, ['*.bücher.example']);
+    Assert.strictEqual(Object.isFrozen(config.routingConfig.rules.direct), true);
+
+    await Config.verifyProductConfig(structuredClone(config), calculate);
+    Assert.strictEqual(hashes, 2);
+  });
+
+  it('still rejects unsafe characters and misplaced wildcards in stored patterns', function() {
+    for (const suffix of ['\x00', '\x1f', ' ', '/', '\\', '?', '#', '@', '*']) {
+      const rules = {direct: ['a' + suffix + 'b.example'], proxy: [], whitelist: []};
+      Assert.throws(() => Config.canonicalRoutingConfig(routingConfig({rules})),
+          {code: Config.ERRORS.PRODUCT_CONFIG_MALFORMED});
+    }
+  });
+
+  it('verifies an already retained Effective tuple without rereading Saved', async function() {
+    const config = await productConfig();
+    const state = durableOn(config);
+    const values = {
+      [OffState.STORAGE_KEY]: state,
+      [Config.GENERATIONS_STORAGE_KEY]: {
+        schemaVersion: 1,
+        records: [{[Config.CONFIG_STORAGE_KEY]: config}],
+      },
+    };
+    const area = storage(values);
+    const read = area.get;
+    area.get = (keys) => {
+      Assert.strictEqual(keys.includes(Config.CONFIG_STORAGE_KEY), false);
+      return read(keys);
+    };
+    const options = {
+      storageArea: area,
+      createDatasetStore: () => ({loadVerifications() {}}),
+      sha256,
+    };
+    await Config.preserveLegacyEffective(options);
   });
 
   it('keeps credentials in a separate descriptor-bound schema',

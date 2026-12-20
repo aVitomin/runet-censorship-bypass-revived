@@ -597,6 +597,8 @@ function createInitialSetupSnapshot() {
     type: 'builtIn',
   }];
   snapshot.state.currentPacProviderKey = null;
+  // A fresh install has no explicit Proxy rule from the active fixture.
+  snapshot.state.pacMods.exceptions = [];
   snapshot.state.pacMods.localTor.enabled = false;
   snapshot.state.proxyApply = {
     status: 'idle',
@@ -710,6 +712,9 @@ async function createHarness(options = {}) {
   context.window = context;
   context.mv3WarpProxy = require('../pages/shared/warp-proxy');
   context.rucbRoutingDataStatus = require('../../shared/routing-data-status');
+  context.rcbSiteRuleList = require('../../shared/site-rule-list');
+  context.rcbRulePolicy = require('../../shared/rule-policy');
+  context.rcbProfileEditor = require('../../shared/profile-editor');
   context.rucbAntizapretPac = require('../../shared/antizapret-pac');
   context.rucbConfigurationTransferUi = require('../../shared/configuration-transfer-ui');
   context.window.location = location;
@@ -727,7 +732,8 @@ async function createHarness(options = {}) {
       const result = await handler(method, params, calls);
       if (method === 'getState' && !result.configuration) {
         const active = result.proxy.proxyControl.controlledByThisExtension === true;
-        return Object.assign({}, result, {configuration: {
+        const activeSource = active ? result.state.proxyApply.providerKey : null;
+        return Object.assign({}, result, {activeSource, configuration: {
           savedRevision: result.state.savedRevision, effectiveId: active ? 'generation-a' : null,
           active, pending: active && result.stale.cookedPac.stale, blocked: false,
           applying: false, pendingCategories: [],
@@ -769,9 +775,9 @@ async function createHarness(options = {}) {
       storageListeners.forEach((listener) => listener(changes, 'local'));
 
     },
-    dispatchProxyChange() {
+    dispatchProxyChange(details = {}) {
 
-      proxyListeners.forEach((listener) => listener({}));
+      proxyListeners.forEach((listener) => listener(details));
 
     },
     listenerCounts: {
@@ -803,6 +809,184 @@ function getSection(root, id) {
 }
 
 describe('Chromium options UI', function() {
+
+  it('distinguishes the live routing source from a saved choice across draft refreshes', async function() {
+    for (const language of ['ru', 'en']) {
+      const t = (key) => translate(CATALOGS[language], key);
+      const snapshot = createSnapshot();
+      snapshot.state.uiLanguage = language;
+      snapshot.providers = createInitialSetupSnapshot().providers;
+      snapshot.activeSource = 'Антизапрет';
+      snapshot.configuration = {active: true, effectiveId: 'generation-a', blocked: false,
+        savedRevision: 4, pending: false, pendingCategories: []};
+      const h = await createHarness({snapshot, language});
+      const summary = () => h.root.querySelector('#overview-summary').textContent;
+      expect(summary()).to.include(t('optionsActiveRoutingSource') + 'Antizapret');
+      expect(summary()).not.to.include(t('optionsPendingRoutingSource'));
+      const form = h.root.querySelector('form[data-draft-key="proxy-methods"]');
+      const host = getInput(form, 'localTor.host');
+      host.value = 'draft.example';
+      host.dispatch('input');
+      snapshot.configuration.pending = true;
+      snapshot.state.currentPacProviderKey = 'Антицензорити';
+      h.dispatchStorageChange();
+      await flush();
+      expect(summary()).to.include(t('optionsActiveRoutingSource') + 'Antizapret');
+      expect(summary()).to.include(t('optionsPendingRoutingSource') + 'Anticensority');
+      expect(host.value).to.equal('draft.example');
+      Object.assign(snapshot.configuration, {active: false, blocked: true});
+      h.dispatchProxyChange();
+      await flush();
+      expect(summary()).not.to.include(t('optionsActiveRoutingSource'));
+      expect(summary()).to.include(t('optionsSavedRoutingSource') + 'Anticensority');
+      expect(summary()).not.to.include('draft.example');
+      expect(h.calls.every((call) => call.method === 'getState')).to.equal(true);
+    }
+  });
+
+  it('shows both definitions after renaming or editing the active custom source', async function() {
+    const snapshot = createSnapshot();
+    const key = 'custom:edited';
+    snapshot.providers.push({key, label: 'New label', enabled: true, type: 'custom', urlCount: 1});
+    snapshot.activeSource = snapshot.state.currentPacProviderKey = key;
+    snapshot.activeCustomSource = {label: 'Old label', addressesChanged: true, renamed: true};
+    snapshot.configuration = {active: true, effectiveId: 'generation-a', blocked: false,
+      savedRevision: 4, pending: true, pendingCategories: []};
+    const h = await createHarness({snapshot});
+    const summary = () => h.root.querySelector('#overview-summary').textContent;
+    expect(summary()).to.include('Active nowOld label');
+    expect(summary()).to.include('Saved but not appliedNew label (addresses changed)');
+    snapshot.activeCustomSource = {label: 'New label', renamed: false, addressesChanged: true};
+    h.dispatchStorageChange();
+    await flush();
+    expect(summary()).to.include('Saved but not appliedNew label (addresses changed)');
+    snapshot.activeCustomSource.addressesChanged = false;
+    h.dispatchStorageChange();
+    await flush();
+    expect(summary()).not.to.include('Saved but not applied');
+  });
+
+  it('does not attribute a completed or failed rules lookup to a new source', async function() {
+    for (const ok of [false, true]) {
+      const snapshot = createSnapshot();
+      snapshot.providers = createInitialSetupSnapshot().providers;
+      snapshot.activeSource = 'Антизапрет';
+      snapshot.configuration = {active: true, effectiveId: 'a', pending: false, blocked: false};
+      const h = await createHarness({snapshot, hash: '#maintenance', rpcHandler(method) {
+        if (method === 'getState') return snapshot;
+        if (method === 'runPeriodicUpdateNow') {
+          snapshot.activeSource = snapshot.state.currentPacProviderKey = 'Антицензорити';
+          snapshot.configuration.effectiveId = 'b';
+          return {ok, status: ok ? 'success' : 'error', providerKey: 'Антизапрет',
+            error: ok ? null : {code: 'PAC_TIMEOUT'}};
+        }
+        throw new Error(method);
+      }});
+      await findButton(h.root, 'Update routing rules').onclick();
+      const banner = h.root.querySelector('#options-message');
+      expect(banner.textContent).to.include(CATALOGS.en.providerTargetChanged.message);
+      expect(findButton(banner, 'Retry')).not.to.exist;
+      expect(h.root.querySelector('#provider-data-status').textContent).not.to.include('timed out');
+    }
+  });
+
+  it('pins maintenance and Retry to the rendered address even if the source key stays the same', async function() {
+    for (const change of ['rename', 'replace']) {
+      const first = 'a'.repeat(64);
+      const second = 'b'.repeat(64);
+      const key = 'custom:edited';
+      let snapshot = createSnapshot();
+      snapshot.providers.push({key, label: 'Original', enabled: true, type: 'custom', urlCount: 1});
+      snapshot.activeSource = snapshot.state.currentPacProviderKey = key;
+      snapshot.sourceId = first;
+      snapshot.activeCustomSource = {label: 'Original', addressesChanged: false, renamed: false};
+      snapshot.configuration = {active: true, effectiveId: 'generation-a', blocked: false,
+        savedRevision: 4, pending: false, pendingCategories: []};
+      const requests = [];
+      const h = await createHarness({snapshot, hash: '#maintenance', rpcHandler(method, params) {
+        if (method === 'getState') return snapshot;
+        if (method === 'runPeriodicUpdateNow') {
+          requests.push(params);
+          snapshot = JSON.parse(JSON.stringify(snapshot));
+          snapshot.activeCustomSource.label = 'Replacement';
+          snapshot.sourceId = change === 'replace' ? second : first;
+          snapshot.periodicUpdate.periodicUpdate = {status: 'error', lastFailureCode: 'PAC_TIMEOUT',
+            lastResult: {providerKey: key, sourceId: first}};
+          return {ok: false, status: 'error', providerKey: key, error: {code: 'PAC_TIMEOUT'}};
+        }
+        throw new Error(method);
+      }});
+      await findButton(h.root, 'Update routing rules').onclick();
+      const banner = h.root.querySelector('#options-message');
+      const retry = findButton(banner, 'Retry');
+      expect(requests[0]).to.deep.equal({applyIfSafe: true, expectedSourceId: first});
+      if (change === 'replace') {
+        expect(banner.textContent).to.include(CATALOGS.en.providerTargetChanged.message);
+        expect(retry).not.to.exist;
+        expect(h.root.querySelector('#provider-data-status').textContent).not.to.include('timed out');
+      } else {
+        expect(retry).to.exist;
+        await retry.onclick();
+        expect(requests[1]).to.deep.equal(requests[0]);
+      }
+    }
+  });
+
+  it('keeps Advanced downloads and source checks bound to Saved, including Retry', async function() {
+    const snapshot = createSnapshot();
+    snapshot.sourceId = 'active';
+    snapshot.savedSourceId = 'original';
+    const sent = [];
+    const h = await createHarness({snapshot, hash: '#advanced', rpcHandler(method, params) {
+      if (method === 'getState') return snapshot;
+      sent.push({method, params});
+      if (method === 'checkRoutingSource') return {code: 'changed'};
+      if (method === 'downloadPac') {
+        return {ok: false, error: {code: 'PAC_TIMEOUT'}};
+      }
+      throw new Error(method);
+    }});
+    const download = findButton(h.root, CATALOGS.en.optionsDownloadPac.message);
+    await download.onclick();
+    const banner = h.root.querySelector('#options-message');
+    const retry = findButton(banner, 'Retry');
+    expect(retry).to.exist;
+    expect(sent[0].params).to.deep.equal({expectedSourceId: 'original'});
+    snapshot.savedSourceId = 'replacement';
+    h.dispatchStorageChange();
+    await flush();
+    await retry.onclick();
+    expect(sent).to.have.length(1);
+    expect(h.root.querySelector('#options-message').textContent)
+        .to.include(CATALOGS.en.providerTargetChanged.message);
+    expect(findButton(h.root.querySelector('#options-message'), 'Retry')).not.to.exist;
+    const sources = getSection(h.root, 'routing-sources');
+    await findButton(sources, CATALOGS.en.sourceCheckButton.message).onclick();
+    expect(sent[1].params.expectedSourceId).to.equal('replacement');
+    expect(sources.textContent).to.include(CATALOGS.en.providerTargetChanged.message);
+  });
+
+  it('keeps an unreadable rules result unconfirmed until a new snapshot arrives', async function() {
+    const snapshot = createSnapshot();
+    let interrupted = false;
+    const h = await createHarness({snapshot, hash: '#maintenance', rpcHandler(method) {
+      if (method === 'getState' && !interrupted) return snapshot;
+      if (method === 'runPeriodicUpdateNow') {
+        interrupted = true;
+        return {ok: true, status: 'success', providerKey: 'Антизапрет'};
+      }
+      throw new Error('test interruption');
+    }});
+    await findButton(h.root, 'Update routing rules').onclick();
+    const banner = () => h.root.querySelector('#options-message');
+    expect(banner().textContent).to.include(CATALOGS.en.optionsRefreshFailedDraftsKept.message);
+    expect(h.root.querySelector('#overview-summary').textContent).not.to.include('Active now');
+    interrupted = false;
+    await findButton(banner(), 'Retry').onclick();
+    expect(h.root.querySelector('#overview-summary').textContent).to.include('Active now');
+    expect(banner().textContent).not.to.include(CATALOGS.en.optionsRefreshFailedDraftsKept.message);
+    expect(h.calls.filter((call) => call.method === 'runPeriodicUpdateNow')).to.have.length(1);
+  });
 
   it('keeps proxy Save separate and offers only the next available routing action', async function() {
     for (const language of ['ru', 'en']) {
@@ -922,6 +1106,51 @@ describe('Chromium options UI', function() {
     expect(h.calls.every((call) => call.method === 'getState')).to.equal(true);
   });
 
+  it('offers setup for an enabled Proxy rule without a connection, never for Direct alone', async function() {
+    for (const bucket of ['rules', 'exceptions']) {
+      const snapshot = createInitialSetupSnapshot();
+      snapshot.state.currentPacProviderKey = 'onlyOwnSites';
+      const mods = snapshot.state.pacMods;
+      mods.exceptions = [{pattern: 'keep.example', action: 'DIRECT', enabled: true}];
+      const rule = {pattern: 'one.example', action: 'PROXY', enabled: true};
+      mods[bucket].push(rule);
+      const h = await createHarness({snapshot});
+      const card = () => h.root.querySelector('#initial-setup-card');
+      expect(findButton(card(), 'Apply')).not.to.exist;
+      const link = findButton(card(), 'Set up a connection');
+      expect(link).to.exist;
+      expect(findButton(card(), 'Configure proxy connections')).not.to.exist;
+      rule.enabled = false;
+      h.dispatchStorageChange();
+      await flush();
+      expect(findButton(card(), 'Apply')).to.exist;
+      rule.enabled = true;
+      mods.torBrowser.enabled = true;
+      mods.torBrowser.useForProxyRules = true;
+      h.dispatchStorageChange();
+      await flush();
+      expect(findButton(card(), 'Apply')).to.exist;
+      expect(h.calls.every((call) => call.method === 'getState')).to.equal(true);
+    }
+  });
+
+  it('offers a connection before a doomed Apply without replacing Turn off', async function() {
+    const snapshot = createSnapshot();
+    snapshot.state.pacMods.localTor.enabled = false;
+    snapshot.stale.cookedPac.stale = true;
+    const h = await createHarness({snapshot, hash: '#site-rules'});
+    const bar = h.root.querySelector('#global-action-bar');
+    expect(findButton(bar, 'Apply')).not.to.exist;
+    expect(findButton(bar, 'Turn off extension proxy')).to.exist;
+    findButton(bar, 'Set up a connection').onclick();
+    const section = getSection(h.root, 'proxy-methods');
+    expect(section.hidden).to.equal(false);
+    expect(findButton(section, translate(CATALOGS.en, 'profilesView'))).not.to.exist;
+    findButton(section, 'Add custom proxy server').onclick();
+    expect(h.document.activeElement.name).to.equal('proxy.host');
+    expect(h.calls.map((call) => call.method)).to.deep.equal(['getState']);
+  });
+
   it('uses the setup prerequisite for a saved list source outside the wizard and preserves Turn off', async function() {
     for (const key of ['antifilter', 'antizapret-local']) {
       const snapshot = createSnapshot();
@@ -1012,9 +1241,9 @@ describe('Chromium options UI', function() {
       await check.onclick();
       expect(sources.textContent).to.include(t('sourceCheck_failed'));
       expect(sources.textContent).not.to.include('untrusted text');
-      const update = findButton(h.root, t('optionsUpdateRoutingRules'));
+      const update = findButton(h.root, t('routingDataCheck'));
       await update.onclick();
-      expect(h.root.querySelector('#provider-data-status').textContent).to.include(t('providerLifecycleTimeout'));
+      expect(h.root.querySelector('#provider-data-status').textContent).to.include(translate(CATALOGS[language], 'providerDownloadTimeout', ['Antizapret']));
       const setup = h.root.querySelector('#initial-setup-card');
       expect(findButton(setup, t('optionsApplyConfiguration'))).to.exist;
       expect(setup.textContent).not.to.include(t('optionsSetupApplyError'));
@@ -1067,7 +1296,7 @@ describe('Chromium options UI', function() {
     const enabled = getInput(harness.root, 'updates.enabled');
     enabled.checked = false;
     enabled.dispatch('change');
-    const checking = findButton(harness.root, 'Check for updates').onclick();
+    const checking = findButton(harness.root, 'Prepare routing rules').onclick();
     await flush();
     expect(harness.root.querySelector('#provider-data-status').textContent).to.include('Checking');
     snapshot.periodicUpdate.periodicUpdate.status = 'running';
@@ -1098,6 +1327,7 @@ describe('Chromium options UI', function() {
       const result = {ok: true, status: 'success', providerKey: 'Антизапрет',
         cookStatus: 'success', cookedPacSha256: 'new-data',
         autoApply: {status: active ? 'applied' : 'skipped'}};
+      snapshot.activeSource = active ? 'Антизапрет' : null;
       snapshot.configuration = {active, pending: active, savedRevision: 8,
         effectiveId: active ? 'private-generation' : null, blocked: false, applying: false, pendingCategories: []};
       const harness = await createHarness({snapshot, rpcHandler: async (method) => {
@@ -1109,7 +1339,7 @@ describe('Chromium options UI', function() {
         }
         throw new Error('Unexpected mutation');
       }});
-      await findButton(harness.root, 'Update routing data').onclick();
+      await findButton(harness.root, 'Update routing rules').onclick();
       expect(harness.calls.filter((call) => call.method !== 'getState')).to.deep.equal([
         {method: 'runPeriodicUpdateNow', params: {applyIfSafe: true}},
       ]);
@@ -1128,7 +1358,7 @@ describe('Chromium options UI', function() {
       if (method === 'getState') return snapshot;
       throw Object.assign(new Error('secret-path?token=private'), {code: 'PAC_COOK_FAILED'});
     }});
-    await findButton(harness.root, 'Update routing data').onclick();
+    await findButton(harness.root, 'Update routing rules').onclick();
     expect(harness.root.textContent)
         .to.include(CATALOGS.en.providerLifecyclePreparationFailed.message);
     expect(harness.root.textContent).to.not.include('secret-path');
@@ -1202,6 +1432,59 @@ describe('Chromium options UI', function() {
 
   });
 
+  it('coalesces same-revision Apply notices and still reads the final result', async function() {
+    for (const ok of [true, false]) {
+      const snapshot = createSnapshot({configuration: {savedRevision: 4, effectiveId: 'generation-a',
+        active: true, pending: true, blocked: false, applying: false, pendingCategories: ['siteRules']}});
+      const request = deferred();
+      const harness = await createHarness({rpcHandler(method) {
+        if (method === 'getState') return snapshot;
+        if (method === 'applySavedConfiguration') return request.promise;
+        throw new Error(method);
+      }});
+      const reads = () => harness.calls.filter((call) => call.method === 'getState').length;
+      const applying = findButton(harness.root.querySelector('#global-action-bar'), 'Apply').onclick();
+      await flush();
+      for (let i = 0; i < 3; i++) {
+        harness.dispatchStorageChange({mv3State: {newValue: {savedRevision: 4}}});
+        harness.dispatchProxyChange({levelOfControl: 'controlled_by_this_extension'});
+        await flush();
+      }
+      expect(reads()).to.equal(1);
+      snapshot.configuration.pending = !ok;
+      request.resolve({ok});
+      await applying;
+      expect(reads()).to.equal(2);
+      harness.dispatchStorageChange({mv3State: {newValue: {savedRevision: 4}}});
+      await flush();
+      expect(reads()).to.equal(3);
+    }
+  });
+
+  it('still observes external takeover and a newer Saved revision during Apply', async function() {
+    const snapshot = createSnapshot({configuration: {savedRevision: 4, effectiveId: 'generation-a',
+      active: true, pending: true, blocked: false, applying: false, pendingCategories: ['siteRules']}});
+    const request = deferred();
+    const h = await createHarness({rpcHandler(method) {
+      if (method === 'getState') return structuredClone(snapshot);
+      if (method === 'applySavedConfiguration') return request.promise;
+      throw new Error(method);
+    }});
+    const applying = findButton(h.root.querySelector('#global-action-bar'), 'Apply').onclick();
+    await flush();
+    h.dispatchProxyChange({levelOfControl: 'controlled_by_other_extensions'});
+    await flush();
+    expect(h.calls.filter((call) => call.method === 'getState')).to.have.length(2);
+    snapshot.state.savedRevision = 5;
+    snapshot.configuration.savedRevision = 5;
+    h.dispatchStorageChange({mv3State: {newValue: {savedRevision: 5}}});
+    await flush();
+    expect(h.calls.filter((call) => call.method === 'getState')).to.have.length(3);
+    request.resolve({ok: true});
+    await applying;
+    expect(h.root.textContent).to.include(CATALOGS.en.unifiedPopupConflict.message);
+  });
+
   it('coalesces refresh bursts while preserving the latest Draft and revision conflict', async function() {
 
     const snapshot = createSnapshot();
@@ -1270,7 +1553,7 @@ describe('Chromium options UI', function() {
           error: {details: {httpStatus: 403, message: 'do not display'}}}};
       const h = await createHarness({snapshot, hash: '#maintenance'});
       const panel = getSection(h.root, 'maintenance');
-      for (const label of ['Check for updates', 'Update routing data']) {
+      for (const label of ['Prepare routing rules', 'Update routing rules']) {
         expect(findButton(panel, label).disabled).to.equal(key !== 'Антизапрет');
       }
       if (key === 'Антизапрет') {
@@ -1283,16 +1566,56 @@ describe('Chromium options UI', function() {
     }
   });
 
-  it('separates the updating source from another saved choice when maintenance fails', async function() {
+  it('retries the same rules action for the active source without checking the pending choice', async function() {
+    for (const language of ['ru', 'en']) {
+      const t = (key, values) => translate(CATALOGS[language], key, values);
+      for (const applyIfSafe of [false, true]) {
+        const snapshot = createSnapshot();
+        snapshot.state.uiLanguage = language;
+        snapshot.providers = createInitialSetupSnapshot().providers;
+        snapshot.activeSource = 'Антизапрет';
+        snapshot.configuration = {active: true, effectiveId: 'generation-a', blocked: false,
+          savedRevision: 4, pending: true, pendingCategories: []};
+        snapshot.state.currentPacProviderKey = 'Антицензорити';
+        const h = await createHarness({snapshot, language, hash: '#maintenance', rpcHandler(method) {
+          if (method === 'getState') return snapshot;
+          if (method === 'runPeriodicUpdateNow') {
+            return {ok: false, error: {code: 'PAC_DOWNLOAD_FAILED', message: 'private-error'}};
+          }
+          throw new Error(method);
+        }});
+        const action = t(applyIfSafe ? 'routingDataCheck' : 'providerLifecycleCheck');
+        await findButton(getSection(h.root, 'maintenance'), action).onclick();
+        for (const id of ['#provider-data-status', '#options-message']) {
+          const message = h.root.querySelector(id).textContent;
+          expect(message).to.include(t('providerDownloadFailed', ['Antizapret']));
+          expect(message).to.include(t('providerPendingChoice', ['Anticensority']));
+          expect(message).to.include(t('providerRepeatAction', [action]));
+          expect(message).not.to.include(t('sourceCheckButton'));
+          expect(message).not.to.include('private-error');
+        }
+        expect(h.calls.filter((call) => call.method !== 'getState')).to.deep.equal([
+          {method: 'runPeriodicUpdateNow', params: {applyIfSafe}},
+        ]);
+      }
+    }
+  });
+
+  it('does not confirm the previous configuration if Apply and its readback both fail', async function() {
     const snapshot = createSnapshot();
-    snapshot.state.currentPacProviderKey = 'onlyOwnSites';
-    snapshot.periodicUpdate.periodicUpdate = {status: 'error', lastFailureCode: 'PAC_DOWNLOAD_FAILED',
-      lastResult: {providerKey: 'Антизапрет'}};
-    const h = await createHarness({snapshot, hash: '#maintenance'});
-    const status = h.root.querySelector('#provider-data-status');
-    expect(status.textContent).to.include('Antizapret');
-    expect(status.textContent).to.include('saved source is different');
-    expect(status.textContent).not.to.include('select Check source');
+    snapshot.activeSource = 'Антизапрет';
+    snapshot.configuration = {active: true, effectiveId: 'generation-a', blocked: false,
+      savedRevision: 4, pending: true, pendingCategories: []};
+    let failed = false;
+    const h = await createHarness({snapshot, rpcHandler(method) {
+      if (method === 'getState' && !failed) return snapshot;
+      if (method === 'applySavedConfiguration') failed = true;
+      throw new Error('redacted');
+    }});
+    await findButton(h.root.querySelector('#global-action-bar'), 'Apply').onclick();
+    const message = h.root.querySelector('#options-message').textContent;
+    expect(message).to.include(CATALOGS.en.optionsRefreshFailedDraftsKept.message);
+    expect(message).not.to.include(CATALOGS.en.unifiedApplyFailed.message);
   });
 
   it('keeps an operation completion message through a queued refresh burst', async function() {
@@ -1349,6 +1672,12 @@ describe('Chromium options UI', function() {
       await findButton(harness.root.querySelector('#global-action-bar'), 'Apply').onclick();
       expect(harness.root.textContent.includes('Changes were not applied. Previous settings remain active.'))
           .to.equal(!lost);
+      snapshot.configuration = Object.assign({}, snapshot.configuration, {
+        active: false, blocked: true, effectiveId: null,
+      });
+      harness.dispatchProxyChange();
+      await flush();
+      expect(harness.root.textContent).not.to.include(CATALOGS.en.unifiedApplyFailed.message);
     }
 
   });
@@ -1366,6 +1695,7 @@ describe('Chromium options UI', function() {
       expect(card.textContent.includes('Antizapret proxies are turned off')).to.equal(!enabled);
       const intro = card.querySelector('.setup-choice-intro');
       expect(intro).to.exist;
+      expect(intro.querySelector('[data-setup-list]')).to.exist;
       expect(intro.querySelector('summary').textContent).to.equal('What can I use as my connection?');
       expect(card.textContent).to.include('Tor Browser');
       expect(card.textContent).to.include('WARP');
@@ -1384,7 +1714,7 @@ describe('Chromium options UI', function() {
         expect(setup.textContent).to.include('Choose sites yourself');
         const description = setup.querySelector('.setup-choice-list').getAttribute('aria-describedby');
         expect(setup.querySelector(`#${description}`).textContent).to.equal(
-            'Choose a list or set your own rules, then click Continue.',
+            'No proxy of your own? Try Antizapret. If you have a connection, choose sites yourself or use a list.',
         );
         expect(findButton(setup, 'Continue').disabled).to.equal(true);
         expect(harness.root.querySelector('#global-action-bar').hidden).to.equal(true);
@@ -1584,7 +1914,7 @@ describe('Chromium options UI', function() {
         const routing = getSection(harness.root, 'routing-sources');
         expect(routing.textContent).to.include('Antizapret');
         expect(routing.textContent).to.include('Anticensority');
-        expect(routing.textContent).to.include('Only my rules and connections');
+        expect(routing.textContent).to.include('Choose sites yourself');
         expect(routing.textContent).to.include(
             'Manual mode uses no provider list.',
         );
@@ -1981,7 +2311,7 @@ describe('Chromium options UI', function() {
         expect(getInput(rules, 'siteRule.pattern')).to.exist;
         expect(getInput(proxies, 'localTor.host')).to.exist;
         expect(getInput(maintenance, 'updates.enabled')).to.exist;
-        expect(findButton(maintenance, 'Update routing data')).to.exist;
+        expect(findButton(maintenance, 'Update routing rules')).to.exist;
         expect(findButton(maintenance, 'Check connection')).to.exist;
         expect(maintenance.querySelector('#diagnostics')).to.exist;
         expect(about.querySelectorAll('.about-links a')).to.have.length(6);
@@ -2783,6 +3113,27 @@ describe('Chromium options UI', function() {
 
       });
 
+  it('explains a full list without losing a one-site draft', async function() {
+    const snapshot = createSnapshot();
+    const harness = await createHarness({
+      snapshot,
+      rpcHandler(method) {
+        if (method === 'getState') return snapshot;
+        if (method === 'setPacMods') {
+          throw Object.assign(new Error('sensitive internal message'), {code: 'RULE_COUNT_LIMIT'});
+        }
+        return {ok: true};
+      },
+    });
+    const field = getInput(harness.root, 'siteRule.pattern');
+    field.value = 'new.example';
+    field.dispatch('input');
+    await findButton(harness.root, 'Add rule').onclick();
+    expect(harness.root.textContent).to.include('rule limit');
+    expect(harness.root.textContent).not.to.include('sensitive internal message');
+    expect(getInput(harness.root, 'siteRule.pattern').value).to.equal('new.example');
+  });
+
   it('rejects empty site masks and accepts global, wildcard and exact site rules',
       async function() {
 
@@ -2906,6 +3257,41 @@ describe('Chromium options UI', function() {
 
       });
 
+  it('keeps Apply unavailable until the just-saved rules have been read back', async function() {
+    const current = createSnapshot();
+    current.configuration = {active: true, effectiveId: 'generation-a', savedRevision: 7,
+      pending: true, blocked: false, applying: false, pendingCategories: ['siteRules']};
+    current.state.savedRevision = 7;
+    const refreshed = deferred();
+    let reads = 0;
+    const h = await createHarness({rpcHandler(method) {
+      if (method === 'getState') return ++reads === 1 ? current : refreshed.promise;
+      return {ok: true};
+    }});
+    const oldButton = findButton(h.root.querySelector('#global-action-bar'), 'Apply');
+    const field = getInput(h.root, 'siteRule.pattern');
+    field.value = 'new.example';
+    field.dispatch('input');
+    const save = findButton(h.root, 'Add rule').onclick();
+    await flush();
+    h.location.hash = '#overview';
+    h.context.window.dispatch('hashchange');
+    const during = findButton(h.root.querySelector('#global-action-bar'), 'Apply');
+    expect(!during || during.disabled).to.equal(true);
+    await oldButton.onclick();
+    expect(h.calls.some((item) => item.method === 'applySavedConfiguration')).to.equal(false);
+    const fresh = createSnapshot();
+    fresh.state.savedRevision = 8;
+    fresh.configuration = Object.assign({}, current.configuration, {savedRevision: 8});
+    refreshed.resolve(fresh);
+    await save;
+    const next = findButton(h.root.querySelector('#global-action-bar'), 'Apply');
+    expect(next.disabled).to.equal(false);
+    await next.onclick();
+    expect(h.calls.find((item) => item.method === 'applySavedConfiguration')
+        .params.expectedRevision).to.equal(8);
+  });
+
   it('prevents duplicate site-rule mutations while one is pending',
       async function() {
 
@@ -2955,17 +3341,75 @@ describe('Chromium options UI', function() {
         const harness = await createHarness({snapshot});
         const section = getSection(harness.root, 'site-rules');
         const rows = section.querySelectorAll('[data-rule-search]');
-        expect(rows).to.have.length(400);
+        const size = require('../../shared/site-rule-list').PAGE_SIZE;
+        expect(rows).to.have.length(size);
         expect(rows.map((row) => row.dataset.ruleSearch))
             .to.deep.equal(rows.map((row) => row.dataset.ruleSearch).sort());
+        const note = getInput(section, 'site-rule:0:site-000.example.note');
+        note.value = 'draft';
+        note.dispatch('input');
+        findButton(section, 'Next').onclick();
+        expect(section.querySelectorAll('[data-rule-search]')[0].dataset.ruleSearch)
+            .to.include('site-040.example');
         const filter = getInput(section, 'siteRule.filter');
         filter.value = 'site-399.example';
         filter.dispatch('input');
-        expect(rows.filter((row) => !row.hidden)).to.have.length(1);
-        expect(rows.find((row) => !row.hidden).dataset.ruleSearch)
-            .to.include('site-399.example');
+        const filtered = section.querySelectorAll('[data-rule-search]');
+        expect(filtered).to.have.length(1);
+        expect(filtered[0].dataset.ruleSearch).to.include('site-399.example');
+        filter.value = '';
+        filter.dispatch('input');
+        expect(getInput(section, 'site-rule:0:site-000.example.note').value).to.equal('draft');
+        expect(harness.calls.every((call) => call.method === 'getState')).to.equal(true);
 
       });
+
+  it('does not rebase a newly paged editor onto a different saved rule', async function() {
+    const snapshot = createSnapshot();
+    snapshot.state.pacMods.exceptions = Array.from({length: 55}, (_, i) =>
+      ({pattern: 'before-' + i + '.test', action: 'DIRECT', enabled: true, note: ''}));
+    const h = await createHarness({snapshot, hash: '#site-rules'});
+    const form = getSection(h.root, 'site-rules');
+    const first = getInput(form, 'site-rule:0:before-0.test.note');
+    first.value = 'local';
+    first.dispatch('input');
+    snapshot.state.savedRevision++;
+    snapshot.state.pacMods.exceptions = snapshot.state.pacMods.exceptions.slice(1);
+    h.dispatchStorageChange();
+    await flush();
+    findButton(form, 'Next').onclick();
+    const row = form.querySelectorAll('[data-rule-search]')[0];
+    const last = getInput(row, 'site-rule:40:before-40.test.note');
+    last.value = 'do not overwrite';
+    last.dispatch('input');
+    await findButton(row, CATALOGS.en.optionsSaveRule.message).onclick();
+    expect(h.calls.every((call) => call.method === 'getState')).to.equal(true);
+  });
+
+  it('retains off-page allowlist rows and flags when saving an edited result', async function() {
+    const snapshot = createSnapshot();
+    const entries = Array.from({length: 91}, (_, i) =>
+      ({pattern: 'entry-' + i + '.test', note: 'note' + i, enabled: i !== 0}));
+    snapshot.state.pacMods.whitelist = entries;
+    const h = await createHarness({snapshot, hash: '#advanced'});
+    const form = getSection(h.root, 'advanced');
+    const filter = getInput(form, 'whitelist.filter');
+    const note = getInput(form, 'whitelist.note');
+    note.value = 'off-page edit';
+    note.dispatch('input');
+    filter.value = 'entry-90.test';
+    filter.dispatch('input');
+    const last = getInput(form, 'whitelist.pattern');
+    expect(last.value).to.equal('entry-90.test');
+    last.value = 'edited.example';
+    last.dispatch('input');
+    await findButton(form, CATALOGS.en.optionsSaveAdvancedPacRules.message).onclick();
+    const list = h.calls.find((call) => call.method === 'setPacMods').params.pacMods.whitelist;
+    expect(list.length).to.equal(entries.length);
+    expect(list[0]).to.deep.equal({pattern: 'entry-0.test', note: 'off-page edit', enabled: false});
+    expect(list[90].pattern).to.equal('edited.example');
+    expect(list[1]).to.deep.equal(entries[1]);
+  });
 
   it('uses explicit password preservation without rendering a password',
       async function() {
@@ -3492,9 +3936,10 @@ describe('Chromium options UI', function() {
         const wizard = initial.root.querySelector('#initial-setup-card');
         expect(wizard.querySelector('h3').textContent).to.equal('Какие сайты открывать через прокси?');
         expect(findButton(wizard, 'Продолжить')).to.exist;
-        expect(wizard.textContent).to.include('Выберите вариант и нажмите «Продолжить».');
+        expect(wizard.textContent).to.include('Нет своего прокси? Попробуйте Antizapret.');
+        expect(findButton(wizard, 'У меня есть список сайтов')).to.exist;
         expect(wizard.textContent).to.include('Выбирать сайты вручную');
-        expect(initial.root.textContent).to.include('Только мои правила и подключения');
+        expect(getSection(initial.root, 'routing-sources').textContent).to.include('Выбирать сайты вручную');
         expect(initial.root.textContent).not.to.include('Set up routing');
 
       });
@@ -3545,7 +3990,7 @@ describe('Chromium options UI', function() {
           snapshot: createInitialSetupSnapshot(),
           hash: '#maintenance',
         });
-        const update = findButton(initial.root, 'Update routing data');
+        const update = findButton(initial.root, 'Update routing rules');
         expect(update.disabled).to.equal(true);
         expect(update.getAttribute('aria-describedby'))
             .to.equal('options-update-requires-source');

@@ -4,7 +4,7 @@ Use the [current channel record](README.md#current-channel-status) for public
 availability and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md)
 for verification. The copy below is a working template for the
 [existing listing](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph).
-Compare it with the package and live form before submitting changes.
+The 1.4.0 draft below needs a package and live form comparison before submission.
 
 ## Published name
 
@@ -17,9 +17,9 @@ Compare it with the package and live form before submitting changes.
 
 ## Short description
 
-Выберите, какие сайты открывать через прокси. Сравнивайте правила и проверяйте ошибки запросов по доменам.
+Выбирайте прокси для отдельных сайтов и списков. Добавляйте домены из TXT и проверяйте изменения перед применением.
 
-Choose which sites use a proxy. Review matching rules and see request failures by domain.
+Use a proxy for one site or a list of sites. Import domains from a text file and review changes before applying them.
 
 Both short descriptions come from the packaged `extDesc` locales. Chrome reads
 them from the manifest. Check both locales in the candidate when changing the
@@ -27,7 +27,11 @@ them from the manifest. Check both locales in the candidate when changing the
 
 ## Полное описание — русский
 
-Выберите для сайта «Авто», «Через прокси» или «Напрямую». В Chrome можно задать правило для одного хоста или сразу для домена с поддоменами. Для режима «Через прокси» нужно настроить подключение. Если подходят несколько правил, проверьте, какое из них действует.
+Выберите, какие сайты Chrome будет открывать через прокси. Для одного сайта можно задать правило для хоста или сразу для домена со всеми поддоменами. Для режима «Через прокси» нужно настроенное подключение.
+
+Для нескольких сайтов откройте «Правила сайтов» → «Добавить списком». Вставьте домены или откройте TXT. Проверьте повторы и конфликты, сохраните новые правила и примените настройки.
+
+В разделе «Профили и списки» можно назначить сайту или списку отдельный прокси. Если он не отвечает, RCB не подставляет другой. Проверьте подключение или выберите другой профиль. Список можно приостановить без удаления.
 
 Если на странице нет изображения или видео, откройте «Ресурсы сайта» из панели расширения в обычной вкладке. Нажмите «Начать сбор», повторите действие в исходной вкладке, затем нажмите «Остановить и посмотреть». В таблице видны запросы и ошибки по доменам. Ошибка сама по себе не доказывает блокировку. Сохраните только нужные правила. Перед применением проверьте все сохранённые изменения.
 
@@ -35,7 +39,7 @@ them from the manifest. Check both locales in the candidate when changing the
 
 Для Anticensority запустите совместимую программу на компьютере, например Tor Browser. Antifilter предоставляет список без прокси. Для него настройте подключение и разрешите использовать его на сайтах из списка. Это может быть готовый прокси или работающая локальная программа. Если Antifilter недоступен или его список устарел, можно разрешить загрузку резервного списка Rulist с GitHub. Набор сайтов может отличаться.
 
-Для одного сайта выберите «Выбирать сайты вручную», настройте подключение и примените настройки. Откройте вкладку сайта, нажмите RCB и выберите «Через прокси» → «Только этот хост» → «Применить».
+Для одного сайта откройте его и нажмите RCB. Выберите «Через прокси» и «Только этот хост». Проверьте другие сохранённые изменения и примените настройки. Обновите страницу.
 
 Если Antizapret не загружается, можно импортировать доверенный PAC-файл. В этом случае нужен ваш прокси. В режиме «Авто» через него могут открываться и публичные сайты вне списка. Для исключений выберите «Напрямую».
 
@@ -47,7 +51,11 @@ them from the manifest. Check both locales in the candidate when changing the
 
 ## Long description — English
 
-Choose Auto, Proxy or Direct for a site in Chrome. Set a rule for a single host or a domain and its subdomains. Proxy mode requires a connection you configure. If several rules match, check which one applies.
+Choose which sites use a proxy in Chrome. Set a rule for a single host or a domain and its subdomains. Proxy mode requires a connection you configure.
+
+For multiple sites, open Site rules → Add a list. Paste the domains or open a TXT file. Review duplicates and conflicts, save the new rules and apply your settings.
+
+In Profiles and lists, you can assign a proxy to a site or list. If it stops responding, RCB won’t substitute another proxy. Check the connection or choose a different profile. You can also pause a list without deleting it.
 
 If an image or video is missing, open Website resources from the panel in a regular tab. Select Start capture, repeat the action in the original tab, then select Stop and review. The table shows requests and failures by domain. A failed request alone doesn’t prove the site is blocked. Save only the rules you need. Review all saved changes before selecting Apply.
 
@@ -55,7 +63,7 @@ Open Settings → Overview. If you have no proxy of your own, select online Anti
 
 For Anticensority, start a compatible local service such as Tor Browser. Antifilter supplies a list without proxies. Configure a connection and allow RCB to use it for the list. You can use a proxy server or an app that runs a proxy locally. If Antifilter is unavailable or its data is out of date, you can allow RCB to check Rulist on GitHub as a backup. The lists may cover different sites.
 
-For a single site, select Choose sites yourself, configure a connection and apply the settings. Open the site tab, click RCB and choose Proxy → This host only → Apply.
+To route a single site, open it and click RCB. Select Proxy and This host only. Review any other saved changes, apply the settings and reload the page.
 
 If Antizapret won’t download, you can import a trusted PAC file. This mode requires your own proxy. Auto can also send public sites outside the list through it. Choose Direct for exceptions.
 
@@ -124,7 +132,7 @@ current store specifications before replacing files.
 | Marquee image | Shared 1400 × 560 illustration of two paths without text | Check the message, crop and saved thumbnail. Record actual carousel placement only if observed. |
 | Localized screenshots | Five 1280 × 800 Chromium views in each language | Match each screen to the locale. Check the first image, order, readability and thumbnails in the affected set. Avoid mixing in a global set. |
 
-The current sequence covers a per-site proxy, setup, overlapping rules,
+The 1.4.0 sequence covers a per-site proxy, setup, a list with a duplicate,
 saved versus active settings, and Website resources. A pending Proxy rule
 does not predict the final route if a Direct rule still matches. Keep the
 caption and pictured controls consistent.

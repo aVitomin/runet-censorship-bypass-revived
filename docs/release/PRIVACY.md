@@ -19,6 +19,21 @@
 попытке авторизации. Доступ к профилю может дать доступ и к этим данным.
 Хранилище расширения не заменяет зашифрованный менеджер паролей.
 
+В локальной сборке 1.4.0 имена профилей, их назначения и порядок списков хранятся
+в браузере. Для крупных наборов RCB использует локальную базу IndexedDB.
+До завершения текущих запросов или восстановления настроек могут сохраняться
+предыдущие варианты правил. Открытая вкладка настроек помнит до восьми
+последних операций с результатом и временем. Для отмены последней массовой
+правки она хранит затронутые записи или прежний состав списков до 30 минут.
+При закрытии или перезагрузке вкладки эта история исчезает.
+
+Для основной страницы RCB сопоставляет номер вкладки с идентификатором
+текущего запроса до его завершения. Если страница не открылась через
+назначенный прокси, RCB может
+на минуту запомнить в памяти номер обычной вкладки и идентификатор действующих
+настроек. Это позволяет показать ошибку в панели. В этой отметке нет адреса
+сайта, содержимого страницы или текста сетевой ошибки.
+
 Расширение не внедряет на сайты скрипты аналитики, не читает содержимое
 страниц через контентные скрипты и не отправляет разработчику телеметрию,
 историю посещений или отчёты о сбоях. В нём нет рекламы и облачной синхронизации.
@@ -80,8 +95,9 @@ TLS между браузером и сайтом. Расширение не д�
   Браузер выполняет загруженный PAC для выбора маршрута. При этом возможны
   DNS-запросы. Для локального импорта Antizapret и списка Antifilter расширение
   формирует PAC из данных по своим правилам.
-- **Firefox.** В расширение входит набор правил Anticensority. Плановая проверка
-  возможна раз в 12 часов. Для Antifilter проверяется его список, в остальных
+- **Firefox.** В расширение входит набор правил Anticensority. Когда RCB создаёт
+  расписание, первая проверка назначается через 5 минут, следующие — каждые
+  12 часов. Для Antifilter проверяется его список, в остальных
   режимах возможны обращения к Anticensority, в том числе при ручных правилах
   и локальном Antizapret. При включённой маршрутизации учитывается применённый
   источник, при выключенной — сохранённый. Подготовка данных не означает их
@@ -145,15 +161,29 @@ TLS между браузером и сайтом. Расширение не д�
 источников, произвольных примечаний, загруженных списков и активного состояния.
 По правилам можно узнать о ваших интересах, поэтому храните этот файл у себя.
 
-При импорте расширение проверяет JSON-файл размером до 1 МиБ и показывает
-изменения, недостающие данные и неподдерживаемые поля. Настройки заменяются
-после подтверждения. Сам импорт не обращается к сети. Введите недостающие
+В «Правилах сайтов» можно [добавить список доменов](../user/GUIDE.md#добавить-сайты-списком).
+RCB обрабатывает вставленный текст или выбранный файл на устройстве.
+Исходный текст, комментарии и пропущенные строки в настройки не записываются.
+Кнопка копирования помещает выбранный перечень в системный буфер обмена.
+При выгрузке TXT в файл попадают имена сайтов и поддерживаемые шаблоны.
+При переносе через JSON сохраняются также связи правил с подключениями
+и порядок списков. Имена профилей и списков создаются заново.
+
+Сборка 1.4.0 читает файлы JSON до 4 МиБ в формате v1 и до 16 МиБ
+в компактном формате v2. При экспорте в v1 RCB учитывает пределы 1.3.1 —
+1 МиБ на файл и до 5 000 записей в каждом разделе. Для больших наборов
+и профилей RCB создаёт файл v2. Размер файла и объём правил, которые можно
+сохранить в новом профиле, проверяются отдельно.
+Перед заменой RCB показывает изменения, недостающие данные и неподдерживаемые
+поля. Настройки заменяются после подтверждения. Сам импорт не обращается к сети.
+Введите недостающие
 учётные данные или подтвердите, что они не нужны. Чтобы изменить действующие
 правила, отдельно примените настройки.
 
 **Экспорт для поддержки** создаёт другой файл. В нём указаны время экспорта,
-версии браузера и расширения, язык, платформа, доступность источника и состояние
-маршрутизации. Для сохранённых и подтверждённых действующих настроек указаны
+версии браузера и расширения, язык, платформа, локальный статус источника
+и состояние маршрутизации. При выгрузке RCB не проверяет связь с источником
+или прокси. Для сохранённых и подтверждённых действующих настроек указаны
 тип источника и шесть логических параметров. Пользовательский источник отмечен
 без имени и адреса. Когда управление отключено или не подтверждено, действующие
 настройки в отчёт не включаются.
@@ -224,6 +254,19 @@ uploaded to a developer service. Storage is local, not an encrypted password
 vault or cloud synchronization service. People/software with access to your
 browser profile may be able to access it.
 
+The local 1.4.0 build stores profile names, assignments and ordered lists locally.
+Large sets use IndexedDB. Older rule versions may be retained while requests
+finish or recovery is pending. The open settings tab shows the last eight
+settings operations, times and outcomes. It keeps the affected rules or list
+contents for one undo for up to 30 minutes. Closing or reloading that page
+discards this history.
+
+For a top-level navigation, RCB matches the tab ID to the current request
+identifier until the request finishes. If the assigned proxy fails, the extension
+can keep the affected regular tab's ID and active configuration identifier
+in memory for up to one minute per tab. The popup warning holds no site
+address, page content or raw network error.
+
 ### Optional website resource helper
 
 Capture starts when you select **Start capture** and covers one selected
@@ -284,8 +327,9 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
   extension generates PAC from parsed data. Keep custom source URLs private
   because they can contain sensitive access information. Provider updates do
   not upload your site rules or proxy passwords.
-- **Firefox routing data** includes a bundled Anticensority dataset. Scheduled
-  checks can run every 12 hours. Firefox checks Antifilter when selected and
+- **Firefox routing data** includes a bundled Anticensority dataset. When RCB
+  creates a schedule, the first check is due five minutes later. Further checks
+  are scheduled every 12 hours. Firefox checks Antifilter when selected and
   otherwise can contact Anticensority, even in manual or local Antizapret mode.
   The applied source takes precedence while routing is on. The saved source is
   used when routing is off. Anticensority uses two fixed HTTPS addresses on
@@ -298,9 +342,9 @@ Existing Direct rules remain unchanged. Saving does not apply or enable routing.
   hashes without executing downloaded PAC JavaScript. These checks do not
   establish an author's cryptographic signature; the separate signed update
   channel is unconfigured. Updates do not enable routing when off or apply
-  pending user settings when on. Choosing Only my rules and connections does
-  not disable these source requests; it defers provider installation while
-  saved or applied settings select manual.
+  pending user settings when on. These requests can still occur in manual
+  mode. Provider installation is deferred while either the saved or the
+  active settings use manual mode.
 - **Antifilter.** Both browsers download an exact-host domain
   list from https://antifilter.download/list/domains.lst when this source is
   selected, including manual preparation and scheduled checks. Requests omit
@@ -350,16 +394,30 @@ notes, labels, downloaded lists, PAC files and active state. A file can reveal
 your interests or network configuration. Keep it private. This export cannot
 restore the entire profile or synchronize installations.
 
-Import validates a JSON file of up to 1 MiB, shows changes, missing credentials
-and unsupported fields, and asks before replacing Saved settings. Import
-itself makes no network requests and does not apply settings or enable routing.
+When you [add sites from a list](../user/GUIDE.md#add-sites-from-a-list),
+RCB processes pasted text or the selected file on your device. It saves new
+rules after confirmation. The original text, comments and skipped lines
+are not stored in your settings.
+
+Copy sends the selected list to the system clipboard. TXT export includes
+hostnames and supported patterns. A JSON transfer also preserves assignments
+and list order. It generates new profile and list names on import.
+
+Version 1.4.0 reads v1 JSON files up to 4 MiB and compact v2 files up to
+16 MiB. It writes v1 within the 1.3.1 limits of 1 MiB per file and 5,000
+entries per section. Larger sets and profiles use v2. The file size and
+the number of rules a new profile can save are checked separately.
+Import shows changes, missing
+credentials and unsupported fields, and asks before replacing saved settings.
+Import itself makes no network requests and does not apply settings or enable routing.
 Missing credentials must be re-entered or explicitly marked unnecessary before
 an enabled incomplete profile can be applied. Existing active settings continue
 until a separate successful Apply.
 
 **Export for support** creates a diagnostic file with the export time,
-browser and extension versions, language, platform, source availability
-and routing status. For saved and verified active settings it includes only
+browser and extension versions, language, platform, local source status
+and routing status. Exporting it does not test the connection to the source
+or proxy. For saved and verified active settings it includes only
 a source identifier and six on/off flags. Custom sources are marked as
 custom without names or URLs. The active settings section is absent when
 control is off or unverified.

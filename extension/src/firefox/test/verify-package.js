@@ -45,6 +45,9 @@ const EXPECTED_FILES = Object.freeze([
   'background/common/antizapret-pac.js',
   'background/common/domain-candidate-store.js',
   'background/common/domain-block-codec.js',
+  'background/common/rule-policy.js',
+  'background/common/rule-store.js',
+  'background/common/rule-budget.js',
   'background/common/routing-contract.js',
   'background/dataset-promotion.js',
   'background/antizapret-local.js',
@@ -77,6 +80,10 @@ const EXPECTED_FILES = Object.freeze([
   'pages/popup/popup.css',
   'pages/resources/index.html',
   'pages/resources/index.js',
+  'pages/shared/rule-actions.js',
+  'pages/shared/profile-editor.js',
+  'pages/shared/site-rule-list.js',
+  'pages/shared/site-rule-list.css',
   'pages/shared/site-resources.js',
   'pages/shared/site-resources-ui.js',
   'pages/shared/site-resources.css',
@@ -157,6 +164,9 @@ function verifyPackage(packageRoot, sourceRoot) {
         ['pages/shared/ui-theme.js', 'pages/shared/ui-theme.css',
           'pages/shared/site-resources.js', 'pages/shared/site-resources-ui.js',
           'pages/shared/site-resources.css',
+          'pages/shared/rule-actions.js',
+          'pages/shared/profile-editor.js',
+          'pages/shared/site-rule-list.js', 'pages/shared/site-rule-list.css',
           'pages/shared/routing-data-status.js', 'pages/shared/routing-data-status.css',
           'pages/shared/options-setup.css', 'pages/shared/popup-surface.css'].includes(relativePath)) {
       sourcePath = Path.resolve(
@@ -206,6 +216,9 @@ function verifyPackage(packageRoot, sourceRoot) {
   Assert.strictEqual(manifest.background.persistent, false);
   Assert.deepStrictEqual(manifest.background.scripts, [
     'background/vendor/tldts/dist/index.umd.min.js',
+    'background/common/rule-policy.js',
+    'background/common/rule-store.js',
+    'background/common/rule-budget.js',
     'background/common/routing-contract.js',
     'background/common/domain-block-codec.js',
     'background/common/provider-dataset.js',

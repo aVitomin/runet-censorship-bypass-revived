@@ -392,7 +392,7 @@ describe('PAC apply freshness', () => {
     });
   }
 
-  for (const [version, off] of [[4, false], [4, true], [7, false], [7, true]]) {
+  for (const [version, off] of [4, 7, 8].flatMap((v) => [[v, false], [v, true]])) {
     it(`rebuilds a version-${version} cook without applying saved changes (off=${off})`, async () => {
       const harness = await createRuntimeHarness({
         pacMods: {usePacScriptProxies: false},

@@ -61,18 +61,21 @@ button { margin: 0; }
 
 .site-pending {
   border-top: 1px solid var(--ui-color-divider);
-  padding-top: 10px;
+  padding-top: var(--ui-space-1);
 }
 
-.site-pending .ui-pill {
-  padding: 0;
-  background: transparent;
-  border: 0;
+.profile-recovery {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  justify-self: start;
+}
+
+.site-change {
   color: var(--ui-color-text-secondary);
   font-size: 13px;
+  font-weight: var(--ui-font-weight-medium);
 }
-
-.site-pending .ui-pill::before { display: none; }
 .site-card .compact-link { width: fit-content; text-decoration: none; }
 
 .daily-detail-row {

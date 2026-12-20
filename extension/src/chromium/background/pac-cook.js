@@ -1,12 +1,13 @@
 'use strict';
 
 /* global mv3Hash, mv3PacMods, mv3RoutingContract, rucbAntifilterSource, mv3DomainProviderPac */
+/* global rcbRulePolicy */
 
 (function(exports) {
 
   // IndexedDB artifact storage supports provider PACs larger than storage.local.
   const MAX_PAC_BYTES = 16 * 1024 * 1024;
-  const PAC_COOK_SEMANTICS_VERSION = 8;
+  const PAC_COOK_SEMANTICS_VERSION = 9;
   const COOK_START = '\n\n//%#@@@@@@ MV3_PAC_COOK_START @@@@@@#%';
   const COOK_END = '//%#@@@@@@ MV3_PAC_COOK_END @@@@@@#%';
 
@@ -33,17 +34,21 @@
 
   }
 
+  // Match the historical key order for every supported PAC version. Sort
+  // normalized data once, then let the native encoder write the full tree.
+  function ordered(value) {
+
+    if (Array.isArray(value)) return value.map(ordered);
+    if (!value || typeof value !== 'object') return value;
+    const result = {};
+    for (const key of Object.keys(value).sort()) result[key] = ordered(value[key]);
+    return result;
+
+  }
+
   function stableStringify(value) {
 
-    if (Array.isArray(value)) {
-      return `[${value.map(stableStringify).join(',')}]`;
-    }
-    if (value && typeof value === 'object') {
-      return `{${Object.keys(value).sort().map((key) =>
-        `${JSON.stringify(key)}:${stableStringify(value[key])}`,
-      ).join(',')}}`;
-    }
-    return JSON.stringify(value);
+    return JSON.stringify(ordered(value));
 
   }
 
@@ -80,7 +85,7 @@
 
   async function hashPacMods(pacMods, semanticsVersion = PAC_COOK_SEMANTICS_VERSION) {
 
-    const normalized = normalizePacMods(pacMods);
+    const normalized = mv3PacMods.withCanonicalRulePolicy(normalizePacMods(pacMods));
     const pacEffectiveMods = Object.assign({}, normalized, {
       ownProxies: normalized.ownProxies.map((proxy) => Object.assign({}, proxy, {
         username: '',
@@ -102,7 +107,9 @@
 
   async function matchesPreviousPacMods(providerKey, pacMods, digest) {
 
-    if (digest === await hashPacMods(pacMods, 7) ||
+    if (pacMods && pacMods.rulePolicy) return false;
+    if (digest === await hashPacMods(pacMods, 8) ||
+        digest === await hashPacMods(pacMods, 7) ||
         digest === await hashPacMods(pacMods, 6) ||
         digest === await hashPacMods(pacMods, 5)) return true;
     // Version 4 predates the current local Antizapret generator.
@@ -236,6 +243,78 @@
 
   }
 
+  function compileRulePolicy(policy, ownProxies) {
+
+    if (!policy) return '';
+    const profiles = new Map(policy.profiles.map((profile) => [profile.id, profile]));
+    const index = new Map();
+    const directives = [];
+    function getDirectiveIndex(profileId) {
+      if (index.has(profileId)) return index.get(profileId);
+      const profile = profiles.get(profileId);
+      const type = profile.type === 'HTTP' ? 'PROXY' : profile.type;
+      const own = profile.kind === 'own' && ownProxies.find((proxy) =>
+        proxy.enabled && rcbRulePolicy.sameEndpoint(profile, proxy));
+      // Retain a configured DNS root suffix so auth sees the same challenger.
+      const suffix = own && own.host.match(/\.+$/u);
+      const host = profile.host.includes(':') ? '[' + profile.host + ']' :
+        profile.host + (suffix ? suffix[0] : '');
+      const position = directives.length;
+      directives.push(type + ' ' + host + ':' + profile.port);
+      index.set(profileId, position);
+      return position;
+    }
+    const manual = new Map();
+    for (const {pattern, profileId} of policy.assignments) {
+      const directive = getDirectiveIndex(profileId);
+      if (!manual.has(directive)) manual.set(directive, []);
+      manual.get(directive).push(pattern);
+    }
+    const groups = policy.groups.filter((group) => group.enabled).map(({profileId, domains}) =>
+      [getDirectiveIndex(profileId), domains]);
+    if (!directives.length) return '';
+
+    return [
+      '',
+      '  const mv3ProfileDirectives = ' + JSON.stringify(directives) + ';',
+      '  const mv3ManualProfiles = mv3ProfileIndex(' + JSON.stringify([...manual]) + ');',
+      '  const mv3GroupProfiles = mv3ProfileIndex(' + JSON.stringify(groups) + ');',
+      '',
+      '  function mv3ProfileIndex(entries) {',
+      '    const exact = {__proto__: null}, domains = {__proto__: null};',
+      '    for (let rank = 0; rank < entries.length; rank++) {',
+      '      const [directive, patterns] = entries[rank];',
+      '      const entry = {rank, directive};',
+      '      for (const pattern of patterns) {',
+      '        const isDomain = pattern.startsWith("*.");',
+      '        const key = isDomain ? pattern.slice(2) : pattern;',
+      '        const bucket = isDomain ? domains : exact;',
+      '        if (!bucket[key]) bucket[key] = entry;',
+      '      }',
+      '    }',
+      '    return {exact, domains};',
+      '  }',
+      '',
+      '  function mv3ProfileForHost(host, index, firstGroup) {',
+      '    let suffix = mv3NormalizeHost(host);',
+      '    let found = index.exact[suffix];',
+      '    if (!firstGroup && found) return mv3ProfileDirectives[found.directive];',
+      '    while (suffix) {',
+      '      const match = index.domains[suffix];',
+      '      if (match && (!found || match.rank < found.rank)) {',
+      '        found = match;',
+      '        if (!firstGroup) break;',
+      '      }',
+      '      const dot = suffix.indexOf(".");',
+      '      if (dot < 0) break;',
+      '      suffix = suffix.slice(dot + 1);',
+      '    }',
+      '    return found ? mv3ProfileDirectives[found.directive] : null;',
+      '  }',
+    ].join('\n');
+
+  }
+
   function buildWrapper(mods, useGeneratedSource = false) {
 
     const whitelist = mods.whitelist.filter(isEnabledPattern);
@@ -245,11 +324,28 @@
     const directRules = mods.exceptions
         .concat(mods.rules)
         .filter((rule) => rule.action === 'DIRECT' && isEnabledPattern(rule));
-    const proxyRules = getEnabledProxyRules(mods);
+    const assigned = mods.rulePolicy && mods.rulePolicy.assignments.length ?
+      new Set(mods.rulePolicy.assignments.map((row) => row.pattern)) : null;
+    const proxyRules = getEnabledProxyRules(mods).filter((row) =>
+      !assigned || !assigned.has(row.pattern),
+    );
     const directReplacement = mods.replaceDirectWithProxy && directReplacementList.length ?
       directReplacementList.join('; ') :
       null;
     const proxyRuleResult = buildExplicitProxyResult(proxyRuleList);
+    const policy = compileRulePolicy(mods.rulePolicy, mods.ownProxies);
+    const assignedRoute = assigned ? [
+      '    const assigned = mv3ProfileForHost(host, mv3ManualProfiles, false);',
+      '    if (assigned) return assigned;',
+      '',
+    ].join('\n') : '';
+    const useGroup = policy ? [
+      '    if (!mv3NormalizeHost(host).endsWith(".onion")) {',
+      '      const group = mv3ProfileForHost(host, mv3GroupProfiles, true);',
+      '      if (group) return group;',
+      '    }',
+      '',
+    ].join('\n') : '';
     const broadOwnProxyResult =
       !mods.ownProxiesOnlyForOwnSites && proxyRuleList.length ?
         proxyRuleList.join('; ') :
@@ -260,15 +356,15 @@
   "use strict";
 
   const mv3OriginalFindProxyForURL = FindProxyForURL;
-  const mv3Whitelist = ${JSON.stringify(whitelist)};
-  const mv3DirectRules = ${JSON.stringify(directRules)};
-  const mv3ProxyRules = ${JSON.stringify(proxyRules)};
+  const mv3Whitelist = mv3Index(${JSON.stringify(whitelist.map((rule) => rule.pattern))});
+  const mv3DirectRules = mv3Index(${JSON.stringify(directRules.map((rule) => rule.pattern))});
+  const mv3ProxyRules = mv3Index(${JSON.stringify(proxyRules.map((rule) => rule.pattern))});
   const mv3OnionProxies = ${JSON.stringify(onionProxyList.join('; '))};
   const mv3ProxyRuleResult = ${JSON.stringify(proxyRuleResult)};
   const mv3BroadOwnProxyResult = ${JSON.stringify(broadOwnProxyResult)};
   const mv3DirectReplacement = ${JSON.stringify(directReplacement)};
   const mv3NoDirect = ${JSON.stringify(mods.noDirect)};
-  const mv3UsePacScriptProxies = ${JSON.stringify(useGeneratedSource || mods.usePacScriptProxies)};
+  const mv3UsePacScriptProxies = ${JSON.stringify(useGeneratedSource || mods.usePacScriptProxies)};${policy}
 
   function mv3NormalizeHost(host) {
     let normalizedHost = String(host || "").trim().toLowerCase();
@@ -281,29 +377,35 @@
     return normalizedHost;
   }
 
-  function mv3HostMatches(host, pattern) {
-    const normalizedHost = mv3NormalizeHost(host);
-    const normalizedPattern = String(pattern || "").trim().toLowerCase();
-    if (!normalizedPattern) {
-      return false;
+  function mv3Index(patterns) {
+    // A provider can declare top-level variables named Set or Object.
+    const exact = {__proto__: null}, domains = {__proto__: null}, legacy = [];
+    let all = false, hasDomains = false;
+    for (const raw of patterns) {
+      const pattern = raw.trim().toLowerCase();
+      if (pattern === "*") all = true;
+      else if (pattern.startsWith("*.")) {
+        domains[mv3NormalizeHost(pattern.slice(2))] = true;
+        hasDomains = true;
+      } else if (pattern.startsWith("*")) legacy.push(mv3NormalizeHost(pattern.slice(1)));
+      else exact[mv3NormalizeHost(pattern)] = true;
     }
-    if (normalizedPattern === "*") {
-      return true;
-    }
-    if (normalizedPattern.startsWith("*.")) {
-      const baseDomain = mv3NormalizeHost(normalizedPattern.slice(2));
-      return Boolean(baseDomain) &&
-        (normalizedHost === baseDomain || normalizedHost.endsWith("." + baseDomain));
-    }
-    if (normalizedPattern.startsWith("*")) {
-      const suffix = mv3NormalizeHost(normalizedPattern.slice(1));
-      return Boolean(suffix) && normalizedHost.endsWith(suffix);
-    }
-    return normalizedHost === mv3NormalizeHost(normalizedPattern);
+    return {length: patterns.length, exact, domains, hasDomains, legacy, all};
   }
 
-  function mv3AnyHostMatches(host, patterns) {
-    return patterns.some((entry) => mv3HostMatches(host, entry.pattern));
+  function mv3AnyHostMatches(host, index) {
+    const name = mv3NormalizeHost(host);
+    if (index.all || index.exact[name] === true) return true;
+    if (index.hasDomains) {
+      let suffix = name;
+      while (suffix) {
+        if (index.domains[suffix] === true) return true;
+        const dot = suffix.indexOf(".");
+        if (dot < 0) break;
+        suffix = suffix.slice(dot + 1);
+      }
+    }
+    return index.legacy.some((value) => value && name.endsWith(value));
   }
 
   function mv3RemoveDirect(result) {
@@ -345,7 +447,7 @@
     if (mv3DirectRules.length && mv3AnyHostMatches(host, mv3DirectRules)) {
       return "DIRECT";
     }
-    if (mv3ProxyRules.length && mv3AnyHostMatches(host, mv3ProxyRules)) {
+${assignedRoute}    if (mv3ProxyRules.length && mv3AnyHostMatches(host, mv3ProxyRules)) {
       return mv3ProxyRuleResult;
     }
     if (mv3Whitelist.length && !mv3AnyHostMatches(host, mv3Whitelist)) {
@@ -354,7 +456,7 @@
     if (mv3OnionProxies && mv3NormalizeHost(host).endsWith(".onion")) {
       return mv3OnionProxies;
     }
-    // A disabled provider cannot affect the result; avoid its DNS lookups and work.
+${useGroup}    // A disabled provider cannot affect the result; avoid its DNS lookups and work.
     return mv3ApplyProviderPolicy(
       mv3UsePacScriptProxies ? mv3OriginalFindProxyForURL(url, host) : ""
     );
@@ -387,7 +489,14 @@ ${COOK_END}`;
       );
     }
 
-    const normalizedMods = normalizePacMods(pacMods);
+    let normalizedMods;
+    try {
+      normalizedMods = mv3PacMods.withCanonicalRulePolicy(normalizePacMods(pacMods));
+    } catch (failure) {
+      const code = failure.code === 'RULE_PROFILE_REQUIRED' ? failure.code : 'RULE_POLICY_INVALID';
+      return createFailure(providerKey, sourceRawPacSha256, createError(code,
+          code === 'RULE_PROFILE_REQUIRED' ? 'Choose an available proxy profile.' : 'Invalid rule policy.'));
+    }
     const localAntizapret = providerKey === 'antizapret-local';
     if (localAntizapret) {
       const candidates = mv3PacMods.getProxyRuleCandidates(normalizedMods);
@@ -550,7 +659,8 @@ ${COOK_END}`;
           exceptions: [{pattern: 'proxy.example', action: 'PROXY'}],
         })).code === 'PROXY_RULE_NO_CANDIDATE',
       cookHashIncludesSafetySemanticsVersion:
-        JSON.parse(getPacApplyModsIdentity({})).pacCookSemanticsVersion === 8,
+        JSON.parse(getPacApplyModsIdentity({})).pacCookSemanticsVersion ===
+          PAC_COOK_SEMANTICS_VERSION,
       directRuleReturnsDirect:
         buildWrapper(normalizePacMods({
           localTor: {enabled: true},
@@ -590,7 +700,7 @@ ${COOK_END}`;
         })).includes('const mv3ProxyRuleResult = "HTTPS proxy.example:443";'),
       wildcardRulesMatchBaseDomain:
         buildWrapper(normalizePacMods({}))
-            .includes('normalizedHost === baseDomain'),
+            .includes('index.domains[suffix] === true'),
     };
 
   }

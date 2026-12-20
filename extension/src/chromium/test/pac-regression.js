@@ -88,6 +88,110 @@ Mocha.describe('Chromium PAC routing regressions', function() {
 
   });
 
+  Mocha.it('avoids a second copy of assigned domains in the cooked PAC', async function() {
+    const endpoint = ownProxy('chosen.proxy.example', 9000);
+    const rules = Array.from({length: 1000}, (_, i) => ({
+      action: 'PROXY', enabled: true, pattern: 'site-' + i + '.named.test',
+    }));
+    const profiles = [{id: 'p', name: 'Local', kind: 'own', type: endpoint.type,
+      host: endpoint.host, port: endpoint.port}];
+    const assignments = rules.map(({pattern}) => ({pattern, profileId: 'p'}));
+    const result = await cook({ownProxies: [endpoint], rules,
+      rulePolicy: {profiles, groups: [], assignments}});
+    Chai.expect(result.ok).to.equal(true);
+    Chai.expect(evaluatePac(result.cookedPacData, 'site-999.named.test')).to.equal('HTTPS chosen.proxy.example:9000');
+    Chai.expect(evaluatePac(result.cookedPacData, 'sub.site-999.named.test')).to.equal('DIRECT');
+    Chai.expect(result.cookedPacData.split('site-999.named.test').length - 1).to.equal(1);
+  });
+
+  Mocha.it('compiles profiles and group precedence into strict single-endpoint routes', async function() {
+    const first = ownProxy('first-proxy.test', 9443);
+    const second = ownProxy('second-proxy.test.', 9444);
+    const profiles = [
+      {id: 'selected-a', name: 'Private profile A', kind: 'own', type: first.type,
+        host: first.host, port: first.port},
+      {id: 'selected-b', name: 'Private profile B', kind: 'own', type: second.type,
+        host: 'second-proxy.test', port: second.port},
+    ];
+    const direct = (pattern) => ({pattern, action: 'DIRECT', enabled: true});
+    const proxy = (pattern) => ({pattern, action: 'PROXY', enabled: true});
+    const result = await cook({
+      ownProxies: [first, Object.assign({}, second, {username: 'synthetic-user', password: 'synthetic-key'})],
+      rules: [direct('direct.bindings.test'), proxy('*.bindings.test'),
+        proxy('exact.bindings.test'), proxy('unassigned.test')],
+      whitelist: [{pattern: 'inside.test', enabled: true}, {pattern: '*.groups.test', enabled: true},
+        {pattern: 'provider-proxy.test', enabled: true}, {pattern: '*.onion', enabled: true}],
+      rulePolicy: {profiles, assignments: [
+        {pattern: '*.bindings.test', profileId: 'selected-b'},
+        {pattern: 'exact.bindings.test', profileId: 'selected-a'},
+      ], groups: [
+        {id: 'group-off', name: 'Disabled group', enabled: false,
+          profileId: 'selected-a', domains: ['*.groups.test']},
+        {id: 'group-one', name: 'Group one', enabled: true,
+          profileId: 'selected-b', domains: ['*.groups.test', 'outside.test', '*.hidden.onion']},
+        {id: 'group-two', name: 'Group two', enabled: true,
+          profileId: 'selected-a', domains: ['exact.groups.test', 'inside.test']},
+      ]},
+    });
+    Chai.expect(result.ok, result.error && result.error.code).to.equal(true);
+    const route = (host) => evaluatePac(result.cookedPacData, host);
+    const a = 'HTTPS first-proxy.test:9443';
+    const b = 'HTTPS second-proxy.test.:9444';
+    const expected = {
+      'direct.bindings.test': 'DIRECT',
+      'exact.bindings.test': a,
+      'deep.exact.bindings.test': b,
+      'bindings.test': b,
+      'unassigned.test': a + '; ' + b,
+      'exact.groups.test': b,
+      'groups.test': b,
+      'inside.test': a,
+      'child.inside.test': 'DIRECT',
+      'outside.test': 'DIRECT',
+      'a.hidden.onion': 'SOCKS5 localhost:9050; SOCKS5 localhost:9150',
+      'provider-proxy.test': PROVIDER_PROXY_RESULT,
+    };
+    for (const [host, value] of Object.entries(expected)) {
+      Chai.expect(route(host), host).to.equal(value);
+    }
+    Chai.expect(result.cookedPacData).not.to.match(/Private profile|selected-[ab]|Group (one|two)|synthetic/);
+  });
+
+  Mocha.it('rejects a bound target that is missing or ambiguous instead of cooking a fallback', async function() {
+    const endpoint = ownProxy('unique-proxy.test', 9443);
+    const base = {
+      rules: [{pattern: 'bound.test', action: 'PROXY', enabled: true}],
+      rulePolicy: {
+        profiles: [{id: 'selected', name: 'Selected', kind: 'own',
+          type: endpoint.type, host: endpoint.host, port: endpoint.port}],
+        assignments: [{pattern: 'bound.test', profileId: 'selected'}],
+        groups: [],
+      },
+    };
+    const ambiguousCredentialPeer = Object.assign({}, endpoint,
+        {type: 'PROXY', username: 'synthetic-user', password: 'synthetic-password'});
+    for (const ownProxies of [[ownProxy('ordinary-proxy.test', 9444)], [endpoint, endpoint],
+      [endpoint, ambiguousCredentialPeer]]) {
+      const result = await cook(Object.assign({}, base, {ownProxies}));
+      Chai.expect(result.ok).to.equal(false);
+      Chai.expect(result.error.code).to.equal('RULE_PROFILE_REQUIRED');
+    }
+  });
+
+  Mocha.it('rejects a combined provider PAC and policy above the native PAC budget', async function() {
+    const endpoint = ownProxy('unique-proxy.test', 9443);
+    const label = 'a'.repeat(60);
+    const domains = Array.from({length: 27000}, (_value, index) =>
+      ['rule' + index, label, label, label, 'test'].join('.'));
+    const rulePolicy = {profiles: [{id: 'selected', name: 'Selected', kind: 'own',
+      type: endpoint.type, host: endpoint.host, port: endpoint.port}], assignments: [],
+    groups: [{id: 'large-group', name: 'Large group', enabled: true, profileId: 'selected', domains}]};
+    const provider = RAW_PROVIDER_PAC + '\n//' + 'x'.repeat(12 * 1024 * 1024);
+    const result = await cook({ownProxies: [endpoint], rulePolicy}, provider);
+    Chai.expect(result.ok).to.equal(false);
+    Chai.expect(result.error.code).to.equal('PAC_INVALID_COOKED');
+  }).timeout(15000);
+
   Mocha.it('routes compact exact-host data through the existing rule cooker', async function() {
     const verified = await Dataset.verifyProviderDataset(compactArtifact());
     const raw = global.mv3DomainProviderPac.createProviderPac(verified, [
@@ -196,6 +300,71 @@ Mocha.describe('Chromium PAC routing regressions', function() {
     Chai.expect(evaluatePac(wildcard.cookedPacData, 'sub.example.com'))
         .to.equal('HTTPS own.example:443');
 
+  });
+
+  Mocha.it('keeps global names from a custom provider separate from the rule index', async function() {
+    const raw = 'var Set = [], Object = {};\n' + RAW_PROVIDER_PAC;
+    const cooked = await cook({
+      ownProxies: [ownProxy('own.example', 443)],
+      rules: [{pattern: 'exact.example', action: 'PROXY'},
+        {pattern: '*.family.example', action: 'PROXY'}],
+    }, raw);
+    for (const host of ['exact.example', 'family.example', 'sub.family.example']) {
+      Chai.expect(evaluatePac(cooked.cookedPacData, host)).to.equal('HTTPS own.example:443');
+    }
+    for (const host of ['constructor', '__proto__', 'unrelated.example']) {
+      Chai.expect(evaluatePac(cooked.cookedPacData, host)).to.equal('DIRECT');
+    }
+    Chai.expect(global.mv3PacCook.selfTest().cookHashIncludesSafetySemanticsVersion).to.equal(true);
+  });
+
+  Mocha.it('keeps canonical modifier hashes and the activation fingerprint compatible', async function() {
+    const mods = {
+      rules: [{pattern: '*.site.example', action: 'PROXY', note: 'Тест "1"'},
+        {pattern: 'direct.example', action: 'DIRECT', enabled: false}],
+      whitelist: ['*.site.example'], exceptions: ['keep.example'],
+      ownProxies: [{type: 'HTTPS', host: 'proxy.example', enabled: true, port: 8443}],
+    };
+    // Persisted digests from the original canonical encoder, including row order.
+    Chai.expect(await global.mv3PacCook.hashPacMods(mods, 8))
+        .to.equal('9ede3dae278682ae5fef7e4524489f333fddf31a73c7a83cfec070dd6940cb2b');
+    const current = await global.mv3PacCook.hashPacMods(mods, 9);
+    Chai.expect(current).to.equal('d0d0401ed1ee02a41a5bd3650471c5aefe5847cd2297ead4069d3794eb79b886');
+    const fingerprint = global.mv3PacCook.getPacApplyModsIdentity(mods);
+    Chai.expect(await global.mv3Hash.sha256Hex(fingerprint))
+        .to.equal('137d1388d4165a86e93d369a4c4ca17571b4c8f714d4f574244df4a846b0e26b');
+    mods.rules[0].note = 'local edit';
+    Chai.expect(global.mv3PacCook.getPacApplyModsIdentity(mods)).to.equal(fingerprint);
+    Chai.expect(await global.mv3PacCook.hashPacMods(mods, 9)).not.to.equal(current);
+    mods.rules.reverse();
+    Chai.expect(global.mv3PacCook.getPacApplyModsIdentity(mods)).not.to.equal(fingerprint);
+  });
+
+  Mocha.it('indexes large rule lists without widening an exact host or changing precedence', async function() {
+    const rules = Array.from({length: 20000}, (_, i) =>
+      ({pattern: 'site-' + i + '.example', action: 'PROXY', note: 'local-note'}));
+    rules.push({pattern: '*.family.example', action: 'PROXY'},
+        {pattern: 'direct.family.example', action: 'DIRECT'},
+        {pattern: '*legacy.example', action: 'PROXY'},
+        {pattern: 'disabled.example', action: 'PROXY', enabled: false});
+    const result = await cook({ownProxies: [ownProxy('own.example', 443)], exceptions: rules});
+    Chai.expect(result.ok).to.equal(true);
+    Chai.expect(result.cookedPacData).not.to.include('local-note');
+    const ctx = vm.createContext({});
+    vm.runInContext(result.cookedPacData, ctx);
+    const evaluate = ctx.FindProxyForURL;
+    const route = (host) => evaluate('https://' + host + '/', host);
+    for (const host of ['site-0.example', 'SITE-19999.EXAMPLE.', 'family.example',
+      'a.b.family.example', 'also-legacy.example']) {
+      Chai.expect(route(host), host).to.equal('HTTPS own.example:443');
+    }
+    for (const host of ['missing.example', 'sub.site-19999.example', 'direct.family.example',
+      'notfamily.example', 'disabled.example']) {
+      Chai.expect(route(host), host).to.equal('DIRECT');
+    }
+    const previous = await global.mv3PacCook.hashPacMods({}, 8);
+    Chai.expect(await global.mv3PacCook.matchesPreviousPacMods('manual', {}, previous)).to.equal(true);
+    Chai.expect(previous).not.to.equal(await global.mv3PacCook.hashPacMods({}));
   });
 
   Mocha.it('applies whitelist precedence only when an enabled row exists', async function() {

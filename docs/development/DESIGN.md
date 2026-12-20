@@ -97,6 +97,8 @@ The tables distinguish shared behavior (`PARITY`), comparable outcomes
 | --- | --- | --- |
 | Protection state | OFF, active after READY, recovered, initializing, blocked | PARITY; recovery is separately visible |
 | Current site | Normalized HTTP(S) hostname, never full URL/path/query | PARITY |
+| Rule explanation | Show the Effective match, profile and scope separately from pending settings | PARITY. Never infer a live path from a rule. |
+| Reload after Apply | Only the original tab with its unchanged address and confirmed revision | PARITY. A user action is required. |
 | Auto / Proxy / Direct | Auto removes applicable overrides; source/shared rules determine the result | PARITY |
 | Exact/domain scope | Exact plain host or `*.example.com`; bundled `tldts` includes private suffixes | PARITY |
 | Pending settings | Separate Draft/Saved/Effective and explicit confirmation for unrelated pending Saved | PARITY; Save is not Apply |
@@ -119,7 +121,9 @@ The tables distinguish shared behavior (`PARITY`), comparable outcomes
 | Sources | Anticensority, Antifilter, Antizapret or manual rules/connections | EQUIVALENT; Antifilter needs own connections and consent; manual needs no provider data |
 | Antizapret | Download rules or import the supported PAC file, configure an own proxy, save and apply | Chromium can also use provider proxies. Firefox uses declarative rules and browser DNS for unresolved matches. |
 | Extra/custom PAC sources | Not exposed by this declarative-data runtime | MISSING; a product boundary, not inability of Firefox's native PAC API |
-| Site rules | Direct/Proxy/whitelist list, preserved order/overlaps, backend validation | PARITY |
+| Site rules | Direct/Proxy/whitelist list, partial review, TXT and compact backup | PARITY |
+| Batch edits | Explicit replacement or visible selection, undo in the same Options document | PARITY. Retain one change for at most 30 minutes. |
+| Profiles and lists | Unique enabled target, manual assignment, ordered enabled lists | PARITY. No automatic alternate endpoint. |
 | Own proxies/order | HTTP/HTTPS/SOCKS4/SOCKS5, shared candidate order | EQUIVALENT; Firefox DNS/timeout options cause transfer warnings |
 | Proxy credentials | KEEP/SET/NONE; passwords never returned to page state | PARITY; request auth stays bound to Effective |
 | Tor/WARP | Three independent Tor scopes, two WARP scopes | EQUIVALENT; Chromium retains master enabled; WARP scope is list-wide, so mixed per-entry scopes cannot transfer |

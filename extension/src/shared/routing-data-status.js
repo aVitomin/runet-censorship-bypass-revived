@@ -9,7 +9,16 @@
   const SOURCES = ['none', 'manual', 'antifilter', 'rulist', 'anticensority', 'antizapret', 'antizapret-local', 'custom'];
   const ISSUES = ['CAPACITY', 'STALE', 'OLDER', 'BACKUP_FAILED', 'BACKUP_DISABLED'];
   const RESULTS = ['UNCHANGED', 'APPLIED', 'PREPARED', 'DEFERRED', 'FAILED', 'COOLDOWN',
-    ...ISSUES, 'UNAVAILABLE'];
+    ...ISSUES, 'UNAVAILABLE', 'CHANGED'];
+
+  // A saved choice is not proof of an active route, even when the editor has no draft.
+  function sourceRows(configuration, active, saved, definitionChanged = false) {
+    if (!configuration || !configuration.active || configuration.blocked ||
+        !configuration.effectiveId || !active) return [['optionsSavedRoutingSource', saved]];
+    const rows = [['optionsActiveRoutingSource', active]];
+    if (saved !== active || definitionChanged) rows.push(['optionsPendingRoutingSource', saved]);
+    return rows;
+  }
 
   function antizapretWait(t, seconds) {
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > 60) return t('routingDataResult_COOLDOWN');
@@ -18,6 +27,12 @@
   }
 
   function issueKey(code) {
+    if (code === 'RULE_PROFILE_REQUIRED') return 'ruleProfileRequired';
+    if (code === 'RULE_POLICY_INVALID') return 'rulePolicyInvalid';
+    if (code === 'RULE_COUNT_LIMIT') return 'ruleCountLimit';
+    if (code === 'RULE_BYTES_LIMIT') return 'ruleBytesLimit';
+    if (code === 'RULE_STORAGE_FAILED' || code === 'SETTINGS_STORAGE_FAILED') return 'ruleStorageFailed';
+    if (code === 'ACTIVATION_PREPARATION_FAILED') return 'rulePreparationFailed';
     if (code === 'ANTIZAPRET_COOLDOWN') return 'routingDataResult_COOLDOWN';
     if (code === 'ANTIFILTER_CAPACITY_EXCEEDED') return 'routingDataResult_CAPACITY';
     if (code === 'ANTIFILTER_BACKUP_OLDER' || code === 'ANTIFILTER_PRIMARY_OLDER') {
@@ -30,6 +45,41 @@
   }
   const KEYS = ['source', 'sourceUpdatedAt', 'lastCheckedAt', 'canCheck', 'updating', 'active'];
   const OLD_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+
+  function validAssignment(value) {
+    if (!value || typeof value.pattern !== 'string' || value.pattern.length > 255 ||
+        !/^(?:\*\.)?[a-z0-9.-]+$/u.test(value.pattern)) return false;
+    let fields = 2;
+    if (value.profileNumber !== undefined) {
+      if (!Number.isSafeInteger(value.profileNumber) || value.profileNumber < 1) return false;
+      fields++;
+    }
+    if (value.source === 'group') {
+      if (!value.groupName || typeof value.groupName !== 'string' || value.groupName.length > 64) return false;
+      fields++;
+      if (value.groupNumber !== undefined) {
+        if (!Number.isSafeInteger(value.groupNumber) || value.groupNumber < 1) return false;
+        fields++;
+      }
+    } else if (value.source !== 'manual') return false;
+    return Object.keys(value).length === fields;
+  }
+
+  function profileLabel(t, name, assignment) {
+    return validAssignment(assignment) && assignment.profileNumber ?
+      t('profileImported', [String(assignment.profileNumber)]) : name;
+  }
+
+  function assignmentText(t, assignment) {
+    if (!validAssignment(assignment)) return '';
+    const {pattern, groupNumber} = assignment;
+    const groupName = groupNumber ? t('groupImported', [String(groupNumber)]) : assignment.groupName;
+    const origin = groupName ? t('popupAssignmentList', [groupName, pattern]) :
+      t('popupAssignmentRule', [pattern]);
+    const scope = pattern.startsWith('*.') ? t('popupAssignmentDomain', [pattern.slice(2)]) :
+      t('popupAssignmentHost');
+    return origin + ' ' + scope;
+  }
 
   function timestamp(value) {
     return value === null || Number.isSafeInteger(value) && value > 0;
@@ -159,7 +209,9 @@
       try {
         const reply = await check(source) || {};
         const {code, httpStatus} = reply;
-        if (source === 'antizapret-local') {
+        if (code === 'changed') {
+          message = t('providerTargetChanged');
+        } else if (source === 'antizapret-local') {
           if (['ready', 'unavailable'].includes(code)) message = t(`sourceCheckLocal_${code}`);
         } else if (code === 'cooldown') {
           message = antizapretWait(t, reply.retryAfterSeconds);
@@ -244,5 +296,6 @@
   }
 
   return Object.freeze({validate, freshness, render, autoDescription, bindSourceCheck, appendAntizapretSetup,
-    setupGuidance, ageKey, issueKey, antizapretWait, RESULTS, OLD_AFTER_MS});
+    sourceRows, setupGuidance, ageKey, issueKey, antizapretWait, RESULTS, OLD_AFTER_MS,
+    validAssignment, profileLabel, assignmentText});
 });

@@ -1,6 +1,6 @@
 'use strict';
 
-/* global mv3PacMods, mv3RoutingContract, tldts */
+/* global mv3PacMods, mv3RoutingContract, rcbRulePolicy, tldts */
 
 (function(exports) {
 
@@ -132,7 +132,9 @@
       bucket.push({pattern: selectedPattern, action: mode === 'proxy' ? 'PROXY' : 'DIRECT',
         enabled: true, note: ''});
     }
-    return normalized;
+    const renamed = current.mode === 'proxy' && mode === 'proxy' ?
+      new Map([[current.pattern, selectedPattern]]) : null;
+    return normalized.rulePolicy ? rcbRulePolicy.prune('chromium', normalized, renamed) : normalized;
 
   }
 

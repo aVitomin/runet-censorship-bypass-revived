@@ -10,7 +10,11 @@
     require('./off-state') : root.rucbFirefoxOffState;
   const datasetRuntime = typeof module === 'object' && module.exports ?
     require('./dataset-runtime') : root.rucbFirefoxDatasetRuntime;
-  const api = factory(routing, offState, datasetRuntime);
+  const ruleBudget = typeof module === 'object' && module.exports ?
+    require('../../shared/rule-budget') : root.rcbRuleBudget;
+  const rulePolicy = typeof module === 'object' && module.exports ?
+    require('../../shared/rule-policy') : root.rcbRulePolicy;
+  const api = factory(routing, offState, datasetRuntime, ruleBudget, rulePolicy);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
@@ -18,7 +22,7 @@
   root.rucbFirefoxProductConfig = api;
 
 })(typeof globalThis === 'object' ? globalThis : this,
-    function(Routing, OffState, DatasetRuntime) {
+    function(Routing, OffState, DatasetRuntime, RuleBudget, RulePolicy) {
 
       const CONFIG_STORAGE_KEY = 'firefoxMv3ProductRoutingConfig';
       const CREDENTIALS_STORAGE_KEY = 'firefoxMv3ProxyCredentials';
@@ -28,7 +32,9 @@
       const DATASET_PROMOTION_STORAGE_KEY =
         'firefoxMv3DatasetPromotionJournal';
       const SCHEMA_VERSION = 1;
-      const MAX_RULES = 4096;
+      // The persisted schema tolerates oversized existing revisions, up to a
+      // structural ceiling. Only a new or growing Saved revision uses the soft budget.
+      const MAX_STORED_RULES = RuleBudget.MAX_RULES * 2;
       const MAX_CANDIDATES = 256;
       const MAX_CREDENTIALS = 256;
       const MAX_PATTERN_LENGTH = 512;
@@ -117,6 +123,9 @@
         PRODUCT_CONFIG_VERSION_UNSUPPORTED:
           'PRODUCT_CONFIG_VERSION_UNSUPPORTED',
         REQUIRED_CREDENTIAL_MISSING: 'REQUIRED_CREDENTIAL_MISSING',
+        RULE_POLICY_INVALID: 'RULE_POLICY_INVALID',
+        RULE_PROFILE_REQUIRED: 'RULE_PROFILE_REQUIRED',
+        RULE_STORAGE_FAILED: 'RULE_STORAGE_FAILED',
         ROUTING_CONFIG_TOO_LARGE: 'ROUTING_CONFIG_TOO_LARGE',
         SAVED_REVISION_CHANGED: 'SAVED_REVISION_CHANGED',
         EFFECTIVE_CONFIG_UNAVAILABLE: 'EFFECTIVE_CONFIG_UNAVAILABLE',
@@ -175,7 +184,7 @@
         if (typeof value !== 'string' || value.length < 1 ||
             value.length > MAX_PATTERN_LENGTH || value !== value.trim() ||
             value !== value.toLowerCase() || hasUnsafeHostCharacter(value) ||
-            value.slice(1).includes('*')) {
+            value.indexOf('*', 1) !== -1) {
           throw configError(ERRORS.PRODUCT_CONFIG_MALFORMED);
         }
         return value;
@@ -184,8 +193,8 @@
 
       function hasUnsafeHostCharacter(value) {
 
-        return Array.from(value).some((character) =>
-          character.charCodeAt(0) <= 32 || '/\\?#@'.includes(character));
+        // eslint-disable-next-line no-control-regex -- Control characters are explicitly invalid.
+        return /[\x00-\x20/\\?#@]/u.test(value);
 
       }
 
@@ -200,6 +209,10 @@
           if (!Array.isArray(value[key])) {
             throw configError(ERRORS.PRODUCT_CONFIG_MALFORMED);
           }
+          count += value[key].length;
+          if (count > MAX_STORED_RULES) {
+            throw routingLimitError('rules');
+          }
           const seen = new Set();
           result[key] = value[key].map((pattern) => {
             const canonical = canonicalPattern(pattern);
@@ -207,10 +220,6 @@
               throw configError(ERRORS.PRODUCT_CONFIG_MALFORMED);
             }
             seen.add(canonical);
-            count += 1;
-            if (count > MAX_RULES) {
-              throw routingLimitError('rules');
-            }
             return canonical;
           });
         }
@@ -320,7 +329,9 @@
 
       function canonicalRoutingConfig(value) {
 
-        if (!hasExactKeys(value, ROUTING_CONFIG_KEYS)) {
+        const hasPolicy = value && Object.hasOwn(value, 'rulePolicy');
+        const keys = hasPolicy ? [...ROUTING_CONFIG_KEYS, 'rulePolicy'] : ROUTING_CONFIG_KEYS;
+        if (!hasExactKeys(value, keys)) {
           throw configError(ERRORS.PRODUCT_CONFIG_MALFORMED);
         }
         const accounting = {
@@ -341,14 +352,20 @@
         )) {
           throw configError(ERRORS.PRODUCT_CONFIG_MALFORMED);
         }
+        const canonical = {
+          rules: canonicalRules(value.rules),
+          candidateGroups,
+          flags: canonicalFlags(value.flags),
+          providerCandidates,
+          providerFallback: value.providerFallback,
+        };
+        if (hasPolicy) {
+          canonical.rulePolicy = value.rulePolicy;
+          canonical.rulePolicy = RulePolicy.canonical('firefox', canonical);
+          if (!canonical.rulePolicy) throw configError(ERRORS.RULE_POLICY_INVALID);
+        }
         return Object.freeze({
-          value: {
-            rules: canonicalRules(value.rules),
-            candidateGroups,
-            flags: canonicalFlags(value.flags),
-            providerCandidates,
-            providerFallback: value.providerFallback,
-          },
+          value: canonical,
           requiredAuthRefs: Object.freeze(
               [...accounting.requiredAuthRefs].sort(),
           ),
@@ -368,8 +385,13 @@
 
       function routingConfigBytes(value) {
 
-        const canonical = canonicalRoutingConfig(value).value;
-        return new TextEncoder().encode(JSON.stringify(canonical));
+        return encodeCanonicalRoutingConfig(canonicalRoutingConfig(value).value);
+
+      }
+
+      function encodeCanonicalRoutingConfig(value) {
+
+        return new TextEncoder().encode(JSON.stringify(value));
 
       }
 
@@ -386,13 +408,18 @@
         if (!hasExactKeys(value, CONFIG_KEYS)) {
           throw configError(ERRORS.PRODUCT_CONFIG_MALFORMED);
         }
+        return assembleCanonicalProductConfig(value, canonicalRoutingConfig(value.routingConfig));
+
+      }
+
+      function assembleCanonicalProductConfig(value, routingConfig) {
+
         const datasetIdentity = OffState.canonicalizeDatasetIdentity(
             value.datasetIdentity,
         );
         const routingDescriptor = OffState.canonicalizeRoutingDescriptor(
             value.routingDescriptor,
         );
-        const routingConfig = canonicalRoutingConfig(value.routingConfig);
         if (!datasetIdentity || !routingDescriptor ||
             value.providerKey !== datasetIdentity.providerKey ||
             value.providerKey === 'manual' &&
@@ -422,7 +449,7 @@
         const canonical = canonicalProductConfig(value);
         let digest;
         try {
-          digest = await sha256(routingConfigBytes(
+          digest = await sha256(encodeCanonicalRoutingConfig(
               canonical.config.routingConfig,
           ));
         } catch (_error) {
@@ -529,6 +556,47 @@
 
       }
 
+      function isStorageQuotaError(error) {
+
+        const quotaMessage = /\b(?:QuotaExceededError|QUOTA_BYTES|NS_ERROR_DOM_QUOTA_REACHED|quota (?:has been )?exceeded|exceed(?:ed)? (?:the |its )?(?:storage )?quota)\b/i;
+        return Boolean(error && (error.code === ERRORS.RULE_STORAGE_FAILED ||
+          error.name === 'QuotaExceededError' ||
+          typeof error.message === 'string' && quotaMessage.test(error.message)));
+
+      }
+
+      function reportsStorageCapacity(storageArea) {
+
+        return Number.isSafeInteger(storageArea.QUOTA_BYTES) && storageArea.QUOTA_BYTES > 0 &&
+          typeof storageArea.getBytesInUse === 'function';
+
+      }
+
+      async function checkStorageCapacity(storageArea, patch) {
+
+        if (!reportsStorageCapacity(storageArea)) return;
+        const keys = Object.keys(patch);
+        let used;
+        let replaced;
+        try {
+          used = await storageArea.getBytesInUse(null);
+          replaced = await storageArea.getBytesInUse(keys);
+        } catch (_error) {
+          // Capacity is optional. The actual write still handles native failures.
+          return;
+        }
+        if (!Number.isSafeInteger(used) || !Number.isSafeInteger(replaced) ||
+            replaced < 0 || used < replaced) return;
+        const encoder = new TextEncoder();
+        const replacement = keys.reduce((bytes, key) =>
+          bytes + encoder.encode(key).length +
+          encoder.encode(JSON.stringify(patch[key])).length, 0);
+        if (replacement > replaced && used - replaced + replacement > storageArea.QUOTA_BYTES) {
+          throw configError(ERRORS.RULE_STORAGE_FAILED);
+        }
+
+      }
+
       function matchesEffective(config, state) {
 
         return Boolean(config && state && config.providerKey === state.providerKey &&
@@ -577,11 +645,8 @@
       // The existing durable ON descriptor + dataset identity is the Effective
       // reference. Retain at most that immutable generation and one candidate.
       // Saved writes never update these records.
-      async function retainGeneration(storageArea, record) {
+      function generationUpdate(stored, record, legacyRecord = record) {
 
-        const stored = await storageArea.get([
-          GENERATIONS_STORAGE_KEY, OffState.STORAGE_KEY,
-        ]);
         const state = stored[OffState.STORAGE_KEY];
         const records = [];
         if (state && state.intent === OffState.ON) {
@@ -589,7 +654,7 @@
             throw configError(ERRORS.EFFECTIVE_CONFIG_UNAVAILABLE);
           }
           const effective = stored[GENERATIONS_STORAGE_KEY] === undefined ?
-            record : retainedRecords(stored, state);
+            legacyRecord : retainedRecords(stored, state);
           if (!matchesEffective(effective[CONFIG_STORAGE_KEY], state)) {
             throw configError(ERRORS.EFFECTIVE_CONFIG_UNAVAILABLE);
           }
@@ -604,18 +669,66 @@
         } else {
           records.push(snapshotRecords(record));
         }
-        await storageArea.set({
+        return {
           [GENERATIONS_STORAGE_KEY]: {schemaVersion: 1, records},
-        });
+        };
+
+      }
+
+      async function retainGeneration(storageArea, record) {
+
+        const stored = await readStorage(
+            storageArea, [GENERATIONS_STORAGE_KEY, OffState.STORAGE_KEY],
+        );
+        const update = generationUpdate(stored, record);
+        await checkStorageCapacity(storageArea, update);
+        try {
+          await storageArea.set(update);
+        } catch (error) {
+          throw configError(isStorageQuotaError(error) ? ERRORS.RULE_STORAGE_FAILED :
+            ERRORS.ACTIVATION_PREPARATION_FAILED);
+        }
+
+      }
+
+      async function checkSettingsCapacity(storageArea, nextRecords, mutation, priorSettings) {
+
+        if (!reportsStorageCapacity(storageArea)) return;
+        const update = Object.assign({[SETTINGS_TRANSACTION_STORAGE_KEY]: mutation}, nextRecords);
+        await checkStorageCapacity(storageArea, update);
+        const stored = await readStorage(storageArea, [
+          ...SAVED_KEYS, GENERATIONS_STORAGE_KEY, OffState.STORAGE_KEY,
+        ]);
+        const legacy = snapshotRecords(stored);
+        const state = stored[OffState.STORAGE_KEY];
+        if (state && state.intent === OffState.ON &&
+            stored[GENERATIONS_STORAGE_KEY] === undefined) {
+          // A legacy Effective tuple is pinned while Save's marker is present.
+          const pinned = generationUpdate(stored, legacy);
+          await checkStorageCapacity(storageArea, Object.assign({}, update, pinned));
+        }
+        const next = RuleBudget.measure('firefox', nextRecords[SETTINGS_COMMIT_STORAGE_KEY].settings);
+        const prior = RuleBudget.measure('firefox', priorSettings);
+        if (next.bytes <= prior.bytes) return;
+        const activation = generationUpdate(stored, nextRecords, legacy);
+        // Save's journal is gone by Apply, but Saved and the candidate snapshot
+        // coexist, along with the prior Effective generation while active.
+        await checkStorageCapacity(storageArea, Object.assign({}, nextRecords, activation));
 
       }
 
       async function preserveLegacyEffective(options) {
 
-        const stored = await options.storageArea.get([
-          ...SAVED_KEYS, GENERATIONS_STORAGE_KEY, OffState.STORAGE_KEY,
-        ]);
-        const state = stored[OffState.STORAGE_KEY];
+        const effectiveKeys = [GENERATIONS_STORAGE_KEY, OffState.STORAGE_KEY];
+        let stored = await readStorage(options.storageArea, effectiveKeys);
+        let state = stored[OffState.STORAGE_KEY];
+        if (state && state.intent === OffState.ON &&
+            stored[GENERATIONS_STORAGE_KEY] === undefined) {
+          // Legacy recovery requires one fresh read of both the ON record and
+          // the Saved tuple that may be its only durable snapshot.
+          stored = await readStorage(options.storageArea, [...SAVED_KEYS, ...effectiveKeys]);
+          state = stored[OffState.STORAGE_KEY];
+        }
         if (!state || state.intent !== OffState.ON) return;
         if (!OffState.isCanonicalOnState(state)) {
           throw configError(ERRORS.EFFECTIVE_CONFIG_UNAVAILABLE);
@@ -684,6 +797,7 @@
               sha256,
           );
           const config = verified.config;
+          let settingsPolicy;
           if (Object.prototype.hasOwnProperty.call(
               stored,
               SETTINGS_COMMIT_STORAGE_KEY,
@@ -699,6 +813,13 @@
                 Array.isArray(commit.settings)) {
               throw configError(ERRORS.PRODUCT_CONFIG_DESCRIPTOR_MISMATCH);
             }
+            if (Object.hasOwn(commit.settings, 'rulePolicy')) {
+              settingsPolicy = RulePolicy.canonical('firefox', commit.settings);
+              if (!settingsPolicy) throw configError(ERRORS.RULE_POLICY_INVALID);
+            }
+          }
+          if (JSON.stringify(settingsPolicy) !== JSON.stringify(config.routingConfig.rulePolicy)) {
+            throw configError(ERRORS.RULE_POLICY_INVALID);
           }
           const hasCredentialConfig = Object.prototype.hasOwnProperty.call(
               stored,
@@ -784,7 +905,7 @@
               },
               async checkSavedRevision() {
 
-                const current = await options.storageArea.get(SAVED_KEYS);
+                const current = await readStorage(options.storageArea, SAVED_KEYS);
                 if (!sameRecords(records, current)) {
                   throw configError(ERRORS.SAVED_REVISION_CHANGED);
                 }
@@ -880,7 +1001,7 @@
           throw configError(ERRORS.INVALID_PRODUCT_CONFIG_DEPENDENCIES);
         }
         const configurationSha256 = await options.sha256(
-            routingConfigBytes(routingConfig.value),
+            encodeCanonicalRoutingConfig(routingConfig.value),
         );
         const value = {
           schemaVersion: SCHEMA_VERSION,
@@ -894,7 +1015,7 @@
           },
           routingConfig: routingConfig.value,
         };
-        return (await verifyProductConfig(value, options.sha256)).config;
+        return assembleCanonicalProductConfig(value, routingConfig).config;
 
       }
 
@@ -908,15 +1029,18 @@
         ERRORS,
         MAX_CANDIDATES,
         MAX_CREDENTIALS,
-        MAX_RULES,
+        MAX_RULES: RuleBudget.MAX_RULES,
+        MAX_STORED_RULES,
         SCHEMA_VERSION,
         canonicalCredentialConfig,
         canonicalProductConfig,
         canonicalRoutingConfig,
+        checkSettingsCapacity,
         createActivationFactory,
         createCredentialResolver,
         createProductConfig,
         createRecoveryFactory,
+        isStorageQuotaError,
         preserveLegacyEffective,
         prepareDatasetReplacement,
         readEffectiveRecords,

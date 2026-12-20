@@ -44,6 +44,8 @@ function loadBackgroundModules() {
   global.self = global;
   global.tldts = require('tldts');
   global.mv3WarpProxy = require('../pages/shared/warp-proxy');
+  global.rcbRulePolicy = require('../../shared/rule-policy');
+  global.rcbRuleBudget = require('../../shared/rule-budget');
   global.mv3RoutingContract = require('../../shared/routing-contract');
   global.rucbDomainBlockCodec = require('../../shared/domain-block-codec');
   global.rucbAntizapretPac = require('../../shared/antizapret-pac');

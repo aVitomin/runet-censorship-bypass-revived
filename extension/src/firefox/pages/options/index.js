@@ -7,7 +7,9 @@
     require('../shared/ui-runtime') : root.rucbFirefoxUi;
   const data = typeof module === 'object' && module.exports ?
     require('../../../shared/routing-data-status') : root.rucbRoutingDataStatus;
-  const api = factory(runtime, data);
+  const profiles = typeof module === 'object' && module.exports ?
+    require('../../../shared/rule-policy') : root.rcbRulePolicy;
+  const api = factory(runtime, data, profiles);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
@@ -17,7 +19,7 @@
     api.mount(root.document, root.browser);
   });
 
-})(typeof globalThis === 'object' ? globalThis : this, function(Ui, DataStatus) {
+})(typeof globalThis === 'object' ? globalThis : this, function(Ui, DataStatus, Policy) {
 
   const SETTINGS_KEYS = Object.freeze([
     'flags', 'localTor', 'ownProxies', 'rules', 'schemaVersion', 'source',
@@ -52,7 +54,7 @@
     ['antizapret-local', 'optionsAntizapretLocalSource', 'optionsAntizapretLocalHelp', 'setupListHelp'],
     ['anticensority', 'optionsAnticensoritySource', 'quickStartAnticensority'],
     ['antifilter', 'antifilterSourceLabel', 'setupAntifilterHelp'],
-    ['manual', 'optionsManualSource', 'setupManualHelp'],
+    ['manual', 'setupTaskManual', 'setupManualHelp'],
   ]);
   const NAV_ITEMS = Object.freeze([
     ['overview', 'optionsNavOverview'],
@@ -114,7 +116,9 @@
     const optional = ['useProxyRulesForAntifilter', 'useRulistFallback'];
     const flagKeys = FLAG_KEYS.concat(optional.filter((key) =>
       value && value.flags && Object.prototype.hasOwnProperty.call(value.flags, key)));
-    if (!Ui.hasExactKeys(value, SETTINGS_KEYS) ||
+    const settingsKeys = value && Object.prototype.hasOwnProperty.call(value, 'rulePolicy') ?
+      SETTINGS_KEYS.concat('rulePolicy') : SETTINGS_KEYS;
+    if (!Ui.hasExactKeys(value, settingsKeys) ||
         value.schemaVersion !== 1 ||
         !['anticensority', 'manual', 'antifilter', 'antizapret-local'].includes(value.source) ||
         !Ui.hasExactKeys(value.rules, RULE_KEYS) ||
@@ -160,6 +164,13 @@
       if (typeof scoped.useAsDirectReplacement !== 'boolean' ||
           typeof scoped.useForOnion !== 'boolean' ||
           typeof scoped.useForProxyRules !== 'boolean') {
+        return false;
+      }
+    }
+    if (settingsKeys !== SETTINGS_KEYS) {
+      try {
+        Policy.canonical('firefox', value);
+      } catch (_error) {
         return false;
       }
     }
@@ -242,6 +253,7 @@
 
     const {capabilities, configuration} = state;
     if (state.pending || configuration.applying) return 'setupWaiting';
+    if (state.readFailed) return 'optionsReadFailed';
     if (state.stale) return 'unifiedConflict';
     if (state.dirty) return 'unifiedSaveFirst';
     if (capabilities.privateWindowAccess === 'DENIED') return 'popupErrorPrivateAccess';
@@ -263,32 +275,65 @@
 
   }
 
+  function proxyRequirement(setup) {
+
+    if (!setup.proxyCandidateCount || setup.proxyCandidateCount > 32) return 'connections';
+    if (!setup.sourceEnabled) return 'enableSource';
+    if (setup.source === 'antifilter' && !setup.antifilterConsent) return 'consent';
+    return null;
+
+  }
+
+  function sourceErrorStage(code, setup) {
+
+    // The background decides whether Save is allowed. Only explain a rejection
+    // for the source that is still selected in the form.
+    if (setup.source === 'antifilter') {
+      if (code === 'ANTIFILTER_PREPARATION_REQUIRED') return 'prepare';
+      if (code === 'ANTIFILTER_PROXY_REQUIRED') return proxyRequirement(setup);
+    }
+    if (setup.source === 'antizapret-local') {
+      if (code === 'ANTIZAPRET_PREPARATION_REQUIRED') return 'prepareAntizapret';
+      if (code === 'ANTIZAPRET_PROXY_REQUIRED') return proxyRequirement(setup);
+    }
+    return null;
+
+  }
+
   function firstRunReview(state, setup) {
 
     const {capabilities, configuration} = state;
     if (state.pending || configuration.applying) return 'waiting';
+    if (state.readFailed) return 'reload';
     if (capabilities.privateWindowAccess !== 'GRANTED') return 'permission';
     if (!state.editable || configuration.blocked || !capabilities.activationSupported) return 'reload';
     if (state.stale) return 'conflict';
-    if (setup.source === 'antifilter') {
-      if (!setup.antifilterPrepared) return 'prepare';
-      if (!setup.hasProxyConnection) return 'connections';
-      if (!setup.antifilterConsent) return 'consent';
+    if (setup.source === 'antifilter' || setup.source === 'antizapret-local') {
+      if (setup.source === 'antifilter' && !setup.antifilterPrepared) return 'prepare';
+      if (setup.source === 'antizapret-local' && !setup.antizapretPrepared) return 'prepareAntizapret';
+      const requirement = proxyRequirement(setup);
+      if (requirement) return requirement;
     }
-    if (setup.source === 'antizapret-local') {
-      if (!setup.antizapretPrepared) return 'prepareAntizapret';
-      if (!setup.proxyCandidateCount || setup.proxyCandidateCount > 32) return 'connections';
-    }
-    if (['anticensority', 'antizapret-local'].includes(setup.source) && !setup.sourceEnabled) return 'enableSource';
+    if (setup.source === 'anticensority' && !setup.sourceEnabled) return 'enableSource';
     if (setup.source === 'anticensority' && !setup.localServiceReady) return 'localService';
     if (state.dirty) return 'save';
     if (configuration.active && !configuration.pending) return 'verify';
-    return canApplySaved(state) ? 'apply' : 'repairSource';
+    if (!canApplySaved(state)) return 'repairSource';
+    return !configuration.active && !configuration.effectiveId &&
+      needsRuleConnection(state.settings) ? 'ruleConnection' : 'apply';
+
+  }
+
+  function needsRuleConnection(settings) {
+
+    return settings.rules.proxy.some((pattern) => pattern !== '*') &&
+      !Policy.catalog('firefox', settings).length;
 
   }
 
   function firstRunBlockReason(state) {
 
+    if (state.readFailed) return 'optionsReadFailed';
     const {capabilities, configuration, operational} = state;
     const controlLevel = operational && operational.diagnostics.controlLevel;
     const reason = configuration.reason || capabilities.recoveryFailureCode ||
@@ -314,13 +359,32 @@
 
   // A presentation adapter only: keep bucket order, overlaps, and legacy
   // patterns intact. In particular, an allowlist entry is not an Auto override.
-  function ruleRowsFromRules(rules) {
+  function ruleRowsFromRules(rules, policy) {
 
-    return RULE_KEYS.flatMap((bucket) => rules[bucket].map((pattern) => ({
-      route: bucket === 'whitelist' ? 'WHITELIST' : bucket.toUpperCase(),
-      scope: pattern.startsWith('*.') ? 'DOMAIN' : pattern.includes('*') ? 'PATTERN' : 'HOST',
-      host: pattern.startsWith('*.') ? pattern.slice(2) : pattern,
-    })));
+    const bindings = new Set((policy && policy.assignments || []).map((row) => row.pattern));
+    return RULE_KEYS.flatMap((bucket) => rules[bucket].map((pattern) => {
+      const item = {
+        route: bucket === 'whitelist' ? 'WHITELIST' : bucket.toUpperCase(),
+        scope: pattern.startsWith('*.') ? 'DOMAIN' : pattern.includes('*') ? 'PATTERN' : 'HOST',
+        host: pattern.startsWith('*.') ? pattern.slice(2) : pattern,
+      };
+      if (bucket === 'proxy' && bindings.has(pattern)) item.boundPattern = pattern;
+      return item;
+    }));
+
+  }
+
+  function withRuleEdits(settings, rows) {
+
+    const renamed = new Map();
+    for (const row of rows) {
+      if (row.boundPattern) {
+        const name = row.scope === 'DOMAIN' ? '*.' + row.host : row.host;
+        renamed.set(row.boundPattern, row.route === 'PROXY' ? name : null);
+      }
+    }
+    const next = Object.assign({}, settings, {rules: rulesFromRuleRows(rows)});
+    return Policy.prune('firefox', next, renamed);
 
   }
 
@@ -340,6 +404,30 @@
 
   }
 
+  function ruleIssue(rows, changed) {
+
+    const seen = new Map();
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.route === 'AUTO') continue;
+      const host = row.host.trim().toLowerCase().replace(/\.+$/u, '');
+      const pattern = row.scope === 'DOMAIN' ? '*.' + host : host;
+      if (!host || pattern.length > 512 || /[\\/?#@]/u.test(host) ||
+          Array.from(host).some((c) => c.charCodeAt(0) <= 32) ||
+          (row.scope === 'PATTERN' ? host.slice(1) : host).includes('*')) {
+        return {index: i, message: 'rulesInvalidHost'};
+      }
+      const key = row.route + ':' + pattern;
+      if (seen.has(key)) {
+        const first = seen.get(key);
+        return {index: changed.has(first) ? first : i, message: 'rulesDuplicate'};
+      }
+      seen.set(key, i);
+    }
+    return null;
+
+  }
+
   function credentialPayload(existing, action, username, password) {
 
     if (['NONE', 'MISSING'].includes(action)) {
@@ -356,6 +444,15 @@
       };
     }
     throw Ui.rpcError('UI_VALIDATION_FAILED');
+
+  }
+
+  function newOwnProxy(id) {
+
+    return {
+      id, type: 'HTTPS', host: '', port: '', proxyDNS: false, failoverTimeoutSeconds: null,
+      enabled: true, useAsDirectReplacement: false, credentials: {mode: 'NONE'},
+    };
 
   }
 
@@ -397,6 +494,9 @@
       revision: null,
       settings: null,
       configuration: null,
+      activeSource: null,
+      savedSource: null,
+      readFailed: false,
       dirty: false,
       stale: false,
       applying: false,
@@ -431,6 +531,16 @@
 
     }
 
+    function unconfirmed(code) {
+
+      state.readFailed = true;
+      state.activeSource = null;
+      state.notice = null;
+      state.errorCode = code;
+      state.providerOperationFailed = false;
+
+    }
+
     async function loadNow() {
 
       // Every caller, including Save and Apply, needs the latest complete
@@ -441,12 +551,19 @@
         result = await rpc.call({type: 'firefox.options.get'});
       } while (refreshRequested);
       if (!Ui.hasExactKeys(result, ['capabilities', 'settings', 'operational',
-        'providerUpdate', 'configuration'])) throw Ui.rpcError('UI_RPC_FAILED');
+        'providerUpdate', 'configuration', 'activeSource']) ||
+        (result.activeSource !== null &&
+          !SETUP_SOURCES.some(([key]) => key === result.activeSource))) {
+        throw Ui.rpcError('UI_RPC_FAILED');
+      }
       const capabilities = Ui.validateCapabilities(result.capabilities);
       const settings = validateSettingsResult(result.settings);
       const operational = Ui.validateOperationalStatus(result.operational);
       const providerUpdate = validateProviderUpdateStatus(result.providerUpdate);
       const configuration = Ui.validateConfiguration(result.configuration);
+      if (configuration.active && !result.activeSource) throw Ui.rpcError('UI_RPC_FAILED');
+      if (state.readFailed) state.errorCode = null;
+      state.readFailed = false;
       const previous = state.configuration;
       if (previous && (previous.savedRevision !== configuration.savedRevision ||
           previous.effectiveId !== configuration.effectiveId ||
@@ -455,8 +572,15 @@
       state.capabilities = capabilities;
       state.editable = editableFromCapabilities(capabilities);
       state.operational = operational;
+      if (state.providerOperationFailed && state.providerUpdate &&
+          state.providerUpdate.providerKey !== providerUpdate.providerKey) {
+        state.providerOperationFailed = false;
+        state.errorCode = 'PROVIDER_TARGET_CHANGED';
+      }
       state.providerUpdate = providerUpdate;
       state.configuration = configuration;
+      state.activeSource = configuration.active ? result.activeSource : null;
+      state.savedSource = settings.settings.source;
       if (state.dirty) {
         state.stale = state.revision !== settings.revision;
       } else {
@@ -483,7 +607,7 @@
         await loadNow();
         return true;
       } catch (error) {
-        state.errorCode = Ui.safeErrorCode(error);
+        unconfirmed(Ui.safeErrorCode(error));
         return false;
       } finally {
         finish();
@@ -506,7 +630,15 @@
         }));
         state.capabilities = capabilities;
         state.editable = editableFromCapabilities(capabilities);
-        state.configuration = Ui.validateConfiguration(await rpc.call({type: 'firefox.configuration.get'}));
+        const configuration = Ui.validateConfiguration(await rpc.call({type: 'firefox.configuration.get'}));
+        if (state.readFailed || configuration.savedRevision !== state.configuration.savedRevision ||
+            configuration.active && (!state.activeSource ||
+              configuration.effectiveId !== state.configuration.effectiveId)) {
+          await loadNow();
+        } else {
+          state.configuration = configuration;
+          if (!configuration.active) state.activeSource = null;
+        }
         return true;
       } catch (error) {
         state.errorCode = Ui.safeErrorCode(error);
@@ -517,9 +649,10 @@
 
     }
 
-    async function save(nextSettings) {
+    async function save(nextSettings, listRevision) {
 
-      if (state.pending) {
+      const batch = listRevision !== undefined;
+      if (state.pending || batch && (state.dirty || listRevision !== state.revision)) {
         return false;
       }
       state.providerOperationFailed = false;
@@ -528,6 +661,7 @@
         emit();
         return false;
       }
+      if (state.readFailed) return false;
       if (!state.editable || state.revision === null) {
         state.errorCode = 'SETTINGS_READ_ONLY';
         emit();
@@ -547,7 +681,12 @@
         state.settings = replaced.settings;
         state.dirty = false;
         state.stale = false;
-        await loadNow();
+        try {
+          await loadNow();
+        } catch (_reloadError) {
+          unconfirmed('SAVE_UNCONFIRMED');
+          return false;
+        }
         if (state.revision !== replaced.revision) {
           state.errorCode = 'SAVED_REVISION_CHANGED';
           return false;
@@ -557,21 +696,41 @@
       } catch (error) {
         const code = Ui.safeErrorCode(error);
         if (CONFLICT_CODES.has(code)) {
-          state.dirty = true;
-          state.stale = true;
+          // A separate list dialog keeps its own text and can safely reload the clean form.
+          state.dirty = state.stale = !batch;
           try {
             await loadNow();
-            state.notice = 'REVISION_CONFLICT';
+            if (!batch) state.notice = 'REVISION_CONFLICT';
           } catch (_reloadError) {
             state.errorCode = 'UI_RPC_FAILED';
           }
         } else {
+          state.notice = 'SAVE_FAILED';
           state.errorCode = code;
         }
         return false;
       } finally {
         finish();
       }
+
+    }
+
+    async function runAndRead(message) {
+
+      let result;
+      try {
+        result = await rpc.call(message);
+      } catch (error) {
+        state.errorCode = Ui.safeErrorCode(error);
+      }
+      try {
+        await loadNow();
+      } catch (error) {
+        if (state.errorCode) throw error;
+        // A successful mutation can outlive its first readback. Retry only the read.
+        await loadNow();
+      }
+      return result;
 
     }
 
@@ -588,32 +747,28 @@
       state.applying = true;
       emit();
       try {
-        await rpc.call({
-          type: 'firefox.activation.apply', expectedRevision: requestedRevision,
-        });
-        await loadNow();
+        await runAndRead({type: 'firefox.activation.apply', expectedRevision: requestedRevision});
         const current = state.configuration;
         if (current.savedRevision !== requestedRevision || state.revision !== requestedRevision) {
           state.errorCode = 'SAVED_REVISION_CHANGED';
           return false;
         }
+        if (state.errorCode) {
+          if (state.errorCode !== 'SAVED_REVISION_CHANGED') {
+            state.notice = wasActive && previousId && current.active && !current.blocked &&
+              !current.applying && current.effectiveId === previousId ? 'APPLY_FAILED_SAFE' : 'APPLY_FAILED';
+          }
+          return false;
+        }
         if (!current.active || !current.effectiveId || current.pending ||
-            current.blocked || current.applying) {
+            current.blocked || current.applying || !state.activeSource) {
           state.errorCode = 'APPLY_UNCONFIRMED';
           return false;
         }
         state.notice = 'APPLIED';
         return true;
-      } catch (error) {
-        state.errorCode = Ui.safeErrorCode(error);
-        try {
-          await loadNow();
-          if (wasActive && state.configuration.active &&
-              state.configuration.effectiveId === previousId &&
-              state.errorCode !== 'SAVED_REVISION_CHANGED') state.notice = 'APPLY_FAILED_SAFE';
-        } catch (_reloadError) {
-          // Retain the original sanitized activation error.
-        }
+      } catch (_reloadError) {
+        unconfirmed('APPLY_UNCONFIRMED');
         return false;
       } finally {
         state.applying = false;
@@ -648,9 +803,17 @@
 
     }
 
-    async function providerUpdateAction(type, notice, useRulistFallback = false) {
+    async function providerUpdateAction(type, notice, useRulistFallback = false, expected) {
 
       if (state.pending) {
+        return false;
+      }
+      const provider = state.providerUpdate && state.providerUpdate.providerKey;
+      if (expected && expected !== provider) {
+        state.errorCode = 'PROVIDER_TARGET_CHANGED';
+        state.providerOperationFailed = false;
+        state.notice = null;
+        emit();
         return false;
       }
       state.pending = true;
@@ -660,8 +823,18 @@
       state.notice = null;
       emit();
       try {
-        const result = await rpc.call(useRulistFallback ? {type, useRulistFallback: true} : {type});
-        await loadNow();
+        const request = useRulistFallback ? {type, useRulistFallback: true} : {type};
+        if (notice !== 'ANTIFILTER_PREPARED' && provider) request.expectedProviderKey = provider;
+        const result = await runAndRead(request);
+        if (state.errorCode === 'PROVIDER_TARGET_CHANGED' ||
+            notice !== 'ANTIFILTER_PREPARED' && provider && provider !== state.providerUpdate.providerKey) {
+          state.errorCode = 'PROVIDER_TARGET_CHANGED';
+          return false;
+        }
+        if (state.errorCode) {
+          state.providerOperationFailed = true;
+          return false;
+        }
         if (notice === 'ANTIFILTER_PREPARED') {
           state.notice = result && result.fallback === true ? 'RULIST_PREPARED' : notice;
         } else {
@@ -671,16 +844,8 @@
               outcome === 'UNCHANGED' ? 'UPDATE_UNCHANGED' : 'UPDATE_CHECKED';
         }
         return true;
-      } catch (error) {
-        state.providerOperationFailed = true;
-        state.errorCode = Ui.safeErrorCode(error);
-        try {
-          // An active install can discover permission/control loss. Refresh the
-          // authoritative activation status without replacing a local Draft.
-          await loadNow();
-        } catch (_statusError) {
-          // Preserve the sanitized operation error as the primary result.
-        }
+      } catch (_statusError) {
+        unconfirmed('UPDATE_UNCONFIRMED');
         return false;
       } finally {
         state.providerOperation = null;
@@ -689,16 +854,16 @@
 
     }
 
-    function checkProviderUpdate() {
+    function checkProviderUpdate(expected) {
 
       return providerUpdateAction(
           'firefox.provider.update.check',
-          'UPDATE_CHECKED',
+          'UPDATE_CHECKED', false, expected,
       );
 
     }
 
-    function installProviderUpdate() {
+    function installProviderUpdate(expected) {
 
       if (!state.editable || !state.providerUpdate || !state.providerUpdate.updateConfigured) {
         state.providerOperationFailed = false;
@@ -708,7 +873,7 @@
       }
       return providerUpdateAction(
           'firefox.provider.update.install',
-          'UPDATE_INSTALLED',
+          'UPDATE_INSTALLED', false, expected,
       );
 
     }
@@ -720,6 +885,10 @@
       edit(dirty = true) {
 
         state.dirty = dirty;
+        if (state.notice === 'SAVE_FAILED' || state.notice === 'APPLY_FAILED') {
+          state.notice = null;
+          state.errorCode = null;
+        }
         if (dirty && ['APPLIED', 'SAVED'].includes(state.notice)) state.notice = null;
 
       },
@@ -751,10 +920,27 @@
       `providerUpdateError_${category}`;
   }
 
+  function savedListKey(state) {
+
+    if (state.savedSource === 'manual') return 'optionsManualNoList';
+    return state.capabilities.providerDatasetAvailable ?
+      'optionsRoutingDataAvailable' : 'optionsRoutingDataUnavailable';
+
+  }
+
+  function separateList(state) {
+
+    return state.providerUpdate.providerKey === 'anticensority' &&
+      [state.activeSource, state.savedSource].some((source) =>
+        source === 'manual' || source === 'antizapret-local');
+
+  }
+
   function providerUpdateView(state) {
 
     const update = state.providerUpdate;
     const view = {label: 'providerLifecycleUnknown', help: 'providerLifecycleUnknownHelp'};
+    if (state.readFailed) return view;
     // First-time preparation can fail while another source is still selected.
     if (state.providerOperationFailed && String(state.errorCode).startsWith('ANTIFILTER_')) {
       const help = DataStatus.issueKey(state.errorCode) || {
@@ -833,6 +1019,9 @@
     if (code === 'REQUIRED_CREDENTIAL_MISSING') return 'transferCredentialsRequired';
     if (code === 'SAVED_REVISION_CHANGED') return 'optionsApplyConflict';
     if (code === 'APPLY_UNCONFIRMED') return 'unifiedUnproven';
+    if (code === 'UPDATE_UNCONFIRMED') return 'providerUpdateUnconfirmed';
+    if (code === 'SAVE_UNCONFIRMED') return 'optionsSaveUnconfirmed';
+    if (code === 'PROVIDER_TARGET_CHANGED') return 'providerTargetChanged';
     if (code === 'PRIVATE_ACCESS_REQUIRED') return 'popupErrorPrivateAccess';
     if (code === 'PRIVATE_ACCESS_CHECK_FAILED') return 'popupErrorPrivateAccessCheck';
     if (code === 'SETTINGS_READ_ONLY' ||
@@ -846,6 +1035,23 @@
       return 'optionsErrorValidation';
     }
     return 'optionsErrorGeneric';
+
+  }
+
+  function operationErrorKey(state, localError) {
+
+    if (localError) return userErrorKey(localError);
+    if (state.readFailed && !['APPLY_UNCONFIRMED', 'UPDATE_UNCONFIRMED',
+      'SAVE_UNCONFIRMED'].includes(state.errorCode)) return 'optionsReadFailed';
+    if (state.providerOperationFailed) return providerUpdateView(state).help;
+    const key = userErrorKey(state.errorCode);
+    if (state.notice === 'APPLY_FAILED') {
+      const reason = applyBlockReason(state);
+      if (reason) return reason;
+      if (key === 'optionsErrorGeneric') return 'optionsApplyFailed';
+    }
+    if (state.notice === 'SAVE_FAILED' && key === 'optionsErrorGeneric') return 'optionsSaveFailed';
+    return key;
 
   }
 
@@ -870,6 +1076,10 @@
     let draftFields = null;
     let baselineFields = null;
     let ruleRows = [];
+    let originalRules = [];
+    let ruleOffset = 0;
+    let rulePager;
+    const changedRules = new Set();
     let refreshView = null;
     let ruleSearch = '';
     let setupVisibilityOverride = null;
@@ -926,18 +1136,32 @@
     }
 
     if (view) view.addEventListener('hashchange', () => activateSection(true));
+    const log = document.defaultView.rcbSiteRuleList.activity();
+    const background = Ui.createRpc(browserApi);
+    const logged = {async call(message) {
+      const result = await log.run(message.type, () => background.call(message));
+      if (message.type === 'firefox.settings.replace' && result) {
+        document.defaultView.rcbSiteRuleList.verifiedEdit(
+            document, message.expectedRevision, result.revision,
+        );
+      }
+      return result;
+    }};
     const controller = createController({
-      rpc: Ui.createRpc(browserApi),
+      rpc: logged,
       changed: render,
     });
     let renderTransfer = () => {};
     const transferUi = document.defaultView && document.defaultView.rucbConfigurationTransferUi;
-    const transferRpc = Ui.createRpc(browserApi);
+    const transferRpc = logged;
     const transferModel = transferUi && transferUi.createController({
       hasDraft: () => controller.snapshot().dirty,
       call: (action, params) => transferRpc.call(Object.assign({type: `firefox.transfer.${action}`}, params)),
       changed: () => renderTransfer(),
-      onImported: () => controller.load(),
+      onImported: () => {
+        document.defaultView.rcbSiteRuleList.forget(document);
+        return controller.load();
+      },
       download: (value, support) => transferUi.download(document, value, support),
     });
 
@@ -984,14 +1208,26 @@
 
     }
 
+    function updateRuleDirty(index) {
+
+      const base = originalRules[index];
+      const row = ruleRows[index];
+      if (base && row.host === base.host && row.scope === base.scope && row.route === base.route) {
+        changedRules.delete(index);
+      } else changedRules.add(index);
+
+    }
+
     function renderRuleList(parent) {
 
       Ui.appendText(parent, 'p', t('rulesEditorHelp'), 'muted');
       Ui.appendText(parent, 'p', t('rulesAllowlistHelp'), 'technical-note');
-      const add = Ui.append(parent, 'button', 'primary');
+      const toolbar = parent.querySelector('.bulk-tools');
+      const add = Ui.append(toolbar, 'button', 'primary');
       add.type = 'button';
       add.dataset.action = 'rule-add';
       add.textContent = t('rulesAdd');
+      toolbar.insertBefore(add, toolbar.firstChild);
       const searchLabel = Ui.append(parent, 'label', 'field');
       Ui.appendText(searchLabel, 'span', t('rulesSearch'));
       const search = Ui.append(searchLabel, 'input');
@@ -999,9 +1235,26 @@
       search.value = ruleSearch;
       search.dataset.ruleFilter = '';
       search.placeholder = 'example.com';
+      const empty = Ui.appendText(parent, 'p', t('rulesEmpty'), 'muted');
       const list = Ui.append(parent, 'div', 'rule-list');
-      if (!ruleRows.length) Ui.appendText(list, 'p', t('rulesEmpty'), 'muted');
-      ruleRows.forEach((rule, index) => {
+      rulePager = document.defaultView.rcbSiteRuleList.pager(list, {
+        t, items: ruleRows, search, offset: ruleOffset,
+        onPage: (offset) => {
+          ruleOffset = offset;
+        },
+        onSearch: (value) => {
+          ruleSearch = value;
+        },
+        matches: (rule, query) => ((rule.scope === 'DOMAIN' ? '*.' : '') + rule.host)
+            .toLowerCase().includes(query),
+        render: renderRow,
+        rendered() {
+          empty.hidden = Boolean(ruleRows.length);
+        },
+      });
+
+      function renderRow(rule, index) {
+
         const row = Ui.append(list, 'article', 'rule-row');
         row.dataset.rule = String(index);
         const host = field(row, 'rulesHost', 'ruleHost', rule.host);
@@ -1028,37 +1281,38 @@
           ['AUTO', 'rulesAuto'], ['PROXY', 'popupModePROXY'], ['DIRECT', 'popupModeDIRECT'],
           ['WHITELIST', 'rulesWhitelist'],
         ]);
-        const validateHost = () => validateRuleRow(row);
-        host.addEventListener('input', validateHost);
-        scope.addEventListener('change', validateHost);
-        route.addEventListener('change', validateHost);
+        const edit = () => {
+          ruleRows[index] = Object.assign({}, rule, {
+            host: host.value, route: route.value, scope: scope.value,
+          });
+          validateRuleRow(row);
+          updateRuleDirty(index);
+        };
+        host.addEventListener('input', edit);
+        host.addEventListener('change', edit);
+        for (const select of [scope, route]) {
+          select.addEventListener('input', edit);
+          select.addEventListener('change', edit);
+        }
+        validateRuleRow(row);
         const remove = Ui.append(row, 'button');
         remove.type = 'button';
         remove.dataset.action = 'rule-remove';
         remove.dataset.index = String(index);
         remove.textContent = t('rulesDelete');
-      });
-      const empty = Ui.appendText(parent, 'p', t('rulesSearchEmpty'), 'muted');
-      empty.setAttribute('role', 'status');
-      function filterRules() {
-
-        const query = ruleSearch.trim().toLowerCase();
-        let visible = 0;
-        list.querySelectorAll('.rule-row').forEach((row) => {
-          const host = row.querySelector('[name="ruleHost"]').value.toLowerCase();
-          row.hidden = Boolean(query && !host.includes(query));
-          if (!row.hidden) visible += 1;
-        });
-        empty.hidden = visible > 0 || !ruleRows.length;
+        if (rule.route === 'PROXY' && draft.rulePolicy) {
+          const key = rule.boundPattern || (rule.scope === 'DOMAIN' ? '*.' : '') + rule.host;
+          const assignment = draft.rulePolicy.assignments.find((item) => item.pattern === key);
+          const profile = assignment &&
+            draft.rulePolicy.profiles.find((p) => p.id === assignment.profileId);
+          if (profile) {
+            Ui.appendText(row, 'p', t('profilesNameUsed', [
+              Policy.displayName(profile, t),
+            ]), 'profile-match muted');
+          }
+        }
 
       }
-      search.addEventListener('input', (event) => {
-        event.stopPropagation();
-        ruleSearch = search.value;
-        filterRules();
-      });
-      search.addEventListener('change', (event) => event.stopPropagation());
-      filterRules();
 
     }
 
@@ -1147,8 +1401,20 @@
       // persisted protocol. Keep portable settings and the routing adapter stable.
       const type = field(grid, 'fieldType', 'type',
           value.type === 'SOCKS4' && value.proxyDNS ? 'SOCKS4A' : value.type, 'select');
-      field(grid, 'fieldHost', 'host', value.host).required = true;
+      const host = field(grid, 'fieldHost', 'host', value.host);
+      host.required = true;
       const port = field(grid, 'fieldPort', 'port', value.port, 'number');
+      if (options.own) {
+        host.placeholder = 'proxy.example';
+        port.placeholder = '8080';
+        const validateHost = () => {
+          host.setCustomValidity(Policy.validProxyHost(host.value.trim()) ?
+            '' : t('optionsProxyHostHint'));
+        };
+        host.addEventListener('input', validateHost);
+        host.addEventListener('change', validateHost);
+        if (!value.host) validateHost();
+      }
       port.required = true;
       port.min = '1';
       port.max = '65535';
@@ -1220,10 +1486,10 @@
       const header = Ui.append(parent, 'div', 'candidate-header');
       Ui.appendText(header, 'h3', title);
       const actions = Ui.append(header, 'div', 'candidate-actions');
-      actionButton(actions, 'actionMoveUp', `${group}-up`, index,
-          disabled || index === 0);
-      actionButton(actions, 'actionMoveDown', `${group}-down`, index,
-          disabled || index === length - 1);
+      const up = actionButton(actions, 'actionMoveUp', `${group}-up`, index, disabled);
+      const down = actionButton(actions, 'actionMoveDown', `${group}-down`, index, disabled);
+      up.dataset.pageEdge = String(index === 0);
+      down.dataset.pageEdge = String(index === length - 1);
       actionButton(actions, 'actionRemove', `${group}-remove`, index, disabled);
 
     }
@@ -1233,9 +1499,11 @@
       const row = Ui.append(parent, 'article', 'candidate');
       row.dataset.kind = 'own';
       row.dataset.index = String(index);
+      const host = proxy.host.includes(':') && !proxy.host.startsWith('[') ?
+        `[${proxy.host}]` : proxy.host;
       renderOrderedHeader(
           row,
-          proxy.id || t('optionsOwnProxyUntitled'),
+          host && proxy.port ? `${proxy.type} ${host}:${proxy.port}` : t('optionsOwnProxyUntitled'),
           'own',
           index,
           length,
@@ -1249,7 +1517,7 @@
         else openProxyEditors.delete(proxy.id);
       });
       candidateFields(editor, proxy, {
-        directReplacement: true, enabled: true, id: true,
+        directReplacement: true, enabled: true, own: true,
       });
       const credentialGrid = Ui.append(editor, 'div', 'grid credentials');
       const existing = proxy.credentials && proxy.credentials.mode === 'KEEP';
@@ -1330,7 +1598,7 @@
 
     }
 
-    function readCandidate(row, requiresId) {
+    function readCandidate(row, requiresId, ownId) {
 
       const type = row.querySelector('[name="type"]').value;
       const value = {
@@ -1344,13 +1612,13 @@
         ),
       };
       if (requiresId) {
-        value.id = row.querySelector('[name="id"]').value;
+        value.id = ownId || row.querySelector('[name="id"]').value;
       }
       return validateCandidate(value, requiresId);
 
     }
 
-    function collect(form) {
+    function collect(form, removingOwn = -1) {
 
       const next = Ui.clone(draft);
       next.source = form.elements.source.value;
@@ -1359,11 +1627,7 @@
       } else delete next.flags.useProxyRulesForAntifilter;
       if (form.elements.useRulistFallback.checked) next.flags.useRulistFallback = true;
       else delete next.flags.useRulistFallback;
-      ruleRows = Array.from(form.querySelectorAll('[data-rule]')).map((row) => ({
-        host: row.querySelector('[name="ruleHost"]').value,
-        scope: row.querySelector('[name="ruleScope"]').value,
-        route: row.querySelector('[name="ruleRoute"]').value,
-      }));
+      // Row edits are recorded as they happen, including edits on other pages.
       next.rules = rulesFromRuleRows(ruleRows);
       for (const key of [
         'noDirect',
@@ -1376,9 +1640,10 @@
       next.ownProxies = Array.from(
           form.querySelectorAll('[data-kind="own"]'),
       ).map((row, index) => {
-        const candidate = readCandidate(row, true);
-        const existing = draft.ownProxies[index] &&
-          draft.ownProxies[index].credentials;
+        // A discarded draft need not pass the checks for saving an endpoint.
+        if (index === removingOwn) return draft.ownProxies[index];
+        const candidate = readCandidate(row, true, draft.ownProxies[index].id);
+        const existing = draft.ownProxies[index].credentials;
         return Object.assign(candidate, {
           enabled: row.querySelector('[name="enabled"]').checked,
           useAsDirectReplacement: row.querySelector(
@@ -1429,7 +1694,7 @@
 
     }
 
-    function newCandidate(id) {
+    function newWarpCandidate(id) {
 
       return {
         id,
@@ -1455,7 +1720,7 @@
 
     }
 
-    function render(state, preserveFields = true) {
+    function render(state, preserveFields = true, focusOwn = null) {
 
       if (preserveFields && refreshView && state.settings && renderedRevision === state.revision) {
         refreshView(state);
@@ -1469,7 +1734,11 @@
       if (preserveFields && state.dirty && oldForm) draftFields = formValues(oldForm);
       if (state.settings && renderedRevision !== state.revision) {
         draft = Ui.clone(state.settings);
-        ruleRows = ruleRowsFromRules(draft.rules);
+        ruleRows = ruleRowsFromRules(draft.rules, draft.rulePolicy);
+        originalRules = ruleRows.slice();
+        changedRules.clear();
+        ruleOffset = 0;
+        ruleSearch = '';
         renderedRevision = state.revision;
         if (!state.dirty) draftFields = null;
       }
@@ -1552,10 +1821,8 @@
       renderMessages();
       const form = Ui.append(content, 'form');
       form.id = 'settings-form';
-      // Native validation must be able to focus controls in another section.
-      form.addEventListener('invalid', (event) => {
-        // A submit may emit several invalid events; keep the first field visible.
-        const invalid = form.querySelector(':invalid') || event.target;
+      function revealControl(invalid) {
+
         const section = invalid.closest('.section[id]');
         if (section && view) {
           view.history.replaceState(null, '', `#${section.id}`);
@@ -1573,6 +1840,11 @@
           if (ancestor.tagName === 'DETAILS') ancestor.open = true;
           ancestor = ancestor.parentElement;
         }
+
+      }
+      form.addEventListener('invalid', (event) => {
+        // A submit may emit several invalid events; keep the first field visible.
+        revealControl(form.querySelector(':invalid') || event.target);
       }, true);
 
       const overview = Ui.append(content, 'section', 'card section');
@@ -1587,15 +1859,20 @@
       function renderOverview() {
 
         Ui.clear(overviewStatus);
+        if (state.readFailed) return;
         const overviewFacts = Ui.append(overviewStatus, 'dl', 'overview-facts');
+        const sources = DataStatus.sourceRows(
+            state.configuration, state.activeSource, state.savedSource);
         const overviewRows = [
           ['optionsProtectionState', state.configuration.active ?
             'popupStateActive' : state.capabilities.runtimeState ===
               'INITIALIZING' ? 'popupStateInitializing' :
                 state.configuration.blocked ?
                   'popupStateBlocked' : 'popupStateOff'],
-          ['popupDataset', state.capabilities.providerDatasetAvailable ?
-            'optionsRoutingDataAvailable' : 'optionsRoutingDataUnavailable'],
+          ...sources.map(([label, key]) => [
+            label, SETUP_SOURCES.find(([source]) => source === key)[1],
+          ]),
+          [sources.length > 1 ? 'optionsSavedSourceData' : 'popupDataset', savedListKey(state)],
           ['popupPrivateAccess', state.capabilities.privateWindowAccess ===
             'GRANTED' ? 'valueGranted' : state.capabilities.privateWindowAccess ===
               'DENIED' ? 'valueDenied' : 'valueUnknown'],
@@ -1626,7 +1903,7 @@
       const sourceSelect = Ui.append(sourceLabel, 'select');
       sourceSelect.name = 'source';
       for (const [value, label] of [
-        ['anticensority', 'optionsAnticensoritySource'], ['manual', 'optionsManualSource'],
+        ['anticensority', 'optionsAnticensoritySource'], ['manual', 'setupTaskManual'],
         ['antifilter', 'antifilterSourceLabel'], ['antizapret-local', 'optionsAntizapretLocalSource'],
       ]) {
         const option = Ui.append(sourceSelect, 'option');
@@ -1770,21 +2047,52 @@
       rules.id = 'site-rules';
       Ui.appendText(rules, 'h2', t('optionsRulesTitle'));
       Ui.appendText(rules, 'p', t('optionsRulesHelp'), 'muted');
+      document.defaultView.rcbSiteRuleList.mount(rules, {
+        family: 'firefox', t, refresh: () => controller.refresh(),
+        profiles: document.defaultView.rcbProfileEditor,
+        snapshot() {
+          const current = controller.snapshot();
+          if (current.dirty || current.stale) return {error: 'transferDraft'};
+          if (current.pending || !current.editable || current.readFailed) {
+            return {error: 'bulkNotReady'};
+          }
+          return {revision: current.revision, config: current.settings,
+            canProxy: Policy.catalog('firefox', current.settings).length > 0};
+        },
+        async save(settings, expectedRevision) {
+          if (await controller.save(settings, expectedRevision)) return true;
+          const code = controller.snapshot().errorCode;
+          if (code === 'SAVE_UNCONFIRMED' || code === 'SAVED_REVISION_CHANGED') return false;
+          throw Ui.rpcError(code);
+        },
+      });
       renderRuleList(rules);
 
       const own = Ui.append(form, 'section', 'card section');
       own.id = 'proxy-connections';
       Ui.appendText(own, 'h2', t('optionsOwnProxies'));
       Ui.appendText(own, 'p', t('optionsOwnProxiesHelp'), 'muted');
+      const shortcuts = Ui.append(own, 'div', 'candidate-actions');
+      const profiles = document.defaultView.rcbProfileEditor;
+      const available = profiles.uniqueConnections('firefox', state.settings);
+      const addOwn = Ui.appendText(shortcuts, 'button', t('actionAddProxy'),
+          available.length ? '' : 'primary');
+      addOwn.type = 'button';
+      addOwn.dataset.action = 'own-add';
+      if (available.length) {
+        const manage = Ui.appendText(shortcuts, 'button', t('profilesView'), 'quiet');
+        manage.type = 'button';
+        manage.onclick = () => {
+          navigateTo('site-rules');
+          root.querySelector('[data-rule-profiles]').click();
+        };
+      }
+      Ui.appendText(own, 'a', t('optionsLocalProgramsLink'), 'local-programs').href = '#advanced';
       const ownList = Ui.append(own, 'div', 'candidate-list');
       draft.ownProxies.forEach((proxy, index) =>
         renderOwnProxy(
             ownList, proxy, index, draft.ownProxies.length, disabled,
         ));
-      const addOwn = Ui.append(own, 'button');
-      addOwn.type = 'button';
-      addOwn.textContent = t('actionAddProxy');
-      addOwn.dataset.action = 'own-add';
 
       const maintenance = Ui.append(form, 'section', 'card section');
       let healthButton; let checkUpdate; let installUpdate; let download; let update;
@@ -1799,12 +2107,11 @@
         Ui.appendText(maintenance, 'p', t('optionsMaintenanceHelp'), 'muted');
         const maintenanceFacts = Ui.append(maintenance, 'div', 'source-card');
         Ui.appendText(
-            maintenanceFacts, 'strong', t('optionsLocalDatasetTitle'),
+            maintenanceFacts, 'strong', t('optionsSavedSourceData'),
         );
         Ui.appendText(
             maintenanceFacts, 'span',
-            state.capabilities.providerDatasetAvailable ?
-              t('valueAvailable') : t('valueUnavailable'),
+            t(savedListKey(state)),
             `pill ${state.capabilities.providerDatasetAvailable ?
               'success' : 'warning'}`,
         );
@@ -1813,7 +2120,9 @@
         const updateHeader = Ui.append(updateCard, 'div', 'section-row');
         Ui.appendText(updateHeader, 'h3', t('providerUpdateTitle'));
         renderProviderUpdateStatus(updateCard, state, t);
-        Ui.appendText(updateCard, 'p', t('providerLifecycleHelp'), 'muted');
+        const separate = separateList(state);
+        Ui.appendText(updateCard, 'p', t(separate ? 'providerSeparateListHelp' :
+          'providerLifecycleHelp'), 'muted');
         Ui.appendText(
             updateCard, 'p', t('providerUpdateHelp'), 'muted',
         );
@@ -1866,19 +2175,21 @@
         checkUpdate = Ui.append(updateActions, 'button', 'primary');
         checkUpdate.type = 'button';
         checkUpdate.dataset.operational = 'true';
-        checkUpdate.textContent = t('providerUpdateCheck');
+        checkUpdate.textContent = t(separate ?
+          'providerCheckAnticensority' : 'providerUpdateCheck');
         checkUpdate.disabled = state.pending || !update.updateConfigured;
         checkUpdate.addEventListener('click', () =>
-          controller.checkProviderUpdate());
+          controller.checkProviderUpdate(update.providerKey));
         installUpdate = Ui.append(updateActions, 'button');
         installUpdate.type = 'button';
         installUpdate.dataset.operational = 'true';
         installUpdate.textContent = t('providerUpdateInstall');
+        installUpdate.hidden = separate;
         installUpdate.disabled = state.pending || !state.editable || !update.updateConfigured ||
           !update.updateAvailable;
         installUpdate.addEventListener('click', () =>
-          controller.installProviderUpdate());
-        if (update.updateAvailable && !state.editable) {
+          controller.installProviderUpdate(update.providerKey));
+        if (update.updateAvailable && !state.editable && !separate) {
           Ui.appendText(
               updateCard,
               'p',
@@ -1935,6 +2246,7 @@
         diagnostics.open = Boolean(expanded);
         const diagnosticsSummary = Ui.append(diagnostics, 'summary');
         diagnosticsSummary.textContent = t('diagnosticsTitle');
+        log.render(diagnostics, t);
         Ui.appendText(
             diagnostics, 'p', t('diagnosticsRedactionHelp'), 'muted',
         );
@@ -2070,6 +2382,47 @@
 
       const actions = Ui.append(form, 'div', 'form-actions');
 
+      function sourceSetup() {
+
+        const proxyCandidateCount = form.querySelectorAll('[data-kind="own"] [name="enabled"]:checked, ' +
+          '[data-kind="localTor"] [name="useForProxyRules"]:checked, ' +
+          '[data-kind="torBrowser"] [name="useForProxyRules"]:checked').length +
+          (form.elements.warpUseForProxyRules.checked ? form.querySelectorAll('[data-kind="warp"]').length : 0);
+        return {source: sourceSelect.value, sourceEnabled: useSourceProxy.checked,
+          antifilterConsent: consent.checked, proxyCandidateCount};
+
+      }
+
+      function sourceAction(stage, setup) {
+
+        if (stage === 'prepare') return [prepareAntifilter, 'antifilterPreparationRequired'];
+        if (stage === 'prepareAntizapret') return [fetchAntizapret, 'antizapretPreparationRequired'];
+        if (stage === 'consent') return [consent, 'antifilterConsentRequired'];
+        if (stage === 'enableSource') {
+          return [useSourceProxy, setup.source === 'antizapret-local' ?
+            'antizapretEnableSource' : 'setupEnableSource'];
+        }
+        if (stage === 'connections') {
+          const first = ownList.querySelector('[name="enabled"]');
+          if (setup.proxyCandidateCount > 32) {
+            const enabled = ownList.querySelector('[name="enabled"]:checked') ||
+              form.querySelector('[name="useForProxyRules"]:checked') || form.elements.warpUseForProxyRules;
+            return [enabled, 'optionsTooManyConnections'];
+          }
+          return first ? [first, 'optionsEnableConnection'] : [addOwn, 'setupNeedProxy'];
+        }
+        return null;
+
+      }
+
+      function focusControl(control) {
+
+        revealControl(control);
+        control.focus({preventScroll: true});
+        control.scrollIntoView({block: 'center'});
+
+      }
+
       function renderFirstRun(focus = false) {
 
         const current = controller.snapshot();
@@ -2156,6 +2509,14 @@
           const intro = Ui.append(firstRun, 'div', 'setup-choice-intro');
           const help = Ui.appendText(intro, 'p', t('setupSourceHelp'), 'muted');
           help.id = 'first-run-source-help';
+          const bring = Ui.appendText(intro, 'button', t('setupBringList'), 'quiet');
+          bring.dataset.setupList = '';
+          bring.type = 'button';
+          bring.onclick = () => {
+            navigateTo('site-rules');
+            const add = root.querySelector('[data-bulk-open]');
+            if (add) add.click();
+          };
           const connections = Ui.append(intro, 'details', 'setup-connection-help');
           Ui.appendText(connections, 'summary', t('setupConnectionTitle'));
           Ui.appendText(connections, 'p', t('setupConnectionHelp'), 'muted');
@@ -2186,7 +2547,7 @@
               next.disabled = false;
             });
             const copy = Ui.append(label, 'span', 'setup-choice-copy');
-            Ui.appendText(copy, 'strong', t(source === 'manual' ? 'setupTaskManual' : titleKey));
+            Ui.appendText(copy, 'strong', t(titleKey));
             Ui.appendText(copy, 'span', t(hint), 'muted');
           }
           button('setupSourceSettings', () => navigateTo('automatic-routing'));
@@ -2198,20 +2559,14 @@
           const antizapret = setupSource === 'antizapret-local';
           const antizapretDataReady = antizapretPrepared ||
             (current.settings.source === 'antizapret-local' && current.capabilities.providerDatasetAvailable);
-          const proxyCandidateCount = form.querySelectorAll('[data-kind="own"] [name="enabled"]:checked, ' +
-            '[data-kind="localTor"] [name="useForProxyRules"]:checked, ' +
-            '[data-kind="torBrowser"] [name="useForProxyRules"]:checked').length +
-            (form.elements.warpUseForProxyRules.checked ? form.querySelectorAll('[data-kind="warp"]').length : 0);
-          const sourceEnabled = form.elements.useProviderProxies.checked;
-          const stage = firstRunReview(current, {
-            source: setupSource, localServiceReady, sourceEnabled, proxyCandidateCount,
-            hasProxyConnection: proxyCandidateCount > 0,
+          const setup = sourceSetup();
+          const stage = firstRunReview(current, Object.assign({}, setup, {
+            localServiceReady,
             antizapretPrepared: antizapretDataReady,
             antifilterPrepared: current.errorCode !== 'ANTIFILTER_PREPARATION_REQUIRED' &&
               (antifilterPrepared || ['ANTIFILTER_PREPARED', 'RULIST_PREPARED'].includes(current.notice) ||
                 (current.settings.source === 'antifilter' && current.capabilities.providerDatasetAvailable)),
-            antifilterConsent: sourceEnabled && form.elements.useProxyRulesForAntifilter.checked,
-          });
+          }));
           Ui.appendText(firstRun, 'p', t('setupSourceSelected', [t(sourceTitle)]));
           const reviewHelp = antizapret && antizapretDataReady ? 'setupListHelp' : sourceHelp;
           Ui.appendText(firstRun, 'p', t(reviewHelp));
@@ -2219,10 +2574,10 @@
           Ui.appendText(privacy, 'summary', t('setupProxyPrivacyTitle'));
           Ui.appendText(privacy, 'p', t('setupProxyPrivacy'));
           if (!current.pending && (current.errorCode || localError)) {
-            const key = current.providerOperationFailed ? providerUpdateView(current).help :
-              userErrorKey(localError || current.errorCode);
-            const alreadyGuided = key === 'antizapretProxyRequired' && antizapret &&
-              ['connections', 'enableSource'].includes(stage);
+            const key = operationErrorKey(current, localError);
+            const alreadyGuided = current.notice === 'APPLY_FAILED_SAFE' && key === 'optionsErrorGeneric' ||
+              current.notice === 'SAVE_FAILED' && sourceErrorStage(current.errorCode, setup) === stage ||
+              stage === 'reload' && key === firstRunBlockReason(current);
             if (!alreadyGuided) {
               Ui.appendText(firstRun, 'p', t(key), 'status error').setAttribute('role', 'alert');
             }
@@ -2263,15 +2618,16 @@
             const download = button('antizapretDownload', () => prepareAntizapret(null), true);
             const importPac = button('antizapretImport', () => pacFile.click());
             download.disabled = importPac.disabled = antizapretBusy;
-          } else if (stage === 'connections') {
-            suggest(antizapret ? 'antizapretProxyRequired' : 'setupNeedProxy',
-                'optionsNavProxyConnections', () => navigateTo('proxy-connections'));
-            button('optionsNavAdvanced', () => navigateTo('advanced'));
-          } else if (stage === 'consent') {
-            suggest('antifilterProxyRequired', 'optionsNavAutomaticRouting', () => navigateTo('automatic-routing'));
-          } else if (stage === 'enableSource') {
-            suggest(antizapret ? 'antizapretProxyRequired' : 'setupEnableSource',
-                'optionsNavAutomaticRouting', () => navigateTo('automatic-routing'));
+          } else if (['connections', 'consent', 'enableSource'].includes(stage)) {
+            const [control, key] = sourceAction(stage, setup);
+            const section = control.closest('.section').id;
+            const action = NAV_ITEMS.find(([id]) => id === section)[1];
+            suggest(stage === 'consent' ? 'setupAntifilterConsent' : key, action, () => focusControl(control));
+            if (stage === 'connections' && section !== 'advanced') {
+              button('optionsNavAdvanced', () => navigateTo('advanced'));
+            }
+          } else if (stage === 'ruleConnection') {
+            suggest('rulesNeedConnection', 'rulesSetupConnection', () => navigateTo('proxy-connections'));
           } else if (stage === 'localService') {
             suggest('setupStartService', 'setupServiceReady', () => {
               localServiceReady = true;
@@ -2298,8 +2654,8 @@
               Ui.appendText(firstRun, 'p', t(`unifiedCategory_${category}`), 'pill warning');
             }
           }
-          if (setupSource === 'manual') {
-            if (proxyCandidateCount) button('optionsNavSiteRules', () => navigateTo('site-rules'));
+          if (setupSource === 'manual' && stage !== 'ruleConnection') {
+            if (setup.proxyCandidateCount) button('optionsNavSiteRules', () => navigateTo('site-rules'));
             else button('optionsNavProxyConnections', () => navigateTo('proxy-connections'));
           }
           button('setupBack', () => changeStep('choose'));
@@ -2344,6 +2700,46 @@
       }
       let status;
       let updateConfigurationActions;
+      let describedControl = null;
+      const fieldError = Ui.append(form, 'p', 'status error');
+      fieldError.id = 'source-save-error';
+      fieldError.hidden = true;
+      fieldError.setAttribute('role', 'alert');
+
+      function clearFieldError() {
+
+        if (!describedControl) return;
+        const ids = describedControl.getAttribute('aria-describedby').split(' ')
+            .filter((id) => id !== fieldError.id);
+        if (ids.length) describedControl.setAttribute('aria-describedby', ids.join(' '));
+        else describedControl.removeAttribute('aria-describedby');
+        describedControl = null;
+        fieldError.hidden = true;
+        fieldError.textContent = '';
+
+      }
+
+      function showSaveError() {
+
+        if (!form.isConnected || state.notice !== 'SAVE_FAILED' ||
+            state.pending || !state.editable) return;
+        const setup = sourceSetup();
+        const action = sourceAction(sourceErrorStage(state.errorCode, setup), setup);
+        if (!action || action[0].disabled) return;
+        const [control, key] = action;
+        clearFieldError();
+        describedControl = control;
+        const prior = control.getAttribute('aria-describedby') || '';
+        control.setAttribute('aria-describedby', (prior + ' ' + fieldError.id).trim());
+        const anchor = control.closest('label') || control;
+        anchor.after(fieldError);
+        fieldError.hidden = false;
+        fieldError.textContent = t(key);
+        status.hidden = true;
+        focusControl(control);
+
+      }
+
       function renderActions() {
 
         Ui.clear(actions);
@@ -2361,6 +2757,10 @@
         apply.addEventListener('click', () => {
           controller.applySaved();
         });
+        const connect = Ui.appendText(buttons, 'button', t('rulesSetupConnection'), 'setup-connection');
+        connect.type = 'button';
+        connect.setAttribute('aria-describedby', configurationStatus.id);
+        connect.addEventListener('click', () => focusControl(addOwn));
         const reload = Ui.append(buttons, 'button');
         reload.type = 'button';
         reload.textContent = t('unifiedDiscard');
@@ -2376,8 +2776,7 @@
           statusKey = 'unifiedApplyFailed';
           statusClass = 'status warning';
         } else if (localError || state.errorCode) {
-          statusKey = !localError && state.providerOperationFailed ?
-            providerUpdateView(state).help : userErrorKey(localError || state.errorCode);
+          statusKey = operationErrorKey(state, localError);
           statusClass = 'status error';
         } else if (state.notice === 'REVISION_CONFLICT') {
           statusKey = 'unifiedConflict';
@@ -2410,17 +2809,29 @@
           status.textContent += ` ${t(userErrorKey(state.errorCode))}`;
         }
         status.setAttribute('aria-live', 'polite');
+        if (state.notice !== 'SAVE_FAILED') clearFieldError();
+        // A blocked Apply already has its reason next to the disabled control.
+        status.hidden = !fieldError.hidden ||
+          state.notice === 'APPLY_FAILED' && statusKey === applyBlockReason(state);
+        if (state.readFailed) {
+          const retry = Ui.appendText(buttons, 'button', t('actionRetry'), 'primary');
+          retry.type = 'button';
+          retry.disabled = state.pending;
+          retry.dataset.operational = 'true';
+          retry.addEventListener('click', () => controller.load());
+        }
         apply.setAttribute('aria-describedby', configurationStatus.id);
         const categories = state.configuration && state.configuration.pendingCategories || [];
         for (const category of categories) Ui.appendText(actions, 'span', t(`unifiedCategory_${category}`), 'pill warning');
 
         for (const control of form.elements) {
-          control.disabled = disabled && control.dataset.operational !== 'true';
+          control.disabled = control.dataset.pageEdge === 'true' ||
+            disabled && control.dataset.operational !== 'true';
         }
         healthButton.disabled = state.pending ||
           state.capabilities.runtimeState !== 'READY';
-        checkUpdate.disabled = state.pending || !update.updateConfigured;
-        installUpdate.disabled = state.pending || !state.editable ||
+        checkUpdate.disabled = state.pending || state.readFailed || !update.updateConfigured;
+        installUpdate.disabled = state.pending || state.readFailed || !state.editable ||
           !update.updateConfigured || !update.updateAvailable;
         download.disabled = state.pending;
         reload.disabled = state.pending;
@@ -2430,16 +2841,25 @@
           const configuration = current.configuration || {};
           antizapretStatus.textContent = antizapretStatusText(configuration);
           configurationStatus.textContent = t(current.applying || configuration.applying ? 'unifiedApplying' :
-            current.stale ? 'unifiedConflict' : current.dirty ? 'unifiedUnsaved' :
-              configuration.blocked ? 'unifiedBlocked' : configuration.active ?
-                configuration.pending ? 'unifiedPending' : 'unifiedActive' : 'unifiedInactive');
+            current.readFailed ? 'optionsReadFailed' : current.stale ? 'unifiedConflict' :
+              current.dirty ? 'unifiedUnsaved' : configuration.blocked ? 'unifiedBlocked' :
+                !configuration.active ? 'unifiedInactive' :
+                  configuration.pending ? 'unifiedPending' : 'unifiedActive');
           if (current.applying && configuration.active) configurationStatus.textContent += ` ${t('unifiedPreparing')}`;
           const reason = applyBlockReason(current);
-          apply.disabled = Boolean(reason);
-          if (reason && !current.stale && !current.pending && !configuration.applying) {
+          const missing = !reason && needsRuleConnection(current.settings);
+          const firstConnection = missing && !configuration.active && !configuration.effectiveId;
+          connect.hidden = !missing;
+          connect.classList.toggle('primary', firstConnection);
+          addOwn.classList.toggle('primary', !available.length && !current.dirty);
+          apply.hidden = firstConnection;
+          apply.disabled = Boolean(reason) || firstConnection;
+          if (missing) configurationStatus.textContent += ` · ${t('rulesNeedConnection')}`;
+          if (reason && !current.readFailed && !current.stale &&
+              !current.pending && !configuration.applying) {
             configurationStatus.textContent += ` · ${t(reason)}`;
           }
-          save.disabled = disabled || current.stale || configuration.applying;
+          save.disabled = disabled || current.readFailed || current.stale || configuration.applying;
           save.classList.toggle('primary', current.dirty && !save.disabled);
           apply.classList.toggle('primary', !apply.disabled);
           renderFirstRun();
@@ -2463,12 +2883,15 @@
       if (!state.dirty) baselineFields = formValues(form);
       if (state.dirty && draftFields) restoreValues(form, draftFields);
       renderSourceHints();
-      form.querySelectorAll('[data-rule]').forEach(validateRuleRow);
       function recordEdit() {
 
         const previous = controller.snapshot().notice;
+        clearFieldError();
+        localError = null;
+        status.hidden = false;
         draftFields = formValues(form);
-        controller.edit(JSON.stringify(draftFields) !== JSON.stringify(baselineFields));
+        controller.edit(changedRules.size > 0 ||
+          JSON.stringify(draftFields) !== JSON.stringify(baselineFields));
         if (previous && !controller.snapshot().notice) {
           status.textContent = t('optionsReady');
           status.className = 'muted technical-note';
@@ -2483,8 +2906,18 @@
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         localError = null;
+        const problem = ruleIssue(ruleRows, changedRules);
+        if (problem) {
+          rulePager.reveal(problem.index);
+          const host = form.querySelector(`[data-rule="${problem.index}"] [name="ruleHost"]`);
+          host.setCustomValidity(t(problem.message));
+          host.reportValidity();
+          return;
+        }
+        let submission;
         try {
-          draft = collect(form);
+          const values = collect(form);
+          submission = values.rulePolicy ? withRuleEdits(values, ruleRows) : values;
         } catch (error) {
           localError = error.code || 'UI_VALIDATION_FAILED';
           const invalid = form.querySelector(':invalid');
@@ -2493,7 +2926,7 @@
           renderFirstRun();
           return;
         }
-        await controller.save(draft);
+        if (!await controller.save(submission)) showSaveError();
       });
       form.addEventListener('click', (event) => {
         const button = event.target.closest('button[data-action]');
@@ -2502,25 +2935,39 @@
         }
         localError = null;
         try {
-          draft = collect(form);
           const action = button.dataset.action;
           const index = Number(button.dataset.index);
-          if (action === 'rule-add') {
-            ruleSearch = '';
-            ruleRows.push({host: '', route: 'PROXY', scope: 'HOST'});
-          } else if (action === 'rule-remove') {
-            ruleRows.splice(index, 1);
-          } else if (action === 'own-add') {
-            draft.ownProxies.push(Object.assign(
-                newCandidate(uniqueId('own', draft.ownProxies)),
-                {
-                  enabled: true,
-                  useAsDirectReplacement: false,
-                  credentials: {mode: 'NONE'},
-                },
-            ));
+          if (action === 'rule-add' || action === 'rule-remove') {
+            const removeButtons = () =>
+              Array.from(rules.querySelectorAll('[data-action="rule-remove"]'));
+            const position = removeButtons().indexOf(button);
+            if (action === 'rule-add') {
+              ruleRows.push({host: '', route: 'PROXY', scope: 'HOST'});
+              rulePager.reveal(ruleRows.length - 1);
+            } else {
+              ruleRows.splice(index, 1);
+              rulePager.filter(ruleOffset);
+            }
+            changedRules.clear();
+            if (ruleRows.length !== originalRules.length) changedRules.add('length');
+            ruleRows.forEach((_row, i) => updateRuleDirty(i));
+            recordEdit();
+            if (action === 'rule-add') {
+              rules.querySelector(`[data-rule="${ruleRows.length - 1}"] [name="ruleHost"]`).focus();
+            } else {
+              const nearby = removeButtons();
+              const target = nearby[Math.min(position, nearby.length - 1)] ||
+                rules.querySelector(ruleRows.length ?
+                  '[data-rule-filter]' : '[data-action="rule-add"]');
+              target.focus();
+            }
+            return;
+          }
+          draft = collect(form, action === 'own-remove' ? index : -1);
+          if (action === 'own-add') {
+            draft.ownProxies.push(newOwnProxy(uniqueId('own', draft.ownProxies)));
           } else if (action === 'warp-add') {
-            draft.warp.candidates.push(newCandidate(
+            draft.warp.candidates.push(newWarpCandidate(
                 uniqueId('warp', draft.warp.candidates),
             ));
           } else if (action === 'own-remove') {
@@ -2538,14 +2985,21 @@
           }
           draftFields = null;
           controller.edit();
-          render(controller.snapshot(), false);
+          render(controller.snapshot(), false, action);
         } catch (error) {
+          if (!form.reportValidity()) return;
           localError = error.code || 'UI_VALIDATION_FAILED';
           render(controller.snapshot());
         }
       });
       activateSection();
-      if (Number.isInteger(focusedIndex) && focusedIndex >= 0 && form.elements[focusedIndex]) {
+      if (focusOwn === 'own-add') {
+        focusControl(ownList.lastElementChild.querySelector('[name="host"]'));
+      } else if (focusOwn === 'own-remove') {
+        recordEdit();
+        focusControl(addOwn);
+      } else if (Number.isInteger(focusedIndex) && focusedIndex >= 0 &&
+          form.elements[focusedIndex]) {
         const editor = form.elements[focusedIndex].closest('details');
         if (editor) editor.open = true;
         form.elements[focusedIndex].focus();
@@ -2553,16 +3007,22 @@
 
     }
 
+    function nonRuleFields(form) {
+
+      return Array.from(form.elements).filter((input) => input.name && !input.closest('[data-rule]'));
+
+    }
+
     function formValues(form) {
 
-      return Array.from(form.elements).filter((input) => input.name).map((input) =>
+      return nonRuleFields(form).map((input) =>
         ({name: input.name, value: input.value, checked: input.checked}));
 
     }
 
     function restoreValues(form, values) {
 
-      Array.from(form.elements).filter((input) => input.name).forEach((input, index) => {
+      nonRuleFields(form).forEach((input, index) => {
         const value = values[index];
         if (value && value.name === input.name) {
           input.value = value.value;
@@ -2603,12 +3063,19 @@
     firstRunBlockReason,
     firstRunReview,
     mount,
+    newOwnProxy,
+    operationErrorKey,
     parseRuleLines,
     providerUpdateView,
     renderProviderUpdateStatus,
+    ruleIssue,
     ruleRowsFromRules,
     rulesFromRuleRows,
+    withRuleEdits,
+    savedListKey,
+    separateList,
     showFirstRun,
+    sourceErrorStage,
     userErrorKey,
     validateCandidate,
     validateProviderUpdateStatus,

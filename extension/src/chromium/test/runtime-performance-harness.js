@@ -8,10 +8,13 @@ const Vm = require('vm');
 
 const BACKGROUND_DIRECTORY = Path.resolve(__dirname, '..', 'background');
 const MODULE_FILES = Object.freeze([
+  '../../shared/rule-policy.js',
+  '../../shared/rule-store.js',
   'storage.js',
   'pac-artifacts.js',
   '../pages/shared/warp-proxy.js',
   'pac-mods.js',
+  '../../shared/rule-budget.js',
   '../../shared/routing-contract.js',
   'site-scope.js',
   'proxy-health.js',
@@ -580,12 +583,21 @@ async function createRuntimeHarness(options = {}) {
   });
   context.self = context;
   context.globalThis = context;
+  if (options.ruleIndexedDB) context.indexedDB = options.ruleIndexedDB;
 
   MODULE_FILES.forEach((file) => {
     const source = Fs.readFileSync(Path.join(BACKGROUND_DIRECTORY, file), 'utf8');
     Vm.runInContext(source, context, {filename: file});
   });
 
+  if (options.onEffectiveRecovery) {
+    const effective = context.mv3Effective;
+    context.mv3Effective = Object.freeze(Object.assign({}, effective, {async recover() {
+      const record = await effective.recover();
+      options.onEffectiveRecovery(record && record.id);
+      return record;
+    }}));
+  }
   const realHash = context.mv3Hash;
   context.mv3Hash = Object.freeze(Object.assign({}, realHash, {
     async sha256Hex(text) {

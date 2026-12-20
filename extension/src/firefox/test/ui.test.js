@@ -34,6 +34,32 @@ function routingData(overrides = {}) {
 }
 
 describe('Firefox popup routing-data updates', function() {
+  it('expires the checked source result when turning off reveals another source', async function() {
+    let active = true;
+    const controller = Popup.createController({getActiveTabUrl: async () => '',
+      rpc: {async call(message) {
+        if (message.type === 'firefox.routingData.refresh') {
+          Assert.equal(message.expectedProviderKey, 'anticensority');
+          return {status: 'APPLIED'};
+        }
+        if (message.type === 'firefox.activation.clear') {
+          active = false;
+          return {};
+        }
+        return {capabilities: capabilities(), site: siteState(), operational: operationalResult(),
+          configuration: {savedRevision: 2, effectiveId: active ? 'generation-1' : null,
+            active, pending: active, applying: false, blocked: false, reason: null,
+            pendingCategories: active ? ['routingSettings'] : []},
+          routingData: routingData({active, source: active ? 'anticensority' : 'antifilter'})};
+      }}});
+    Assert.equal(await controller.refresh(), true);
+    Assert.equal(await controller.refreshRoutingData(), true);
+    Assert.equal(controller.snapshot().routingUpdateResult, 'APPLIED');
+    Assert.equal(await controller.clear(), true);
+    Assert.equal(controller.snapshot().routingData.source, 'antifilter');
+    Assert.equal(controller.snapshot().routingUpdateResult, null);
+  });
+
   it('coalesces clicks and preserves configuration while showing deferred or failed results', async function() {
     const calls = [];
     let finish;
@@ -120,6 +146,32 @@ describe('Firefox first-run Options', function() {
     Assert.equal(Options.applyBlockReason(denied), 'popupErrorPrivateAccess');
   });
 
+  it('guides first activation to a connection without blocking established configurations', function() {
+    const fields = {source: 'manual', proxyCandidateCount: 0};
+    const settings = settingsResult(1, (value) => {
+      value.source = 'manual';
+      value.rules.direct = ['direct.example'];
+      value.rules.proxy = ['*'];
+    }).settings;
+    const next = withState({
+      settings, revision: 1, configuration: withConfiguration({savedRevision: 1}),
+    });
+    Assert.equal(Options.firstRunReview(next, fields), 'apply');
+    settings.rules.proxy.push('site.example');
+    Assert.equal(Options.firstRunReview(next, fields), 'ruleConnection');
+    Assert.equal(Options.firstRunReview(Object.assign({}, next, {dirty: true}), fields), 'save');
+    Assert.equal(Options.firstRunReview(Object.assign({}, next, {
+      capabilities: capabilities({privateWindowAccess: 'DENIED'}),
+    }), fields), 'permission');
+    const active = Object.assign({}, next, {
+      configuration: withConfiguration({active: true, pending: true, effectiveId: 'live'}),
+    });
+    Assert.equal(Options.firstRunReview(active, fields), 'apply');
+    Assert.equal(Options.canApplySaved(active), true);
+    settings.localTor.useForProxyRules = true;
+    Assert.equal(Options.firstRunReview(next, fields), 'apply');
+  });
+
   it('offers the first-run flow only with a pristine Saved configuration', function() {
     Assert.equal(Options.showFirstRun(state), true);
     Assert.equal(Options.showFirstRun(withState({revision: 1})), false);
@@ -194,10 +246,37 @@ describe('Firefox first-run Options', function() {
     Assert.equal(Options.firstRunReview(draft, antifilter), 'prepare');
     antifilter.antifilterPrepared = true;
     Assert.equal(Options.firstRunReview(draft, antifilter), 'connections');
-    antifilter.hasProxyConnection = true;
+    antifilter.proxyCandidateCount = 1;
+    Assert.equal(Options.firstRunReview(draft, antifilter), 'enableSource');
+    antifilter.sourceEnabled = true;
     Assert.equal(Options.firstRunReview(draft, antifilter), 'consent');
     antifilter.antifilterConsent = true;
     Assert.equal(Options.firstRunReview(draft, antifilter), 'save');
+  });
+
+  it('identifies only the missing prerequisite for a rejected source Save', function() {
+    const setup = {source: 'antifilter', proxyCandidateCount: 0, sourceEnabled: false};
+    for (const [source, prefix] of [['antifilter', 'ANTIFILTER'], ['antizapret-local', 'ANTIZAPRET']]) {
+      setup.source = source;
+      setup.sourceEnabled = false;
+      setup.antifilterConsent = false;
+      const code = prefix + '_PROXY_REQUIRED';
+      for (const count of [0, 33]) {
+        setup.proxyCandidateCount = count;
+        Assert.equal(Options.sourceErrorStage(code, setup), 'connections');
+      }
+      setup.proxyCandidateCount = 1;
+      Assert.equal(Options.sourceErrorStage(code, setup), 'enableSource');
+      setup.sourceEnabled = true;
+      Assert.equal(Options.sourceErrorStage(code, setup), source === 'antifilter' ? 'consent' : null);
+      setup.antifilterConsent = true;
+      Assert.equal(Options.sourceErrorStage(code, setup), null);
+      Assert.equal(Options.sourceErrorStage(prefix + '_PREPARATION_REQUIRED', setup),
+          source === 'antifilter' ? 'prepare' : 'prepareAntizapret');
+      Assert.equal(Options.sourceErrorStage('UI_RPC_FAILED', setup), null);
+    }
+    Assert.equal(Options.sourceErrorStage('ANTIFILTER_PROXY_REQUIRED', setup), null);
+    Assert.equal(Options.sourceErrorStage('ANTIZAPRET_PROXY_REQUIRED', {source: 'manual'}), null);
   });
 
   it('offers preparation only before Antizapret data are ready and guides users through proxy limits', function() {
@@ -206,12 +285,11 @@ describe('Firefox first-run Options', function() {
     Assert.equal(Options.firstRunReview(draft, setup), 'prepareAntizapret');
     for (const [count, expected] of [[0, 'connections'], [1, 'save'], [32, 'save'], [33, 'connections']]) {
       const prepared = Object.assign({}, setup, {antizapretPrepared: true,
-        proxyCandidateCount: count, hasProxyConnection: count > 0});
+        proxyCandidateCount: count});
       Assert.equal(Options.firstRunReview(draft, prepared), expected, `count=${count}`);
     }
     setup.antizapretPrepared = true;
     setup.proxyCandidateCount = 1;
-    setup.hasProxyConnection = true;
     setup.sourceEnabled = false;
     Assert.equal(Options.firstRunReview(draft, setup), 'enableSource');
     Assert.equal(Options.userErrorKey('ANTIZAPRET_PROXY_REQUIRED'), 'antizapretProxyRequired');
@@ -316,6 +394,7 @@ function configurationRpc(rpc) {
         adapter.call({type: 'firefox.provider.update.get'}),
       ]);
       return {capabilities, settings, operational, providerUpdate,
+        activeSource: active ? settings.settings.source : null,
         configuration: await adapter.call({type: 'firefox.configuration.get'})};
     }
 
@@ -380,7 +459,7 @@ describe('Firefox Options external status synchronization', function() {
     const controller = Options.createController({changed: (state) => rendered.push(state), rpc: {
       async call(message) {
         Assert.strictEqual(message.type, 'firefox.options.get');
-        const value = {configuration: Object.assign({}, status),
+        const value = {configuration: Object.assign({}, status), activeSource: status.active ? 'anticensority' : null,
           capabilities: capabilities({
             runtimeState: status.active ? 'READY' : status.blocked ? 'FAILED' : 'OFF',
             privateWindowAccess: status.reason === 'PRIVATE_ACCESS_REQUIRED' ? 'DENIED' : 'GRANTED',
@@ -540,6 +619,18 @@ function fakeParent() {
 }
 
 describe('Firefox production UI controllers', function() {
+  it('distinguishes rule limits and storage failures from invalid proxy settings', function() {
+    for (const [code, key] of [
+      ['RULE_COUNT_LIMIT', 'ruleCountLimit'], ['RULE_BYTES_LIMIT', 'ruleBytesLimit'],
+      ['RULE_STORAGE_FAILED', 'ruleStorageFailed'],
+    ]) {
+      Assert.equal(Ui.safeErrorCode({code}), code);
+      Assert.equal(Options.userErrorKey(code), key);
+      Assert.equal(Popup.userErrorKey(code), key);
+    }
+    Assert.equal(Ui.safeErrorCode({code: 'RULE_RAW_UNKNOWN'}), 'UI_RPC_FAILED');
+  });
+
   it('groups every Options metadata label with its value for wide and narrow grids', function() {
 
     const pairs = [
@@ -693,6 +784,25 @@ describe('Firefox production UI controllers', function() {
     Assert.strictEqual(Options.providerUpdateView(state).help, 'providerLifecyclePreparationFailed');
 
   });
+  it('reveals bad or repeated rules from the complete paged model without changing older scopes', function() {
+    const rows = Options.ruleRowsFromRules({direct: ['*.family.test', '*legacy.test'],
+      proxy: Array.from({length: 120}, (_, i) => 's' + i + '.test'), whitelist: ['*']});
+    const changed = new Set([87]);
+    Assert.equal(Options.ruleIssue(rows, changed), null);
+    rows[87].host = 'https://bad.example';
+    Assert.deepEqual(Options.ruleIssue(rows, changed), {index: 87, message: 'rulesInvalidHost'});
+    rows[87].host = 'S118.Test.';
+    Assert.deepEqual(Options.ruleIssue(rows, changed), {index: 87, message: 'rulesDuplicate'});
+    rows[87].route = 'DIRECT';
+    Assert.equal(Options.ruleIssue(rows, changed), null);
+    rows[87].host = 'family.test';
+    Assert.equal(Options.ruleIssue(rows, changed), null);
+    rows[87].scope = 'DOMAIN';
+    Assert.deepEqual(Options.ruleIssue(rows, changed), {index: 87, message: 'rulesDuplicate'});
+    rows[87].route = 'AUTO';
+    Assert.equal(Options.ruleIssue(rows, changed), null);
+  });
+
   it('round-trips existing rule buckets, overlaps and legacy patterns without normalization', function() {
 
     const original = {direct: ['exact.example', '*.example.com', '*legacy.example'],
@@ -741,6 +851,7 @@ describe('Firefox production UI controllers', function() {
       calls.push(message);
       if (message.type === 'firefox.options.get') {
         return {configuration: configuration(), settings: structuredClone(saved),
+          activeSource: blocked ? null : 'anticensority',
           capabilities: await rpc.call({type: 'firefox.capabilities.get'}),
           operational: operationalResult(), providerUpdate: providerUpdateResult()};
       }
@@ -1043,6 +1154,142 @@ describe('Firefox production UI controllers', function() {
 
   });
 
+  it('distinguishes manual routing from a list prepared in Maintenance', function() {
+    const state = {providerUpdate: providerUpdateResult(), savedSource: 'manual',
+      capabilities: {providerDatasetAvailable: true}};
+    Assert.equal(Options.savedListKey(state), 'optionsManualNoList');
+    Assert.ok(Options.separateList(state));
+    state.savedSource = 'antizapret-local';
+    Assert.equal(Options.savedListKey(state), 'optionsRoutingDataAvailable');
+    Assert.ok(Options.separateList(state));
+    state.savedSource = 'anticensority';
+    Assert.ok(!Options.separateList(state));
+    state.activeSource = 'manual';
+    Assert.ok(Options.separateList(state));
+    state.activeSource = state.providerUpdate.providerKey = 'antifilter';
+    Assert.ok(!Options.separateList(state));
+  });
+
+  it('guards a list save without rebasing it or turning it into an unrelated form draft', async function() {
+    const test = unifiedUi();
+    const ui = test.controller;
+    await ui.load();
+    const next = Settings.createDefaultSettings();
+    next.rules.proxy = ['site.example'];
+    ui.edit();
+    Assert.equal(await ui.save(next, 1), false);
+    ui.edit(false);
+    Assert.equal(await ui.save(next, 0), false);
+    Assert.ok(!test.calls.some((message) => message.type === 'firefox.settings.replace'));
+    test.externalSave();
+    Assert.equal(await ui.save(next, 1), false);
+    Assert.equal(ui.snapshot().dirty, false);
+    Assert.equal(ui.snapshot().stale, false);
+    Assert.equal(ui.snapshot().revision, 2);
+    const reviewed = structuredClone(ui.snapshot().settings);
+    reviewed.rules.proxy = ['site.example'];
+    Assert.equal(await ui.save(reviewed, 2), true);
+    Assert.equal(ui.snapshot().revision, 3);
+    Assert.ok(ui.snapshot().settings.flags.noDirect);
+    Assert.equal(ui.snapshot().configuration.effectiveId, 'generation-1');
+    Assert.ok(!test.calls.some((message) => message.type === 'firefox.activation.apply'));
+  });
+
+  it('can recover the confirmed Saved revision after a failed read without saving again', async function() {
+    const test = unifiedUi();
+    let fail = false;
+    const controller = Options.createController({rpc: {async call(message) {
+      if (message.type === 'firefox.settings.replace') fail = true;
+      if (fail && message.type === 'firefox.options.get') throw failure('UI_RPC_FAILED');
+      return test.rpc.call(message);
+    }}});
+    await controller.load();
+    Assert.equal(await controller.save(Settings.createDefaultSettings()), false);
+    const interrupted = controller.snapshot();
+    Assert.equal(interrupted.notice, null);
+    Assert.equal(interrupted.activeSource, null);
+    Assert.equal(Options.operationErrorKey(interrupted), 'optionsSaveUnconfirmed');
+    Assert.equal(Options.applyBlockReason(interrupted), 'optionsReadFailed');
+    fail = false;
+    Assert.ok(await controller.load());
+    Assert.equal(controller.snapshot().revision, 2);
+    Assert.equal(controller.snapshot().activeSource, 'anticensority');
+    Assert.equal(controller.snapshot().readFailed, false);
+    Assert.equal(test.calls.filter((call) => call.type === 'firefox.settings.replace').length, 1);
+  });
+
+  it('retries only the read when a successful Apply outlives its first readback', async function() {
+    for (const recover of [false, true]) {
+      const test = unifiedUi();
+      let applied = 0;
+      let reads = 0;
+      const controller = Options.createController({rpc: {async call(message) {
+        if (message.type === 'firefox.activation.apply') applied++;
+        if (applied && message.type === 'firefox.options.get' && (++reads === 1 || !recover)) {
+          throw failure('UI_RPC_FAILED');
+        }
+        return test.rpc.call(message);
+      }}});
+      await controller.load();
+      await controller.save(Settings.createDefaultSettings());
+      Assert.equal(await controller.applySaved(), recover);
+      Assert.equal(applied, 1);
+      Assert.equal(reads, 2);
+      Assert.equal(controller.snapshot().notice, recover ? 'APPLIED' : null);
+      Assert.equal(controller.snapshot().errorCode, recover ? null : 'APPLY_UNCONFIRMED');
+      Assert.equal(controller.snapshot().activeSource, recover ? 'anticensority' : null);
+    }
+  });
+
+  it('does not redirect a stale maintenance control to the current source', async function() {
+    const test = unifiedUi();
+    const requests = [];
+    const controller = Options.createController({rpc: {async call(message) {
+      if (message.type === 'firefox.provider.update.check') {
+        requests.push(message);
+        throw failure('PROVIDER_TARGET_CHANGED');
+      }
+      return test.rpc.call(message);
+    }}});
+    await controller.load();
+    Assert.equal(await controller.checkProviderUpdate('antifilter'), false);
+    Assert.deepEqual(requests, []);
+    Assert.equal(Options.operationErrorKey(controller.snapshot()), 'providerTargetChanged');
+    Assert.equal(await controller.checkProviderUpdate('anticensority'), false);
+    Assert.equal(requests[0].expectedProviderKey, 'anticensority');
+    Assert.equal(Options.operationErrorKey(controller.snapshot()), 'providerTargetChanged');
+  });
+
+  it('keeps an update failure separate from the replacement source or failed status read', async function() {
+    for (const changed of [true, false]) {
+      const test = unifiedUi();
+      let requested = false;
+      const controller = Options.createController({rpc: {async call(message) {
+        if (message.type === 'firefox.provider.update.check') {
+          requested = true;
+          throw failure('NETWORK_FAILED');
+        }
+        if (requested && !changed) throw failure('UI_RPC_FAILED');
+        const result = await test.rpc.call(message);
+        if (message.type === 'firefox.options.get') {
+          result.providerUpdate = providerUpdateResult({trustConfigured: true, status: 'UP_TO_DATE',
+            providerKey: requested ? 'antifilter' : 'anticensority'});
+          result.activeSource = result.providerUpdate.providerKey;
+        }
+        return result;
+      }}});
+      await controller.load();
+      Assert.equal(await controller.checkProviderUpdate(), false);
+      const state = controller.snapshot();
+      Assert.equal(state.activeSource, changed ? 'antifilter' : null);
+      Assert.equal(Options.operationErrorKey(state),
+          changed ? 'providerTargetChanged' : 'providerUpdateUnconfirmed');
+      Assert.equal(Options.providerUpdateView(state).label,
+          changed ? 'providerLifecycleVerified' : 'providerLifecycleUnknown');
+      Assert.equal(state.notice, null);
+    }
+  });
+
   it('distinguishes a confirmed safe preparation failure from control loss', async function() {
 
     for (const lost of [false, true]) {
@@ -1052,9 +1299,47 @@ describe('Firefox production UI controllers', function() {
       test.fail(lost);
       Assert.strictEqual(await test.controller.applySaved(), false);
       Assert.strictEqual(test.controller.snapshot().notice === 'APPLY_FAILED_SAFE', !lost);
-      Assert.strictEqual(test.controller.snapshot().configuration.blocked, lost);
+      const state = test.controller.snapshot();
+      Assert.strictEqual(state.configuration.blocked, lost);
+      if (lost) {
+        Assert.strictEqual(Options.operationErrorKey(state), 'unifiedControlLost');
+        Assert.strictEqual(Options.canApplySaved(state), false);
+      }
     }
 
+  });
+
+  it('clears a rejected Save on correction without persisting or applying the draft', async function() {
+    const test = unifiedUi();
+    const controller = Options.createController({rpc: {async call(message) {
+      if (message.type === 'firefox.settings.replace') throw failure('ANTIFILTER_PROXY_REQUIRED');
+      return test.rpc.call(message);
+    }}});
+    await controller.load();
+    controller.edit();
+    Assert.equal(await controller.save(Settings.createDefaultSettings()), false);
+    Assert.equal(controller.snapshot().notice, 'SAVE_FAILED');
+    controller.edit();
+    Assert.equal(controller.snapshot().errorCode, null);
+    Assert.equal(controller.snapshot().notice, null);
+    Assert.equal(controller.snapshot().dirty, true);
+    Assert.equal(controller.snapshot().revision, 1);
+    Assert.ok(!test.calls.some((message) => message.type === 'firefox.activation.apply'));
+  });
+
+  it('does not claim the old source is active when Apply and its readback both fail', async function() {
+    const test = unifiedUi();
+    let failed = false;
+    const controller = Options.createController({rpc: {async call(message) {
+      if (message.type === 'firefox.activation.apply') failed = true;
+      if (failed) throw failure('PROXY_SET_FAILED');
+      return test.rpc.call(message);
+    }}});
+    await controller.load();
+    Assert.strictEqual(await controller.applySaved(), false);
+    Assert.strictEqual(controller.snapshot().activeSource, null);
+    Assert.strictEqual(Options.operationErrorKey(controller.snapshot()), 'unifiedUnproven');
+    Assert.strictEqual(controller.snapshot().notice, null);
   });
 
   it('rejects secret-bearing status projections and unknown pending categories', function() {
@@ -1270,7 +1555,15 @@ describe('Firefox production UI controllers', function() {
       choose('DIRECT');
       const text = (active ? 'unifiedTransition' : 'unifiedOfflineTransition') + ' popupModeAUTO popupModeDIRECT';
       Assert.ok(messages().includes(text));
-      if (active) Assert.ok(messages().includes('unifiedPopupPending'));
+      const order = descendants(root);
+      Assert.ok(messages().indexOf(text) > order.findIndex((n) => n.name === 'site-mode'));
+      Assert.ok(messages().indexOf(text) < order.findIndex((n) => n.name === 'site-scope'));
+      if (active) {
+        Assert.ok(messages().includes('unifiedPopupPending'));
+        Assert.ok(messages().includes('popupReviewSaved'));
+        Assert.ok(messages().includes('popupApplyTogether'));
+        Assert.ok(!messages().includes('unifiedApplyAll'));
+      }
       choose('AUTO');
       Assert.ok(!messages().includes(text));
       Assert.deepStrictEqual(calls, ['firefox.popup.get']);
@@ -1279,6 +1572,10 @@ describe('Firefox production UI controllers', function() {
         await controller.refresh();
         Assert.ok(messages().includes('popupAppliedMode popupModeAUTO'));
         Assert.ok(messages().includes('popupSavedMatch popupModeDIRECT · sub.example.com'));
+        Assert.ok(!messages().includes('unifiedPopupPending'));
+        Assert.ok(!messages().includes('popupReviewSaved'));
+        Assert.ok(messages().includes('unifiedReview'));
+        Assert.ok(messages().includes('unifiedApplyAll'));
         Assert.ok(descendants(root).filter((node) => node.name === 'site-mode').every((radio) => radio.disabled));
       }
     }
@@ -1929,6 +2226,21 @@ describe('Firefox production UI controllers', function() {
 
   });
 
+  it('requires an explicit host and port for a new own proxy', function() {
+
+    const draft = Options.newOwnProxy('own-3');
+    Assert.strictEqual(draft.id, 'own-3');
+    Assert.deepStrictEqual(draft.credentials, {mode: 'NONE'});
+    Assert.strictEqual(draft.host, '');
+    Assert.strictEqual(draft.port, '');
+    Assert.throws(() => Options.validateCandidate(draft, true));
+    draft.host = '127.0.0.1';
+    Assert.throws(() => Options.validateCandidate(draft, true));
+    draft.port = 443;
+    Assert.strictEqual(Options.validateCandidate(draft, true), draft);
+
+  });
+
   it('validates proxy host, port, type, and identifier locally', function() {
 
     const valid = {
@@ -1948,13 +2260,37 @@ describe('Firefox production UI controllers', function() {
 
   });
 
+  it('keeps the active, saved and draft source distinct, even across a conflict', async function() {
+    const data = require('../../shared/routing-data-status');
+    const test = unifiedUi();
+    const ctrl = test.controller;
+    const rows = () => {
+      const {activeSource, savedSource, configuration} = ctrl.snapshot();
+      return data.sourceRows(configuration, activeSource, savedSource);
+    };
+    await ctrl.load();
+    Assert.deepStrictEqual(rows(), [['optionsActiveRoutingSource', 'anticensority']]);
+    ctrl.edit();
+    await test.rpc.call({type: 'firefox.settings.replace', expectedRevision: 1,
+      settings: Object.assign(Settings.createDefaultSettings(), {source: 'manual'})});
+    await ctrl.refresh();
+    Assert.strictEqual(ctrl.snapshot().stale, true);
+    Assert.strictEqual(ctrl.snapshot().settings.source, 'anticensority');
+    Assert.deepStrictEqual(rows(), [['optionsActiveRoutingSource', 'anticensority'],
+      ['optionsPendingRoutingSource', 'manual']]);
+    test.fail(true);
+    await ctrl.refresh();
+    Assert.deepStrictEqual(rows(), [['optionsSavedRoutingSource', 'manual']]);
+    Assert.strictEqual(ctrl.snapshot().activeSource, null);
+  });
+
   it('loads validated Options state and exact revision with one RPC', async function() {
 
     const calls = [];
     const rpc = {async call(message) {
 
       calls.push(message);
-      return {capabilities: capabilities(), settings: settingsResult(7),
+      return {capabilities: capabilities(), settings: settingsResult(7), activeSource: null,
         operational: operationalResult(), providerUpdate: providerUpdateResult(),
         configuration: {savedRevision: 7, effectiveId: null, active: false,
           pending: false, applying: false, blocked: false,
@@ -1975,6 +2311,7 @@ describe('Firefox production UI controllers', function() {
     const missing = Object.assign({}, complete);
     delete missing.configuration;
     for (const response of [null, missing, Object.assign({records: {}}, complete),
+      Object.assign({}, complete, {activeSource: 'unexpected'}),
       Object.assign({}, complete, {settings: {revision: -1}})]) {
       const controller = Options.createController({rpc: {call: async () => response}});
       Assert.strictEqual(await controller.load(), false);
@@ -2398,7 +2735,7 @@ describe('Firefox production UI controllers', function() {
         Assert.strictEqual(await controller.checkProviderUpdate(), true);
         Assert.deepStrictEqual(calls.find((message) =>
           message.type === 'firefox.provider.update.check'), {
-          type: 'firefox.provider.update.check',
+          type: 'firefox.provider.update.check', expectedProviderKey: 'anticensority',
         });
         Assert.strictEqual(
             controller.snapshot().providerUpdate.currentDatasetVersion,
@@ -2452,7 +2789,7 @@ describe('Firefox production UI controllers', function() {
         Assert.strictEqual(await controller.installProviderUpdate(), true);
         Assert.deepStrictEqual(calls.find((message) =>
           message.type === 'firefox.provider.update.install'), {
-          type: 'firefox.provider.update.install',
+          type: 'firefox.provider.update.install', expectedProviderKey: 'anticensority',
         });
         Assert.strictEqual(
             controller.snapshot().providerUpdate.currentDatasetVersion,

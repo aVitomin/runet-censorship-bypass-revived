@@ -46,6 +46,7 @@ const POPUP_STATES = Object.freeze([
   'external',
   'blocked',
   'health-warning',
+  'profile-error',
 ]);
 const FIREFOX_POPUP_STATES = Object.freeze([
   ...POPUP_STATES, 'recovery', 'failed-off', 'guarded', 'permission-unknown',
@@ -200,6 +201,17 @@ function fixtureSource(target) {
     },
     warnings: []
   };
+  if (state.proxyApplied && !state.configuration) {
+    state.configuration = {active:true, pending:false, savedRevision:7,
+      effectiveId:'fixture', pendingCategories:[]};
+  }
+  if (name === 'profile-error') {
+    state.effectiveAssignment = {source:'group', pattern:'*.example.com',
+      groupName:language === 'ru' ? 'Медиа' : 'Media'};
+    state.effectiveProfileName = language === 'ru' ? 'Видео' : 'Video';
+    state.profileFailure = true;
+    state.proxyHealth = {status:'unknown'};
+  }
   if (name === 'active') {
     state.routingData = ${backup};
     state.providers = [{key: 'antifilter', label: 'Antifilter', type: 'builtIn', readOnly: true}];
@@ -224,7 +236,8 @@ function fixtureSource(target) {
     const settings = ${defaultSettings};
     const query = new URL(sender && sender.url || 'moz-extension://qa/').searchParams;
     const name = query.get('qaState') || 'off';
-    const ready = ['auto', 'proxy', 'direct', 'overlap', 'saved-site', 'active', 'health-warning', 'pending'].includes(name);
+    const ready = ['auto', 'proxy', 'direct', 'overlap', 'saved-site', 'active', 'health-warning',
+      'pending', 'profile-error'].includes(name);
     const external = name === 'external';
     const blocked = name === 'blocked' || name === 'permission-unknown';
     const recovery = name === 'recovery';
@@ -345,12 +358,19 @@ function fixtureSource(target) {
         return Promise.resolve({ok: false, error: {code: 'SETTINGS_STATE_UNAVAILABLE'}});
       }
       result = {capabilities, site, operational, configuration, routingData};
+      const query = new URL(sender.url).searchParams;
+      if (query.get('qaState') === 'profile-error') {
+        result.effectiveProfileName = query.get('qaLocale') === 'ru' ? 'Видео' : 'Video';
+        result.effectiveAssignment = {source:'group', pattern:'*.example.com',
+          groupName:query.get('qaLocale') === 'ru' ? 'Медиа' : 'Media'};
+        result.profileFailure = true;
+      }
       if (savedRoute) result.savedRoute = savedRoute;
     } else if (message.type === 'firefox.capabilities.get') {
       result = capabilities;
     } else if (message.type === 'firefox.options.get') {
       result = {capabilities, settings: {revision: 7, settings}, operational,
-        providerUpdate, configuration};
+        providerUpdate, configuration, activeSource: configuration.active ? settings.source : null};
     } else {
       return Promise.resolve({ok: false, error: {code: 'UI_RPC_FAILED'}});
     }
@@ -386,6 +406,20 @@ function makeInstrumentedCopy(source, target, temporaryRoots) {
       html.replace(match, `<script src="qa-fixture.js"></script>\n    ${match}`),
   );
   return copy;
+
+}
+
+function revealProfile() {
+
+  const explanation = document.querySelector('.popup-route-explanation');
+  const error = document.querySelector('[role="alert"]');
+  if (!explanation || explanation.open || !error || !error.textContent) return false;
+  const links = document.querySelectorAll('a[href$="#site-rules"]');
+  if (links.length !== 1 || !links[0].offsetWidth || links[0].parentNode !== error.parentNode) return false;
+  explanation.open = true;
+  return Boolean(explanation.textContent.includes('*.example.com') &&
+    explanation.textContent.includes(document.documentElement.lang === 'ru' ? 'Медиа' : 'Media') &&
+    explanation.getBoundingClientRect().width > 0);
 
 }
 
@@ -474,6 +508,7 @@ async function captureChromium(options, report, temporaryRoots) {
     args: [
       '--disable-background-networking',
       '--disable-component-update',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
       '--disable-default-apps',
       '--disable-sync',
       '--metrics-recording-only',
@@ -510,6 +545,7 @@ async function captureChromium(options, report, temporaryRoots) {
             await page.waitForSelector('.site-pending');
           }
           if (state === 'active') Assert.ok(await page.evaluate(revealBackup));
+          if (state === 'profile-error') Assert.ok(await page.evaluate(revealProfile));
           const audit = await auditPage(page, 'popup');
           const name = screenshotName([
             'chromium', 'popup', locale, state, `${scale}x`,
@@ -674,6 +710,7 @@ function firefoxPreferences(port, locale, scale) {
     `user_pref("marionette.port", ${port});`,
     'user_pref("network.captive-portal-service.enabled", false);',
     'user_pref("network.connectivity-service.enabled", false);',
+    'user_pref("network.dns.native-is-localhost", true);',
     'user_pref("toolkit.telemetry.enabled", false);',
     '',
   ].join(Os.EOL);
@@ -795,6 +832,9 @@ async function captureFirefoxSession(
       }
       if (state === 'active') {
         Assert.ok(await firefoxExecute(client, `return (${revealBackup.toString()})();`));
+      }
+      if (state === 'profile-error') {
+        Assert.ok(await firefoxExecute(client, `return (${revealProfile.toString()})();`));
       }
       const audit = await firefoxAudit(client, 'popup');
       const name = screenshotName([

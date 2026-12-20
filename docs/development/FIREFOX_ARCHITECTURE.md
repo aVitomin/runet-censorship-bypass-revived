@@ -32,7 +32,11 @@ Firefox `proxy.onRequest` differs from Chromium PAC:
 
 These native-result semantics were verified on Firefox 154.0.1; that is evidence,
 not an additional minimum-version requirement. Shared precedence is explicit
-Direct, explicit Proxy, whitelist miss, `.onion`, then provider. Plain hosts are
+Direct, explicit Proxy, whitelist miss, special `.onion` handling, first enabled
+matching group, then provider. A named profile selects a single verified
+candidate with its original DNS, timeout and request-bound credential reference.
+The adapter terminates the chain after that candidate. General unassigned
+rules keep the previous candidate order. Plain hosts are
 exact; `*.example.com` includes base and subdomains. Candidate order is own
 proxies, local Tor, Tor Browser, WARP. Safe defaults enable provider proxies and
 own-sites-only, with Direct replacement and `noDirect` off.
@@ -147,6 +151,12 @@ completed commit; partial or mismatched state stays fail-closed. New configurati
 must never be paired with old credentials. The settings RPC accepts supported
 source keys. The backend derives dataset identities and their trust from verified
 data. A settings write cannot promote staged data to Effective.
+
+[Large rule storage](ARCHITECTURE.md#large-personal-rule-sets) resolves verified
+arrays before computing a routing descriptor. Optional `rulePolicy` is part of
+the descriptor when present. Its absence preserves the old canonical encoding.
+The rule block store and provider dataset store are separate. A missing
+personal block cannot be replaced with a provider dataset or pending settings.
 
 Schema-v1 `firefoxMv3ProductRoutingConfig` holds non-secret source/dataset identity,
 routing descriptor and canonical routing inputs. `configurationSha256` hashes

@@ -4,6 +4,7 @@ const Assert = require('node:assert');
 const Crypto = require('node:crypto');
 const Config = require('../background/product-config');
 const Format = require('../../shared/configuration-transfer');
+const RuleBudget = require('../../shared/rule-budget');
 const TransferUi = require('../../shared/configuration-transfer-ui');
 const Production = require('../background/production-provider');
 const Settings = require('../background/settings-control');
@@ -45,7 +46,7 @@ function storage(initial = {}, options = {}) {
           if (typeof options.partialSet === 'function') {
             options.partialSet(values, update);
           }
-          throw new Error('synthetic storage interruption');
+          throw options.failSetError || new Error('synthetic storage interruption');
         }
         Object.assign(values, structuredClone(update));
 
@@ -81,11 +82,11 @@ function activation(state = {}) {
 
 }
 
-function controller(store, state = activation()) {
+function controller(store, state = activation(), hash = sha256) {
 
   return Settings.createController({
     storageArea: store.area,
-    sha256,
+    sha256: hash,
     activationSnapshot: () => state,
     datasetIdentityAvailable: () => true,
   });
@@ -116,6 +117,152 @@ async function rejectsCode(operation, code) {
 
 describe('Firefox production settings control plane', function() {
 
+  it('rejects a Saved rule set one entry beyond capacity before writing', async function() {
+    const store = await initialStorage();
+    const api = controller(store);
+    const settings = structuredClone((await api.get()).settings);
+    settings.rules.direct = Array.from({length: RuleBudget.MAX_RULES - 1}, (_, index) =>
+      `site-${index}.example`);
+    const below = await api.replace(0, settings);
+    settings.rules.proxy = ['at-limit.example'];
+    const before = await api.replace(below.revision, settings);
+    const writes = store.writes.length;
+    const removals = store.removals.length;
+    settings.rules.whitelist = ['one-more.example'];
+
+    await rejectsCode(api.replace(before.revision, settings), 'RULE_COUNT_LIMIT');
+    Assert.deepStrictEqual(await api.get(), before);
+    Assert.strictEqual(store.writes.length, writes);
+    Assert.strictEqual(store.removals.length, removals);
+  }).timeout(8000);
+
+  it('accepts the exact UTF-8 byte budget and rejects one additional byte', async function() {
+    const api = controller(await initialStorage());
+    const {settings} = await api.get();
+    const count = Math.max(4097, Math.ceil(RuleBudget.MAX_PATTERN_BYTES / 255));
+    const available = RuleBudget.MAX_PATTERN_BYTES - RuleBudget.measure('firefox', settings).bytes - 3 * count + 1;
+    const width = Math.floor(available / count);
+    settings.rules.direct = Array.from({length: count}, (_, index) =>
+      `${index}.example`.padStart(width + Number(index < available % count), 'a'));
+    Assert.strictEqual(RuleBudget.measure('firefox', settings).bytes, RuleBudget.MAX_PATTERN_BYTES);
+    const atLimit = await api.replace(0, settings);
+    settings.rules.direct[0] = `é${settings.rules.direct[0].slice(1)}`;
+    await rejectsCode(api.replace(atLimit.revision, settings), 'RULE_BYTES_LIMIT');
+    Assert.deepStrictEqual(await api.get(), atLimit);
+  }).timeout(8000);
+
+  it('reads and reduces a legacy profile of 4096 long rules', async function() {
+    const api = controller(await initialStorage());
+    const {settings} = await api.get();
+    settings.rules.direct = Array.from({length: 4096}, (_, index) => `${index}.example`.padStart(300, 'b'));
+    const legacy = await api.replace(0, settings);
+    Assert.ok(RuleBudget.measure('firefox', legacy.settings).bytes > 1024 * 1024);
+    Assert.deepStrictEqual(await api.get(), legacy);
+    settings.rules.direct.pop();
+    const reduced = await api.replace(legacy.revision, settings);
+    Assert.strictEqual(reduced.settings.rules.direct.length, 4095);
+    Assert.deepStrictEqual(await api.get(), reduced);
+  });
+
+  it('verifies routing once and still rejects mismatched ordered rules in the Saved commit', async function() {
+    const store = await initialStorage();
+    const settings = Settings.createDefaultSettings();
+    settings.rules.direct = ['first.example', 'second.example'];
+    settings.rules.proxy = ['proxy.example'];
+    await controller(store).replace(0, settings);
+
+    let hashes = 0;
+    const control = controller(store, activation(), (bytes) => {
+      hashes += 1;
+      return sha256(bytes);
+    });
+    const saved = await control.get();
+    Assert.strictEqual(hashes, 1);
+    Assert.deepStrictEqual(saved.settings.rules, settings.rules);
+    saved.settings.rules.direct.reverse();
+    Assert.deepStrictEqual((await control.get()).settings.rules, settings.rules);
+
+    const persisted = store.values[Config.SETTINGS_COMMIT_STORAGE_KEY].settings;
+    persisted.rules.direct.reverse();
+    await rejectsCode(control.get(), Settings.ERRORS.SETTINGS_STATE_UNAVAILABLE);
+    Assert.strictEqual(hashes, 3);
+  });
+
+  it('rejects orphaned assignments and missing bindings even for paused groups', async function() {
+    const store = await initialStorage();
+    const api = controller(store);
+    const settings = Settings.createDefaultSettings();
+    settings.rules.proxy = ['bound.example'];
+    settings.ownProxies = [ownProxy()];
+    settings.rulePolicy = {
+      profiles: [{id: 'bound', name: 'Named connection', kind: 'own', type: 'HTTPS',
+        host: 'proxy.example', port: 8443}],
+      assignments: [{pattern: 'bound.example', profileId: 'bound'}],
+      groups: [{id: 'paused', name: 'Paused group', enabled: false, profileId: 'bound',
+        domains: ['paused.example']}],
+    };
+    const before = await api.replace(0, settings);
+    const writes = store.writes.length;
+    const orphaned = structuredClone(settings);
+    orphaned.rules.proxy = [];
+    const missing = structuredClone(settings);
+    missing.rulePolicy.groups[0].profileId = 'absent';
+    const disabled = structuredClone(settings);
+    disabled.ownProxies[0].enabled = false;
+    for (const [candidate, code] of [[orphaned, 'RULE_POLICY_INVALID'],
+      [missing, 'RULE_PROFILE_REQUIRED'], [disabled, 'RULE_PROFILE_REQUIRED']]) {
+      await rejectsCode(api.replace(before.revision, candidate), code);
+    }
+    Assert.deepStrictEqual(await api.get(), before);
+    Assert.strictEqual(store.writes.length, writes);
+
+    // Both sides remain structurally valid but name different policies.
+    store.values[Config.SETTINGS_COMMIT_STORAGE_KEY].settings.rulePolicy.profiles[0].name = 'Altered';
+    await rejectsCode(api.get(), 'RULE_POLICY_INVALID');
+    const prepare = Config.createActivationFactory({
+      storageArea: store.area,
+      sha256,
+      createDatasetStore: () => ({loadVerifications() {}}),
+    });
+    await rejectsCode(prepare(before.revision), 'RULE_POLICY_INVALID');
+  });
+
+  it('preflights the Saved tuple and the additional prepared snapshot at a known storage limit', async function() {
+    const store = await initialStorage();
+    const api = controller(store);
+    const before = await api.get();
+    const settings = structuredClone(before.settings);
+    settings.rules.direct = ['a'.repeat(220) + '.example'];
+    store.area.getBytesInUse = async (keys) => Object.entries(store.values)
+        .filter(([key]) => keys === null || keys.includes(key))
+        .reduce((bytes, [key, value]) => bytes + Buffer.byteLength(key) +
+          Buffer.byteLength(JSON.stringify(value)), 0);
+    const trial = await initialStorage();
+    await controller(trial).replace(before.revision, settings);
+    const savedBytes = Object.entries(trial.values).reduce((bytes, [key, value]) =>
+      bytes + Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value)), 0);
+    store.area.QUOTA_BYTES = savedBytes - 1;
+    await rejectsCode(api.replace(before.revision, settings), 'RULE_STORAGE_FAILED');
+    store.area.QUOTA_BYTES = savedBytes + 1000;
+    await rejectsCode(api.replace(before.revision, settings), 'RULE_STORAGE_FAILED');
+    Assert.deepStrictEqual(await api.get(), before);
+    Assert.deepStrictEqual(store.writes, []);
+    store.area.QUOTA_BYTES = savedBytes * 3;
+    Assert.strictEqual((await api.replace(before.revision, settings)).revision, 1);
+  });
+
+  it('distinguishes a native quota rejection and recovers the interrupted Save for retry', async function() {
+    const store = await initialStorage({failSetCall: 2,
+      failSetError: new DOMException('Synthetic quota failure', 'QuotaExceededError')});
+    const api = controller(store);
+    const before = await api.get();
+    const settings = structuredClone(before.settings);
+    settings.rules.direct = ['retry.example'];
+    await rejectsCode(api.replace(before.revision, settings), 'RULE_STORAGE_FAILED');
+    Assert.deepStrictEqual(await api.get(), before);
+    Assert.strictEqual((await api.replace(before.revision, settings)).revision, 1);
+  });
+
   it('exports and reimports the full Saved proxy capacity including both Tor profiles', async function() {
     const config = Settings.createDefaultSettings();
     config.ownProxies = Array.from({
@@ -142,33 +289,34 @@ describe('Firefox production settings control plane', function() {
 
   it('reserves the Firefox rule budget for enabled routes and allowlist entries after conversion', async function() {
     const portable = Transfer.fromSettings(Settings.createDefaultSettings());
-    portable.routes = Array.from({length: 4094}, (_, index) =>
+    portable.routes = Array.from({length: RuleBudget.MAX_RULES - 3}, (_, index) =>
       ({host: `site-${index}.example`, scope: 'host', mode: 'direct', enabled: true}));
     portable.routes.push(
         {host: 'routed.example', scope: 'domain', mode: 'proxy', enabled: true},
         {host: 'ignored.example', scope: 'domain', mode: 'direct', enabled: false},
         {host: 'default.example', scope: 'host', mode: 'auto', enabled: true},
     );
-    portable.allowlist = [{host: '*allowed.example', scope: 'pattern', enabled: true},
+    portable.allowlist = [{host: 'allowed.test', scope: 'host', enabled: true},
+      {host: '*allowed.example', scope: 'pattern', enabled: true},
       {host: 'disabled.example', scope: 'host', enabled: false}];
     const store = await initialStorage();
     const api = controller(store);
     const before = await api.get();
     const converted = Transfer.toSettings(portable);
     Assert.deepStrictEqual(converted.settings.rules.proxy, ['*.routed.example']);
-    Assert.deepStrictEqual(converted.settings.rules.whitelist, ['*allowed.example']);
+    Assert.deepStrictEqual(converted.settings.rules.whitelist, ['allowed.test', '*allowed.example']);
     Assert.deepStrictEqual(converted.unsupported, ['disabledRules', 'disabledRules']);
     Assert.strictEqual(store.writes.length, 0);
 
     portable.allowlist.push({host: 'one-more.example', scope: 'host', enabled: true});
-    Assert.throws(() => Transfer.toSettings(portable), {code: 'TRANSFER_FIREFOX_RULE_LIMIT'});
+    await rejectsCode(api.replace(before.revision, Transfer.toSettings(portable).settings), 'RULE_COUNT_LIMIT');
     Assert.deepStrictEqual(await api.get(), before);
     Assert.strictEqual(store.writes.length, 0);
     Assert.strictEqual(store.removals.length, 0);
 
     const saved = await api.replace(before.revision, converted.settings);
     Assert.strictEqual(saved.revision, before.revision + 1);
-    Assert.strictEqual(saved.settings.rules.direct.length, 4094);
+    Assert.strictEqual(saved.settings.rules.direct.length, RuleBudget.MAX_RULES - 3);
     Assert.deepStrictEqual(saved.settings.rules, converted.settings.rules);
     Assert.strictEqual(store.values[Config.GENERATIONS_STORAGE_KEY], undefined);
   });

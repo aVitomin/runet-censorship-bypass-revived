@@ -23,6 +23,9 @@ function makePackage() {
         ['pages/shared/ui-theme.js', 'pages/shared/ui-theme.css',
           'pages/shared/site-resources.js', 'pages/shared/site-resources-ui.js',
           'pages/shared/site-resources.css',
+          'pages/shared/rule-actions.js',
+          'pages/shared/profile-editor.js',
+          'pages/shared/site-rule-list.js', 'pages/shared/site-rule-list.css',
           'pages/shared/routing-data-status.js', 'pages/shared/routing-data-status.css',
           'pages/shared/options-setup.css', 'pages/shared/popup-surface.css'].includes(relativePath)) {
       source = Path.resolve(

@@ -2,6 +2,8 @@
 
 (function startFirefoxEventPage(root) {
 
+  const localStore = root.rcbRuleStore.wrap(browser.storage.local, {family: 'firefox'});
+  const failureNotice = root.rcbRulePolicy.failureNotice();
   const offState = root.rucbFirefoxOffState;
   const proxyControlApi = root.rucbFirefoxProxyControl;
   const proxyAuthApi = root.rucbFirefoxProxyAuth;
@@ -12,7 +14,7 @@
   const productConfigApi = root.rucbFirefoxProductConfig;
   const productionProviderApi = root.rucbFirefoxProductionProvider;
   const antizapret = root.rucbFirefoxLocalAntizapret;
-  const requestAntizapret = root.rucbAntizapretPac.createRequestGate(browser.storage.local);
+  const requestAntizapret = root.rucbAntizapretPac.createRequestGate(localStore);
   let verifiedAntizapret;
   let antizapretBackend;
   let antizapretDownload = null;
@@ -250,7 +252,7 @@
   }
 
   const productFactoryOptions = {
-    storageArea: browser.storage.local,
+    storageArea: localStore,
     createDatasetStore: createProductionDatasetStore,
     sha256,
   };
@@ -261,7 +263,7 @@
       productFactoryOptions,
   );
   const providerBootstrap = productionProviderApi.createBootstrap({
-    storageArea: browser.storage.local,
+    storageArea: localStore,
     datasetStore: createProductionDatasetStore(),
     sha256,
     readPackagedAsset,
@@ -283,13 +285,15 @@
   });
   function clearEphemeralState() {
 
+    failureNotice.reset();
+
     routingAdapter.clearAllAuthorizations();
     proxyAuth.clearAllAttempts();
 
   }
   const proxyControl = proxyControlApi.createController({
     proxySettings: browser.proxy.settings,
-    storageArea: browser.storage.local,
+    storageArea: localStore,
     isPrivateAccessAllowed: () =>
       browser.extension.isAllowedIncognitoAccess(),
     clearEphemeralState,
@@ -306,10 +310,10 @@
     recoveryFactory,
     routingAdapter,
     proxyAuth,
-    storageArea: browser.storage.local,
+    storageArea: localStore,
   });
   settingsController = settingsControlApi.createController({
-    storageArea: browser.storage.local,
+    storageArea: localStore,
     sha256,
     activationSnapshot: () => activationController.snapshot(),
     async currentProviderDatasetIdentity(providerKey = productionProviderApi.PROVIDER_KEY) {
@@ -378,7 +382,7 @@
     settingsController,
   });
   operationalController = operationalStatusApi.createController({
-    storageArea: browser.storage.local,
+    storageArea: localStore,
     actionApi: browser.action,
     notificationsApi: browser.notifications,
     tabsApi: browser.tabs,
@@ -392,7 +396,7 @@
     },
     activationSnapshot: () => activationController.snapshot(),
     getEffectiveId: async () => effectiveConfigurationId(
-        await productConfigApi.readEffectiveRecords(browser.storage.local)),
+        await productConfigApi.readEffectiveRecords(localStore)),
     fetch: root.fetch.bind(root),
     AbortController: root.AbortController,
     getMessage: (key) => browser.i18n.getMessage(key),
@@ -404,7 +408,7 @@
   });
   for (const providerKey of ['anticensority', 'antifilter']) {
     promotionControllers.set(providerKey, datasetPromotionApi.createController({
-      storageArea: browser.storage.local,
+      storageArea: localStore,
       datasetStore: createProductionDatasetStore(),
       sha256,
       activationSnapshot: () => activationController.snapshot(),
@@ -417,7 +421,7 @@
     // Do not load a multi-million-host artifact just to find no saved grant.
     // The small record can only deny. Approval still requires a verified snapshot.
     const key = productConfigApi.SETTINGS_COMMIT_STORAGE_KEY;
-    const commit = (await browser.storage.local.get(key))[key];
+    const commit = (await localStore.get(key))[key];
     if (!commit || !commit.settings || !commit.settings.flags ||
         commit.settings.flags.useRulistFallback !== true) return false;
     const {saved, effective} = await settingsController.getConfigurationSnapshot();
@@ -440,24 +444,21 @@
   }
   datasetPromotionController = {
     async initialize() {
-      const stored = await browser.storage.local.get(
+      const stored = await localStore.get(
           productConfigApi.DATASET_PROMOTION_STORAGE_KEY);
       const journal = stored[productConfigApi.DATASET_PROMOTION_STORAGE_KEY];
       const source = journal ? journal.providerKey : 'anticensority';
       if (!promotionControllers.has(source)) return {ok: false, code: 'DATASET_PROMOTION_RECOVERY_REQUIRED'};
       return promotionControllers.get(source).initialize();
     },
-    async install() {
-      return promotionControllers.get(await selectedSource()).install();
-    },
   };
   async function readRoutingIdentity(savedOnly = false) {
 
     const activation = activationController.snapshot();
     const effective = !savedOnly && activation && activation.durableIntent === offState.ON ?
-      await productConfigApi.readEffectiveRecords(browser.storage.local) : null;
+      await productConfigApi.readEffectiveRecords(localStore) : null;
     if (effective) return effective[productConfigApi.CONFIG_STORAGE_KEY].datasetIdentity;
-    const stored = await browser.storage.local.get(
+    const stored = await localStore.get(
         productConfigApi.CONFIG_STORAGE_KEY,
     );
     if (!stored || !Object.prototype.hasOwnProperty.call(
@@ -516,7 +517,7 @@
   });
   for (const providerKey of ['anticensority', 'antifilter']) {
     updateControllers.set(providerKey, providerUpdateControlApi.createController({
-      storageArea: browser.storage.local,
+      storageArea: localStore,
       datasetStore: queuedUpdateStore,
       alarmsApi: browser.alarms,
       fetchImpl: root.fetch.bind(root),
@@ -540,10 +541,8 @@
       for (const controller of updateControllers.values()) await controller.initialize();
     },
   };
-  for (const method of ['publicStatus', 'markInstalled']) {
-    providerUpdateController[method] = async (...args) =>
-      updateControllers.get(await selectedSource())[method](...args);
-  }
+  providerUpdateController.publicStatus = async () =>
+    updateControllers.get(await selectedSource()).publicStatus();
 
   // Firefox can suspend an event page after 30s even with a pending RPC
   // (Mozilla bug 2088964). A bounded read of our existing alarm keeps only
@@ -665,6 +664,13 @@
 
   }
 
+  function providerRpcRequest(message, type) {
+    return exactRpcRequest(message, type) ||
+      Boolean(message && message.type === type && Object.keys(message).length === 2 &&
+        Object.prototype.hasOwnProperty.call(message, 'expectedProviderKey') &&
+        updateControllers.has(message.expectedProviderKey));
+  }
+
   function safeApplyErrorCode(value) {
 
     const code = typeof value === 'string' ? value :
@@ -689,6 +695,14 @@
       value && typeof value === 'object' ? value.code : null;
     return SAFE_PROMOTION_ERROR_CODES.has(code) ? code :
       datasetPromotionApi.ERRORS.RECOVERY_REQUIRED;
+
+  }
+
+  function settingsProjectionError(value) {
+
+    const code = safeSettingsErrorCode(value);
+    if (['RULE_POLICY_INVALID', 'RULE_PROFILE_REQUIRED'].includes(code)) return errorResponse(code);
+    return errorResponse(settingsControlApi.ERRORS.SETTINGS_STATE_UNAVAILABLE);
 
   }
 
@@ -791,7 +805,7 @@
     let manual = saved && saved.settings.source === 'manual';
     let sourceKey = saved ? saved.settings.source : productionProviderApi.PROVIDER_KEY;
     if (!saved) {
-      const stored = await browser.storage.local.get(productConfigApi.CONFIG_STORAGE_KEY);
+      const stored = await localStore.get(productConfigApi.CONFIG_STORAGE_KEY);
       try {
         const verified = await productConfigApi.verifyProductConfig(
             stored[productConfigApi.CONFIG_STORAGE_KEY], sha256,
@@ -847,12 +861,16 @@
     const pending = Boolean(effective && saved.revision !== effective.revision);
     const categories = [];
     if (pending) {
-      if (JSON.stringify(saved.settings.rules) !== JSON.stringify(effective.settings.rules)) categories.push('siteRules');
+      if (JSON.stringify(saved.settings.rules) !== JSON.stringify(effective.settings.rules) ||
+          JSON.stringify(saved.settings.rulePolicy) !==
+          JSON.stringify(effective.settings.rulePolicy)) {
+        categories.push('siteRules');
+      }
       if (['ownProxies', 'localTor', 'torBrowser', 'warp'].some((key) =>
         JSON.stringify(saved.settings[key]) !== JSON.stringify(effective.settings[key]))) categories.push('proxyConnections');
       // Password-only revisions have identical redacted settings. Compare private
       // records internally and return only the category, never a credential hash.
-      const stored = await browser.storage.local.get(productConfigApi.CREDENTIALS_STORAGE_KEY);
+      const stored = await localStore.get(productConfigApi.CREDENTIALS_STORAGE_KEY);
       if (!categories.includes('proxyConnections') &&
           JSON.stringify(pendingCredentialEntries(stored)) !==
           JSON.stringify(pendingCredentialEntries(records))) {
@@ -887,23 +905,28 @@
       // Name the same built-in source that produced the status. The editor
       // can already show a different Saved choice.
       const providerUpdate = Object.assign({}, update, {providerKey});
+      const activeSource = configuration.active && effective ? effective.settings.source : null;
       return {ok: true, result: {capabilities, settings: saved,
-        operational, providerUpdate, configuration}};
-    } catch (_error) {
-      return errorResponse('SETTINGS_STATE_UNAVAILABLE');
+        operational, providerUpdate, configuration, activeSource}};
+    } catch (error) {
+      return settingsProjectionError(error);
     }
 
   }
 
-  function pendingSiteRoute(snapshot, tabUrl) {
+  function pendingSiteRoute(snapshot, tabUrl, assignments) {
 
     const target = siteControlApi.targetFromUrl(tabUrl);
     if (!target.controllable || !snapshot.effective) return null;
     const patterns = siteControlApi.patternsForHost(target.host);
     const active = siteControlApi.routeForSettings(snapshot.effective.settings, patterns);
     const saved = siteControlApi.routeForSettings(snapshot.saved.settings, patterns);
+    const profiles = assignments || root.rcbRulePolicy.popupAssignments(
+        'firefox', snapshot.effective.settings, snapshot.saved.settings, target.host,
+    );
     return saved.mode !== active.mode || saved.pattern !== active.pattern ||
-      saved.overlap !== active.overlap ? saved : null;
+      saved.overlap !== active.overlap || profiles.savedAssignment || profiles.profileRemoved ?
+      saved : null;
 
   }
 
@@ -920,7 +943,11 @@
         popupRoutingDataMetadata(snapshot),
       ]);
       // Expose only this host's differing Saved match alongside Effective.
-      const savedRoute = configuration.pending && pendingSiteRoute(snapshot, message.tabUrl);
+      const assignments = configuration.active && snapshot.effective && site.target.controllable ?
+        root.rcbRulePolicy.popupAssignments('firefox', snapshot.effective.settings,
+            configuration.pending ? snapshot.saved.settings : null, site.target.host) : {};
+      const savedRoute = configuration.pending &&
+        pendingSiteRoute(snapshot, message.tabUrl, assignments);
       routingData.active = configuration.active;
       const health = operationalController.healthForSite(message.tabUrl,
           configuration.active && site.route && site.route.mode === 'PROXY' ?
@@ -938,11 +965,16 @@
           if (covered(snapshot.saved) || covered(routingSettings)) patterns.domainHasRules = true;
         }
         result.site = Object.assign({}, site, {patterns, proxyCandidateAvailable});
+        Object.assign(result, assignments);
+        if (assignments.effectiveProfileName &&
+            failureNotice.matches(message.tabId, configuration.effectiveId)) {
+          result.profileFailure = true;
+        }
       }
       if (savedRoute) result.savedRoute = savedRoute;
       return {ok: true, result};
-    } catch (_error) {
-      return errorResponse('SETTINGS_STATE_UNAVAILABLE');
+    } catch (error) {
+      return settingsProjectionError(error);
     }
 
   }
@@ -965,11 +997,16 @@
 
   }
 
-  async function refreshPopupRoutingData() {
+  async function refreshPopupRoutingData(expected, overlapping) {
 
     const before = await popupRoutingDataMetadata();
+    const source = before.source === 'rulist' ? 'antifilter' : before.source;
+    if (expected && expected !== source) return errorResponse('PROVIDER_TARGET_CHANGED');
     if (!before.canCheck) return {ok: true, result: {status: 'UNAVAILABLE'}};
-    const checked = await checkForProviderUpdate();
+    // The verified popup snapshot can take longer than a concurrent Options
+    // fetch and promotion. Join only the matching work from this overlap.
+    const checked = await (overlapping.get(source) || checkForProviderUpdate(source));
+    if (checked && checked.error && checked.error.code === 'PROVIDER_TARGET_CHANGED') return checked;
     if (!checked || checked.ok !== true) {
       const code = checked && checked.error && checked.error.code;
       const issue = before.source === 'antifilter' || before.source === 'rulist' ?
@@ -1037,7 +1074,7 @@
         productConfigApi.DATASET_PROMOTION_STORAGE_KEY,
         productConfigApi.SETTINGS_TRANSACTION_STORAGE_KEY,
         offState.STORAGE_KEY];
-      const stored = await browser.storage.local.get(keys);
+      const stored = await localStore.get(keys);
       if (stored[productConfigApi.DATASET_PROMOTION_STORAGE_KEY] ||
           stored[productConfigApi.SETTINGS_TRANSACTION_STORAGE_KEY]) return;
       const protectedHashes = new Set();
@@ -1094,7 +1131,7 @@
         if (saved.revision !== revision) return errorResponse('SAVED_REVISION_CHANGED');
       }
       if (message.expectedEffectiveId !== undefined) {
-        const records = await productConfigApi.readEffectiveRecords(browser.storage.local);
+        const records = await productConfigApi.readEffectiveRecords(localStore);
         if (message.expectedEffectiveId !== await effectiveConfigurationId(records)) {
           return errorResponse('SAVED_REVISION_CHANGED');
         }
@@ -1116,6 +1153,7 @@
           activated && activated.error,
       ));
     }
+    failureNotice.reset();
     return {
       ok: true,
       result: {intent: offState.ON, status: activated.status},
@@ -1187,20 +1225,24 @@
 
   }
 
-  async function installStagedProviderDataset() {
+  async function installStagedProviderDataset(expected) {
 
-    if (!await providerUpdateController.updateConfigured()) {
+    // Called inside the control queue. Use this same provider for the whole transaction.
+    const source = await selectedSource();
+    if (expected && expected !== source) return errorResponse('PROVIDER_TARGET_CHANGED');
+    const controller = updateControllers.get(source);
+    if (!await controller.updateConfigured()) {
       return errorResponse(providerUpdateControlApi.ERRORS.TRUST_NOT_CONFIGURED);
     }
     configurationApplying = true;
     invalidateOptionsStatus();
     try {
-      const installed = await datasetPromotionController.install();
+      const installed = await promotionControllers.get(source).install();
       if (installed.status === 'INSTALLED' || installed.status === 'UNCHANGED') {
         await collectUnusedProviderDatasets();
       }
       try {
-        if (installed.status === 'INSTALLED') await providerUpdateController.markInstalled();
+        if (installed.status === 'INSTALLED') await controller.markInstalled();
       } catch (_error) {
         // Promotion is authoritative even if optional UI status persistence
         // fails after the crash-safe transaction has committed.
@@ -1220,14 +1262,16 @@
 
   }
 
-  async function checkForProviderUpdate() {
+  async function checkForProviderUpdate(expected) {
     // Options, popup and alarms may overlap. Share the installation as well
     // as the fetch, without joining a different provider after a source switch.
     const source = await selectedSource();
+    if (expected && expected !== source) return errorResponse('PROVIDER_TARGET_CHANGED');
     if (!providerRefreshes.has(source)) {
       const work = runProviderTask(() => checkAndInstallProviderUpdate(source))
           .finally(() => providerRefreshes.delete(source));
       providerRefreshes.set(source, work);
+      if (popupRoutingRefresh) popupRoutingRefresh.overlapping.set(source, work);
     }
     return providerRefreshes.get(source);
   }
@@ -1237,6 +1281,9 @@
     try {
       const controller = updateControllers.get(source);
       const allowed = source === 'antifilter' && await allowCurrentRulist();
+      if (source === 'antifilter' && await selectedSource() !== source) {
+        return errorResponse('PROVIDER_TARGET_CHANGED');
+      }
       const checked = await controller.check(allowed, allowCurrentRulist);
       if (!checked || checked.ok !== true) {
         return errorResponse(safeProviderUpdateErrorCode(checked));
@@ -1274,7 +1321,7 @@
       const allowedLevels = current && current.active ? ['controlled_by_this_extension'] :
         ['controlled_by_this_extension', 'controllable_by_this_extension'];
       if (canInstall && live && allowedLevels.includes(live.levelOfControl)) {
-        const installed = await installStagedProviderDataset();
+        const installed = await installStagedProviderDataset(source);
         if (!installed.ok) return installed;
         resultStatus = installed.result.status;
       }
@@ -1349,6 +1396,8 @@
           const candidate = transferAdapter.toSettings(parsed.configuration);
           if (type === 'firefox.transfer.preview') {
             const saved = await settingsController.get();
+            const issue = root.rcbRuleBudget.issue('firefox', candidate.settings, saved.settings);
+            if (issue) return errorResponse(safeSettingsErrorCode(issue));
             return {ok: true, result: {expectedRevision: saved.revision,
               summary: transfer.preview(transferAdapter.fromSettings(saved.settings),
                   parsed.configuration, candidate.unsupported)}};
@@ -1362,7 +1411,7 @@
         } catch (error) {
           const transferErrors = ['TRANSFER_INVALID', 'TRANSFER_VERSION', 'TRANSFER_LIMIT',
             'TRANSFER_FIREFOX_RULE_LIMIT', 'TRANSFER_FIREFOX_PROXY_ROLE_LIMIT',
-            'TRANSFER_GLOBAL_UNSUPPORTED', 'TRANSFER_NO_CONFIGURATION'];
+            'TRANSFER_GLOBAL_UNSUPPORTED', 'TRANSFER_POLICY_UNSUPPORTED', 'TRANSFER_NO_CONFIGURATION'];
           return errorResponse(transferErrors.includes(error.code) ?
             error.code : safeSettingsErrorCode(error));
         }
@@ -1376,7 +1425,11 @@
       return enqueueRpcControlOperation(getOptionsState);
     }
     if (type === 'firefox.popup.get') {
-      if (!exactTabStateRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
+      const withTab = Number.isSafeInteger(message.tabId) && message.tabId >= 0 &&
+        Object.keys(message).length === 3 && typeof message.tabUrl === 'string';
+      if (!withTab && !exactTabStateRequest(message, type)) {
+        return errorResponse('INVALID_RPC_REQUEST');
+      }
       return enqueueRpcControlOperation(() => getPopupState(message));
     }
     if (type === 'firefox.activation.apply') {
@@ -1508,10 +1561,9 @@
       ));
     }
     if (type === 'firefox.provider.update.install') {
-      if (!exactRpcRequest(message, type)) {
-        return errorResponse('INVALID_RPC_REQUEST');
-      }
-      return runProviderTask(() => enqueueRpcControlOperation(installStagedProviderDataset));
+      if (!providerRpcRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
+      return runProviderTask(() => enqueueRpcControlOperation(() =>
+        installStagedProviderDataset(message.expectedProviderKey)));
     }
     if (type === 'firefox.antifilter.prepare') {
       const optIn = message.useRulistFallback === true;
@@ -1534,20 +1586,21 @@
       }
     }
     if (type === 'firefox.provider.update.check') {
-      if (!exactRpcRequest(message, type)) {
-        return errorResponse('INVALID_RPC_REQUEST');
-      }
-      return checkForProviderUpdate();
+      if (!providerRpcRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
+      return checkForProviderUpdate(message.expectedProviderKey);
     }
     if (type === 'firefox.routingData.refresh') {
-      if (!exactRpcRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
+      if (!providerRpcRequest(message, type)) return errorResponse('INVALID_RPC_REQUEST');
+      const expected = message.expectedProviderKey;
       if (!popupRoutingRefresh) {
-        popupRoutingRefresh = refreshPopupRoutingData()
-            .finally(() => {
-              popupRoutingRefresh = null;
-            });
+        const overlapping = new Map(providerRefreshes);
+        const task = refreshPopupRoutingData(expected, overlapping).finally(() => {
+          popupRoutingRefresh = null;
+        });
+        popupRoutingRefresh = {expected, overlapping, task};
       }
-      return popupRoutingRefresh;
+      if (expected && expected !== popupRoutingRefresh.expected) return errorResponse('PROVIDER_TARGET_CHANGED');
+      return popupRoutingRefresh.task;
     }
     return errorResponse('UNKNOWN_RPC');
 
@@ -1559,12 +1612,16 @@
   );
   browser.proxy.settings.onChange.addListener((change) => {
 
+    failureNotice.reset();
     const result = activationController.handleProxySettingsChange(change);
     operationalController.handleControlChange(result);
 
   });
   browser.webRequest.onBeforeRequest.addListener(
-      routingAdapter.onBeforeRequest,
+      (details) => {
+        failureNotice.start(details);
+        return routingAdapter.onBeforeRequest(details);
+      },
       {urls: ['<all_urls>']},
       ['blocking'],
   );
@@ -1582,6 +1639,18 @@
 
     routingAdapter.onRequestTerminal(details);
     proxyAuth.onRequestTerminal(details);
+    if (!details || !details.error || details.incognito !== false) failureNotice.finish(details);
+    else {
+      failureNotice.failed(details, async () => {
+        const site = siteControlApi.targetFromUrl(details.url);
+        if (!site.controllable) return null;
+        const snapshot = await settingsController.getConfigurationSnapshot();
+        if (!snapshot.effective || !root.rcbRulePolicy.effectiveName(
+            'firefox', snapshot.effective.settings, site.host)) return null;
+        const state = await configurationStatus(snapshot);
+        return state.active ? state.effectiveId : null;
+      }).catch(() => undefined);
+    }
 
   }
   browser.webRequest.onCompleted.addListener(
@@ -1653,6 +1722,9 @@
     await operationalController.initialize();
     await operationalController.restoreToolbar();
     await operationalController.reconcileStartupAttention();
+    if (root.indexedDB && typeof root.indexedDB.databases === 'function') {
+      localStore.collect().catch(() => undefined);
+    }
     return activation;
 
   });

@@ -1,6 +1,6 @@
 'use strict';
 
-/* global mv3PacArtifacts, mv3PacMods, mv3Providers, mv3Storage */
+/* global mv3PacArtifacts, mv3PacMods, mv3Providers, mv3Storage, rcbRuleBudget */
 
 (function(exports) {
 
@@ -78,6 +78,7 @@
     pacDownload: Object.freeze({
       status: 'idle',
       providerKey: null,
+      sourceId: null,
       startedAt: null,
       finishedAt: null,
       httpStatus: null,
@@ -192,6 +193,7 @@
       lastFinishedAt: null,
       lastSuccessfulUpdateAt: null,
       lastSuccessfulProviderKey: null,
+      lastSuccessfulSourceId: null,
       lastFailureAt: null,
       lastFailureCode: null,
       nextRunAt: null,
@@ -270,7 +272,7 @@
     if (ifStrict) {
       assertObject(value, 'pacMods');
     }
-    return mv3PacMods.normalizePacMods(value);
+    return mv3PacMods.withCanonicalRulePolicy(mv3PacMods.normalizePacMods(value));
 
   }
 
@@ -444,7 +446,10 @@
 
   function sanitizeRpcText(value) {
 
-    return String(value || '')
+    const text = String(value || '');
+    // All credential and password forms below require one of these delimiters.
+    if (!text.includes('@') && !text.includes('=') && !text.includes(':')) return text;
+    return text
         .replace(
             /([a-z][a-z0-9+.-]*:\/\/)[^/\s?#]*@/gi,
             '$1***@',
@@ -544,6 +549,7 @@
     return {
       status,
       providerKey: normalizeNullableString(source.providerKey),
+      sourceId: normalizeNullableString(source.sourceId),
       startedAt: normalizeNullableNumber(source.startedAt),
       finishedAt: normalizeNullableNumber(source.finishedAt),
       httpStatus: normalizeNullableNumber(source.httpStatus),
@@ -890,6 +896,7 @@
       lastStartedAt: normalizeNullableNumber(source.lastStartedAt),
       lastFinishedAt: normalizeNullableNumber(source.lastFinishedAt),
       lastSuccessfulUpdateAt,
+      lastSuccessfulSourceId: normalizeNullableString(source.lastSuccessfulSourceId),
       lastSuccessfulProviderKey:
         normalizeNullableString(source.lastSuccessfulProviderKey) ||
         (lastSuccessfulUpdateAt ?
@@ -916,7 +923,7 @@
 
   }
 
-  function normalizeState(value) {
+  function normalizeState(value, current = null) {
 
     const source = isObject(value) ? value : {};
     const sourceSchemaVersion = normalizeNullableNumber(source.schemaVersion) || 0;
@@ -963,7 +970,10 @@
         source.pacModsRevision >= 0 ?
           source.pacModsRevision :
           DEFAULT_STATE.pacModsRevision,
-      pacMods: normalizePacMods(source.pacMods),
+      // A metadata-only patch carries the already normalized value from
+      // this queued read. Never reuse a previous operation's snapshot.
+      pacMods: current && source.pacMods === current.pacMods ?
+        current.pacMods : normalizePacMods(source.pacMods),
       savedRevision: Number.isSafeInteger(source.savedRevision) && source.savedRevision >= 0 ?
         source.savedRevision : 0,
       notificationPrefs: normalizeNotificationPrefs(source.notificationPrefs),
@@ -1102,7 +1112,9 @@
           error: createMigrationError(err),
         }),
       });
-      await mv3Storage.set({[STORAGE_KEY]: failedState});
+      // Reading the original inline profile must not depend on a second
+      // migration write. Keep the diagnostic local to this read and retry
+      // migration on a later load. Never replace the durable original here.
       return failedState;
     }
 
@@ -1152,6 +1164,22 @@
           .map((cache) => cache && cache.artifactRef).filter(Boolean);
       return mv3PacArtifacts.collectUnreferenced(refs, canCollect);
     });
+
+  }
+
+  function assertRuleBudget(nextPacMods, previousPacMods) {
+
+    const budget = rcbRuleBudget;
+    const code = budget.issue('chromium', nextPacMods, previousPacMods);
+    if (!code) return;
+    const error = new Error(code === 'RULE_COUNT_LIMIT' ?
+      'The personal rule count limit was reached.' :
+      'The personal rule size limit was reached.');
+    error.code = code;
+    const current = budget.measure('chromium', previousPacMods);
+    error.details = {remainingRules: Math.max(0, budget.MAX_RULES - current.count),
+      remainingPatternBytes: Math.max(0, budget.MAX_PATTERN_BYTES - current.bytes)};
+    throw error;
 
   }
 
@@ -1252,14 +1280,19 @@
         mergedState.periodicUpdate.lastEvents = patch.periodicUpdate.lastEvents;
       }
     }
-    const nextState = normalizeState(mergedState);
-    if (savedConfigurationIdentity(currentState) !== savedConfigurationIdentity(nextState)) {
+    const nextState = normalizeState(mergedState, currentState);
+    if (isObject(patch.pacMods)) assertRuleBudget(nextState.pacMods, currentState.pacMods);
+    const compareMods = currentState.pacMods !== nextState.pacMods;
+    const savedChanged = savedConfigurationIdentity(currentState, compareMods) !==
+      savedConfigurationIdentity(nextState, compareMods);
+    if (savedChanged) {
       if (currentState.savedRevision === Number.MAX_SAFE_INTEGER) {
         throw new Error('Saved configuration revision exhausted.');
       }
       nextState.savedRevision = currentState.savedRevision + 1;
     }
-    await mv3Storage.set({[STORAGE_KEY]: nextState});
+    await mv3Storage.set({[STORAGE_KEY]: nextState},
+        {stage: savedChanged ? 'save' : null, preflight: savedChanged});
     return nextState;
 
   }
@@ -1272,14 +1305,14 @@
   }
 
   // Includes secrets; use only for internal equality, never RPC or diagnostics.
-  function savedConfigurationIdentity(state) {
+  function savedConfigurationIdentity(state, compareMods) {
 
     return JSON.stringify({
       provider: state.currentPacProviderKey,
       localAntizapretSha256: state.currentPacProviderKey === 'antizapret-local' &&
         state.localAntizapretCache && state.localAntizapretCache.rawPacSha256,
       sources: state.customPacProviders,
-      pacMods: state.pacMods,
+      pacMods: compareMods ? state.pacMods : null,
       authEnabled: state.proxyAuth.enabled,
     });
 
@@ -1907,6 +1940,7 @@
   exports.mv3State = Object.freeze({
     STORAGE_KEY,
     ATOMIC_NO_CHANGE,
+    assertRuleBudget,
     createInvalidatedProxyHealth,
     getNextProxyHealthCheckSequence,
     loadState,

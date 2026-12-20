@@ -399,6 +399,8 @@
           return DEFAULT_ROUTE;
         }
         const decision = decideRoute(routingInputForRequest(details));
+        if (decision && decision.kind === Routing.KINDS.FAIL_CLOSED &&
+            decision.code === 'RULE_PROFILE_REQUIRED') return BLOCKED_ROUTE;
         const converted = convertDecisionDetails(decision);
         if (!converted || !authorize(
             requestId,

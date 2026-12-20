@@ -179,6 +179,32 @@ configuration, including password-only changes. `pacModsRevision` retains the
 redacted unchanged-password contract. `pacWorkflowGeneration` invalidates work;
 it is not an Effective identity.
 
+### Large personal rule sets
+
+[`rule-store.js`](../../extension/src/shared/rule-store.js) projects large
+arrays to immutable, versioned IndexedDB blocks. Both targets use the same
+adapter for relevant Saved, Effective, transaction and promotion records.
+The adapter verifies blocks before publishing a small reference and again on
+read. It preserves legacy inline arrays until a successful write. Reading an
+intact Chromium inline record or verifying an unchanged live generation must
+survive failure to compact it. An unreadable block reference or an unresolved
+switch still requires recovery. Credentials
+never enter a rule block. Collection traces all retained references before
+removing unreachable blocks. On failure keep the current generation or enter
+the existing guarded recovery path. An older binary cannot read a migrated
+marker. Preserve a compatible backup before testing a downgrade.
+
+[`rule-budget.js`](../../extension/src/shared/rule-budget.js) counts manual
+entries, allowlist entries and all group memberships, including paused groups.
+The editing budget is 100,000 rows and 8 MiB of normalized pattern arrays.
+The large editor draws up to 100 input rows at a time. Review, export and
+Save use the full text. While Options reads back a successful Chromium write,
+the new Apply action waits for the displayed revision to catch up.
+The separate 250,000-line / 16 MiB input budget allows comments and duplicates.
+The final combined PAC, a browser storage write and settings transfer each
+have independent bounds. Keep a valid older profile readable and allow
+non-growing edits even when it exceeds today's editing budget.
+
 ### Options and popup
 
 Options keeps Draft local. Save writes Saved only; Apply is disabled while edits
@@ -191,7 +217,7 @@ Popup displays Effective site mode. Mode/scope choices stay local until Apply;
 closing drops Draft. `applySiteConfiguration` checks Saved/Effective, saves only
 the site patch, and applies the resulting exact revision in one backend operation.
 Existing unrelated pending Saved changes require explicit Apply-all confirmation;
-Review in Options does not apply. Stale confirmation is rejected. If Save succeeds
+Review in Settings does not apply changes. Stale confirmation is rejected. If Save succeeds
 but Apply fails, the new Saved state remains; there is no automatic rollback.
 
 UI mutations share the RPC configuration queue with promotion. Durable revision
@@ -297,7 +323,14 @@ TLS failures are not proof of proxy failure.
 ## Routing and UI
 
 `background/site-scope.js` uses bundled `tldts` for domain scope. Precedence is
-explicit Direct, explicit Proxy, whitelist miss, `.onion`, then provider.
+explicit Direct, explicit Proxy, whitelist miss, special `.onion` handling,
+the first enabled matching user list, then provider. An optional
+[`rulePolicy`](../../extension/src/shared/rule-policy.js) binds an enabled
+manual Proxy entry or named list to one enabled connection. An assignment
+outranks a list. A paused list falls through to the next applicable rule.
+A named assignment never appends the global chain, provider or Direct.
+Removing a referenced endpoint requires reassignment or explicit unbinding.
+The browser's own PAC failure semantics are unchanged.
 Candidate order is own proxies, local Tor, Tor Browser, WARP. Safe defaults enable
 provider proxies, restrict own proxies to own sites, and disable Direct replacement
 and `noDirect` without opt-in.
@@ -307,8 +340,10 @@ matcher to identify enabled covering rules, even if a public suffix update
 changes the suggested domain. The popup reads that result from the background.
 Chromium checks both exceptions and rules. The closest pattern for the winning
 action is displayed. Multiple matches require individual review
-in Site rules. A differing pending Saved rule is displayed separately from
-Effective. Confirm the original wildcard before replacing or removing it.
+in Site rules. The profile chooser separately projects the winning assignment,
+its pattern and optional list name. Only a transition from a matching profile
+to none signals removal. A differing pending Saved rule is displayed separately
+from Effective. Confirm the original wildcard before replacing or removing it.
 Changes retain disabled rows and unrelated patterns. A new domain rule
 requires confirmation if it covers another explicit site rule. Chromium
 renders both stored buckets in Site rules and edits the original bucket.
@@ -330,6 +365,26 @@ Popup exposes protection/current-site controls and status. Options includes
 Draft/Apply, diagnostics, maintenance and portable configuration.
 Action A/P/D/OFF/EXT/busy/warning is derived for the active tab. Pages use
 `textContent`/DOM APIs and redacted RPC, not background globals or remote scripts.
+
+A source update pins the displayed source through admission, download and
+promotion. Firefox uses the fixed provider key. Chromium ties editable sources,
+receipts and retries to the ordered address definition. Renaming a source alone
+does not invalidate its data. A stale selection must never start a replacement
+download. The activity log maps fixed outcome codes to local summary labels.
+
+Settings v1 remains readable. Write v1 within the previous reader's 5,000-row
+per-section and 1 MiB file limits. Large sets and profile-bearing settings use
+compact v2 tuples with up to 200,000 total entries, 12 MiB of names and
+16 MiB on the wire. References use connection and manual route indices.
+Validate scope, identity and the receiving target's budget before writing
+Saved. Generate new profile and list labels locally. Never import credentials
+from the file or apply it implicitly.
+
+A verified top-level proxy failure can set a per-tab, in-memory generation
+indicator for up to one minute. A later navigation clears the old signal.
+Only the latest in-flight main-frame request ID for that tab can set it.
+A generation switch invalidates pending checks.
+The popup does not present routing decisions as observed request outcomes.
 
 Support exports add optional `diagnostics.settings.saved` and `.effective`
 summaries to transfer schema 1; existing reports remain readable. Each summary

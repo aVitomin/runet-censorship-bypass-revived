@@ -3,14 +3,14 @@
 (function(root, factory) {
 
   root.mv3ConfigurationTransfer = factory(
-      root.rucbConfigurationTransfer, root.mv3PacMods, root.mv3WarpProxy,
+      root.rucbConfigurationTransfer, root.mv3PacMods, root.mv3WarpProxy, root.rcbRulePolicy,
   );
 
-})(self, function(Format, Mods, Warp) {
+})(self, function(Format, Mods, Warp, Policy) {
 
   const PROVIDERS = {'anticensority': 'Антицензорити', 'antizapret': 'Антизапрет',
     'manual': 'onlyOwnSites', 'antifilter': 'antifilter', 'antizapret-local': 'antizapret-local'};
-  const type = (value) => value === 'PROXY' ? 'HTTP' : value;
+  const type = (value) => value === 'PROXY' ? 'HTTP' : value === 'SOCKS' ? 'SOCKS4' : value;
   const chromiumType = (value) => value === 'HTTP' ? 'PROXY' : value;
 
   function supportSettings(state) {
@@ -76,7 +76,7 @@
     if (!projected.routing.useProxyRulesForAntifilter) {
       delete projected.routing.useProxyRulesForAntifilter;
     }
-    return projected;
+    return Format.projectRulePolicy('chromium', state.pacMods, projected);
 
   }
 
@@ -109,6 +109,12 @@
     if (config.proxies.some((value) => value.type === 'SOCKS4' && value.proxyDNS === true)) {
       Format.fail('TRANSFER_SOCKS4A_UNSUPPORTED');
     }
+    if (config.rulePolicy && config.rulePolicy.profiles.some((profile) => {
+      const connection = config.proxies.find((value) => value.enabled &&
+        value.kind === profile.kind && Policy.sameEndpoint(value, profile));
+      return !connection || connection.timeoutSeconds !== null ||
+        (connection.type === 'SOCKS5' && connection.proxyDNS === false);
+    })) Format.fail('TRANSFER_POLICY_UNSUPPORTED');
     const unsupported = [];
     const mods = Mods.normalizePacMods({});
     const endpoint = (value) => ({type: chromiumType(value.type),
@@ -159,7 +165,8 @@
       customPacProviders.push({key: currentPacProviderKey, label: 'Imported source', description: '',
         urls: config.source.urls, order: 100, enabled: true});
     } else if (config.source.kind === 'omitted') unsupported.push('source');
-    return {patch: Object.assign({pacMods: Mods.normalizePacMods(mods), currentPacProviderKey,
+    const pacMods = Format.restoreRulePolicy(config, 'chromium', Mods.normalizePacMods(mods));
+    return {patch: Object.assign({pacMods, currentPacProviderKey,
       proxyAuth: {enabled: config.routing.proxyAuthentication},
       customPacProviders}, config.ui ? {uiLanguage: config.ui.language} : {}), unsupported};
 

@@ -5,6 +5,7 @@ const Fs = require('node:fs');
 const Path = require('node:path');
 const Vm = require('node:vm');
 const Resources = require('../../shared/site-resources');
+const RoutingDataStatus = require('../../shared/routing-data-status');
 
 describe('Opt-in website resource discovery', function() {
   let time;
@@ -17,14 +18,14 @@ describe('Opt-in website resource discovery', function() {
     capture = Resources.createCapture({tabId: 4, host: 'site.example', now: () => time});
   });
 
-  async function mountResources(adapter = {}, reload = async () => {}) {
+  async function mountResources(adapter = {}, reload = async () => {}, connectionsSection, navigation = {}) {
     const sourceUrl = 'https://site.example/redirected';
     let activeUrl = sourceUrl;
     const listeners = new Map();
     const pageEvents = new Map();
     let tick;
     const tabEvents = {addListener() {}, removeListener() {}};
-    const browserApi = {webRequest: {}, tabs: {onUpdated: tabEvents, onRemoved: tabEvents, reload,
+    const browserApi = {webRequest: {}, ...navigation, tabs: {...navigation.tabs, onUpdated: tabEvents, onRemoved: tabEvents, reload,
       get: async () => ({incognito: false, url: activeUrl})}};
     for (const name of ['onBeforeRequest', 'onBeforeRedirect', 'onCompleted', 'onErrorOccurred']) {
       browserApi.webRequest[name] = {
@@ -70,13 +71,21 @@ describe('Opt-in website resource discovery', function() {
     document.activeElement = document.body;
     document.getElementById = () => root;
     document.createElement = node;
+    const translations = new Map();
     const file = Path.resolve(__dirname, '../../shared/site-resources-ui.js');
-    const context = Vm.createContext({rucbSiteResources: {...Resources, createCapture(target) {
-      capture = Resources.createCapture({...target, now: () => time});
-      return capture;
-    }}});
+    const context = Vm.createContext({
+      rucbRoutingDataStatus: RoutingDataStatus,
+      rucbSiteResources: {...Resources, createCapture(target) {
+        capture = Resources.createCapture({...target, now: () => time});
+        return capture;
+      }},
+    });
     Vm.runInContext(Fs.readFileSync(file, 'utf8'), context, {filename: file});
-    await context.rucbSiteResourcesUi.mount({browserApi, translate: (key) => key,
+    const translate = (key, values) => {
+      if (values) translations.set(key, [...values]);
+      return key;
+    };
+    await context.rucbSiteResourcesUi.mount({browserApi, connectionsSection, translate,
       adapter: {read: async () => ({rules: {direct: [], proxy: []}, canProxy: true}), ...adapter},
       document,
       window: {location: {hash: '#4'}, setInterval(callback) { tick = callback; }, clearInterval() {},
@@ -84,7 +93,7 @@ describe('Opt-in website resource discovery', function() {
     }).ready;
     const find = (text, tag) => elements.find((element) => root.contains(element) &&
       (!text || element.textContent === text) && (!tag || element.tag === tag));
-    return {sourceUrl, listeners, find, tick,
+    return {sourceUrl, listeners, find, tick, translations,
       controls: () => root.children.find((child) => child.className === 'resource-actions').children
           .filter((child) => !child.hidden).map((child) => child.textContent),
       navigate: (url) => { activeUrl = url; },
@@ -107,7 +116,7 @@ describe('Opt-in website resource discovery', function() {
     capture.observe('START', details());
     capture.observe('ERROR', details({error: 'private error text'}));
     Assert.deepEqual(capture.snapshot().rows, [{host: 'cdn.example', requests: 1,
-      failures: 1, types: ['media']}]);
+      failures: 1, types: ['media'], failedTypes: ['media']}]);
     Assert.doesNotMatch(JSON.stringify(capture.snapshot()), /private|video\?|request-1/u);
   });
 
@@ -152,6 +161,16 @@ describe('Opt-in website resource discovery', function() {
     Assert.equal(capture.snapshot().rows[0].failures, 1);
   });
 
+  it('attributes failures to the captured request type on mixed hosts', function() {
+    capture.observe('START', details());
+    capture.observe('DONE', details({statusCode: 206}));
+    const data = details({type: 'xmlhttprequest', requestId: 'data'});
+    capture.observe('START', data);
+    capture.observe('ERROR', {...data, type: 'other'});
+    Assert.deepEqual(capture.snapshot().rows[0].types, ['media', 'xmlhttprequest']);
+    Assert.deepEqual(capture.snapshot().rows[0].failedTypes, ['xmlhttprequest']);
+  });
+
   it('keeps capturing after 260 external redirects back to the source site', async function() {
     const {sourceUrl, listeners, dispatch, press, hide, active, primary} = await mountResources();
     Assert.equal(listeners.size, 0);
@@ -172,7 +191,8 @@ describe('Opt-in website resource discovery', function() {
     dispatch('onCompleted', {...failure, statusCode: 503});
     const {phase, rows} = capture.snapshot();
     Assert.equal(phase, 'CAPTURING');
-    Assert.deepEqual(rows, [{host: 'cdn.example', requests: 261, failures: 1, types: ['media']}]);
+    Assert.deepEqual(rows, [{host: 'cdn.example', requests: 261, failures: 1,
+      types: ['media'], failedTypes: ['media']}]);
     Assert.equal(listeners.size, 4);
     await press('resourcesStop');
     Assert.equal(active().textContent, 'resourcesResults');
@@ -268,6 +288,57 @@ describe('Opt-in website resource discovery', function() {
     Assert.equal(ui.find('resourcesOnlyErrors'), undefined);
   });
 
+  it('filters mixed hosts by failed type and saves only visible exact host choices', async function() {
+    const rules = {direct: ['*.login.example'], proxy: ['login.example']};
+    let saved;
+    const ui = await mountResources({read: async () => ({rules, canProxy: true}),
+      save: async (_state, hosts) => { saved = [...hosts]; return true; }});
+    await ui.press('resourcesStart');
+    const record = (host, type, statusCode) => {
+      const event = details({url: `https://${host}/test`, requestId: `${host}-${type}`, type});
+      ui.dispatch('onBeforeRequest', event);
+      ui.dispatch('onCompleted', {...event, statusCode});
+    };
+    record('cdn.example', 'media', 206);
+    record('cdn.example', 'xmlhttprequest', 503);
+    record('login.example', 'sub_frame', 403);
+    record('picture.example', 'image', 404);
+    await ui.press('resourcesStop');
+    Assert.equal(ui.active().textContent, 'resourcesResults');
+    const rows = ui.find(null, 'tbody').children;
+    const [cdn, login, picture] = rows;
+    const control = (row) => row.children[0].children[0].children.find((child) => child.tag === 'input');
+    Assert.equal(control(login), undefined);
+    Assert.deepEqual(ui.translations.get('resourcesSavedRuleMatch'),
+        ['resourcesRuleDIRECT', '*.login.example', 'resourcesRuleScope_domain']);
+    for (const row of [cdn, picture]) {
+      const input = control(row);
+      input.checked = true;
+      input.events.get('change')();
+    }
+    const select = ui.find(null, 'select');
+    Assert.equal(select.attributes.get('aria-controls'), 'resource-table');
+    Assert.deepEqual(select.children.map((option) => option.value), ['all', 'media', 'content', 'image']);
+    const filter = (value) => {
+      select.focus();
+      select.value = value;
+      select.events.get('change')();
+      Assert.equal(ui.active(), select);
+    };
+    filter('media');
+    Assert.deepEqual(rows.map((row) => Boolean(row.hidden)), [false, true, true]);
+    await ui.press('resourcesOnlyErrors');
+    Assert.deepEqual(rows.map((row) => row.hidden), [true, true, true]);
+    Assert.equal(ui.find('resourcesSave').disabled, true);
+    filter('content');
+    Assert.deepEqual(rows.map((row) => row.hidden), [false, false, true]);
+    Assert.deepEqual(ui.translations.get('resourcesVisibleSelection'), ['1', '2']);
+    Assert.ok(ui.find('resourcesLoginHint'));
+    Assert.equal(ui.listeners.size, 0);
+    await ui.press('resourcesSave');
+    Assert.deepEqual(saved, ['cdn.example']);
+  });
+
   it('keeps the domain count accurate when the pending request limit stops capture', function() {
     for (const domains of [1, 2, 5, 21, 100]) {
       const session = Resources.createCapture({tabId: 4, host: 'site.example', now: () => time});
@@ -327,6 +398,75 @@ describe('Opt-in website resource discovery', function() {
     Assert.equal(ui.listeners.size, 0);
   });
 
+  it('keeps the error filter only for the same capture and clears choices on review', async function() {
+    const ui = await mountResources();
+    for (let pass = 0; pass < 2; pass++) {
+      await ui.press('resourcesStart');
+      for (const [name, statusCode] of [['a.example', 200], ['b.example', 503]]) {
+        const event = details({url: 'https://' + name + '/test', requestId: name});
+        ui.dispatch('onBeforeRequest', event);
+        ui.dispatch('onCompleted', {...event, statusCode});
+      }
+      await ui.press('resourcesStop');
+      Assert.equal(ui.find('resourcesOnlyErrors').attributes.get('aria-pressed'), 'false');
+      const input = ui.find(null, 'input');
+      input.checked = true;
+      input.events.get('change')();
+      await ui.press('resourcesOnlyErrors');
+      await ui.press('resourcesReviewAgain');
+      Assert.equal(ui.find('resourcesOnlyErrors').attributes.get('aria-pressed'), 'true');
+      Assert.equal(ui.find('resourcesFiltered').attributes.get('role'), 'status');
+      Assert.equal(ui.listeners.size, 0);
+      Assert.equal(ui.find(null, 'tbody').children.filter((row) => !row.hidden).length, 1);
+      await ui.press('resourcesOnlyErrors');
+      Assert.equal(ui.find('resourcesSave').disabled, true);
+      await ui.press('resourcesOnlyErrors');
+    }
+    await ui.press('resourcesClear');
+    Assert.equal(ui.find('resourcesOnlyErrors'), undefined);
+  });
+
+  it('targets only the local connections section when a stopped capture needs a proxy', async function() {
+    for (const section of ['proxy-methods', 'proxy-connections']) {
+      const page = 'extension://rcb/pages/options/index.html';
+      const calls = [];
+      const view = {location: {href: page + '#advanced'}, draft: 'unchanged',
+        browser: {tabs: {getCurrent: async () => ({id: 42, windowId: 7, incognito: false})}}};
+      let views = [];
+      let closing = false;
+      const navigation = {
+        runtime: {getURL: (path) => 'extension://rcb/' + path,
+          openOptionsPage: () => calls.push('options')},
+        extension: {getViews: ({type, windowId}) => {
+          Assert.equal(type, 'tab');
+          Assert.equal(windowId, 7);
+          return views;
+        }},
+        tabs: {getCurrent: async () => ({windowId: 7}),
+          create: ({url}) => calls.push(url), update: (id, options) => {
+            if (closing) throw new Error('Tab closed');
+            calls.push([id, options.active]);
+          }},
+      };
+      const ui = await mountResources({read: async () => ({rules: {direct: [], proxy: []}, canProxy: false})},
+          undefined, section, navigation);
+      await ui.press('resourcesSettings');
+      await ui.press('resourcesStart');
+      ui.dispatch('onBeforeRequest', details());
+      await ui.press('resourcesStop');
+      await ui.press('resourcesOpenConnections');
+      views = [{location: {href: page + '.other'}}, view];
+      await ui.press('resourcesOpenConnections');
+      Assert.equal(view.draft, 'unchanged');
+      Assert.equal(view.location.hash, section);
+      closing = true;
+      await ui.press('resourcesOpenConnections');
+      Assert.deepEqual(calls, ['options', page + '#' + section, [42, true], page + '#' + section]);
+      Assert.equal(ui.listeners.size, 0);
+      Assert.ok(ui.find('cdn.example'));
+    }
+  });
+
   it('offers a retry after settings read errors and disables saving without a proxy candidate', async function() {
     let reads = 0;
     const ui = await mountResources({read: async () => {
@@ -343,13 +483,13 @@ describe('Opt-in website resource discovery', function() {
     await ui.press('resourcesStop');
     const required = ui.find('resourcesProxyRequired');
     Assert.ok(required);
-    Assert.equal(ui.find('resourcesSettings').attributes.get('aria-describedby'), required.id);
+    Assert.equal(ui.find('resourcesOpenConnections').attributes.get('aria-describedby'), required.id);
     Assert.equal(ui.find('resourcesResults').attributes.get('aria-describedby'), required.id);
     Assert.equal(ui.find('resourcesSave'), undefined);
     Assert.equal(ui.find(null, 'input'), undefined);
-    Assert.equal(ui.find('resourcesSettings').disabled, false);
-    Assert.deepEqual(ui.primary(), ['resourcesSettings']);
-    Assert.deepEqual(ui.controls(), ['resourcesSettings', 'resourcesReviewAgain', 'resourcesStart']);
+    Assert.equal(ui.find('resourcesOpenConnections').disabled, false);
+    Assert.deepEqual(ui.primary(), ['resourcesOpenConnections']);
+    Assert.deepEqual(ui.controls(), ['resourcesOpenConnections', 'resourcesReviewAgain', 'resourcesStart']);
     Assert.equal(ui.active().textContent, 'resourcesResults');
     Assert.equal(ui.listeners.size, 0);
     await ui.press('resourcesReviewAgain');
@@ -374,7 +514,11 @@ describe('Opt-in website resource discovery', function() {
       await ui.press('resourcesStart');
       ui.dispatch('onBeforeRequest', details());
       ui.dispatch('onCompleted', details({statusCode: 503}));
+      const ok = details({requestId: 'other', url: 'https://other.example/ok'});
+      ui.dispatch('onBeforeRequest', ok);
+      ui.dispatch('onCompleted', {...ok, statusCode: 200});
       await ui.press('resourcesStop');
+      await ui.press('resourcesOnlyErrors');
       const checkbox = ui.find(null, 'input');
       Assert.equal(ui.find('resourcesDomainColumn', 'th').attributes.get('scope'), 'col');
       Assert.equal(ui.find('resourcesRequestsColumn', 'th').attributes.get('scope'), 'col');
@@ -396,8 +540,58 @@ describe('Opt-in website resource discovery', function() {
       Assert.equal(ui.find('resourcesSave'), undefined);
       Assert.ok(ui.find(shouldFail ? 'resourcesSaveFailed' : 'resourcesSaved'));
       Assert.equal(ui.active().textContent, shouldFail ? 'resourcesStop' : 'resourcesSettings');
+      if (shouldFail) {
+        await ui.press('resourcesStop');
+        Assert.equal(ui.find('resourcesOnlyErrors').attributes.get('aria-pressed'), 'true');
+        Assert.equal(ui.find('resourcesSave').disabled, true);
+        Assert.equal(ui.listeners.size, 0);
+        Assert.equal(saved.length, 1);
+      }
     });
   }
+
+  it('offers post-save reload only on the captured tab without restarting observation', async function() {
+    const reloaded = [];
+    const ui = await mountResources({save: async () => true}, async (tabId) => reloaded.push(tabId));
+    await ui.press('resourcesStart');
+    ui.dispatch('onBeforeRequest', details());
+    ui.dispatch('onCompleted', details({statusCode: 503}));
+    await ui.press('resourcesStop');
+    Assert.equal(ui.find('resourcesReload').hidden, true);
+    const checkbox = ui.find(null, 'input');
+    checkbox.checked = true;
+    checkbox.events.get('change')();
+    await ui.press('resourcesSave');
+    Assert.equal(ui.find('resourcesReload').hidden, false);
+    await ui.press('resourcesReload');
+    Assert.deepEqual(reloaded, [4]);
+    Assert.equal(ui.listeners.size, 0);
+    ui.navigate('https://different.example/');
+    await ui.press('resourcesReload');
+    Assert.deepEqual(reloaded, [4]);
+    Assert.equal(ui.find('resourcesReload').hidden, true);
+    Assert.ok(ui.find('resourcesDifferentSite'));
+  });
+
+  it('keeps checked resources and focus on a recognized rule budget failure', async function() {
+    const ui = await mountResources({save: async () => {
+      throw Object.assign(new Error(), {code: 'RULE_BYTES_LIMIT'});
+    }});
+    await ui.press('resourcesStart');
+    ui.dispatch('onBeforeRequest', details());
+    ui.dispatch('onCompleted', details({statusCode: 503}));
+    await ui.press('resourcesStop');
+    const checkbox = ui.find(null, 'input');
+    checkbox.checked = true;
+    checkbox.events.get('change')();
+    await ui.press('resourcesSave');
+    Assert.ok(ui.find('ruleBytesLimit'));
+    Assert.equal(ui.find(null, 'input'), checkbox);
+    Assert.equal(checkbox.checked, true);
+    Assert.equal(ui.active().textContent, 'resourcesSave');
+    Assert.equal(ui.find('resourcesReload').hidden, true);
+    Assert.equal(ui.listeners.size, 0);
+  });
 
   it('rechecks the source tab after the Saved reread and cancels a stale-host save', async function() {
     let signalRead;
@@ -445,8 +639,8 @@ describe('Opt-in website resource discovery', function() {
     capture.observe('ERROR', {...destination, error: 'net::ERR_ABORTED'});
     capture.observe('ERROR', destination);
     Assert.deepEqual(capture.snapshot().rows, [
-      {host: 'cdn.example', requests: 1, failures: 0, types: ['media']},
-      {host: 'media.example', requests: 1, failures: 1, types: ['media']},
+      {host: 'cdn.example', requests: 1, failures: 0, types: ['media'], failedTypes: []},
+      {host: 'media.example', requests: 1, failures: 1, types: ['media'], failedTypes: ['media']},
     ]);
   });
 
@@ -616,8 +810,13 @@ describe('Opt-in website resource discovery', function() {
       const keys = Object.keys(catalog).filter((key) => key.startsWith('resources')).sort();
       if (expected) Assert.deepEqual(keys, expected);
       expected = keys;
-      Assert.equal(keys.length, 47);
+      Assert.equal(keys.length, 64);
+      Assert.ok(keys.includes('resourcesSavedGroup'));
+      Assert.ok(keys.includes('resourcesOpenConnections'));
       Assert.ok(keys.includes('resourcesOnlyErrors') && keys.includes('resourcesFiltered'));
+      for (const key of ['resourcesMainDocument', 'resourcesTypeFilter', 'resourcesGroup_media',
+        'resourcesGroup_content', 'resourcesGroup_image', 'resourcesSavedRuleMatch',
+        'resourcesRuleScope_domain', 'resourcesVisibleSelection']) Assert.ok(keys.includes(key), key);
       for (const key of keys) Assert.ok(catalog[key].message.trim());
       const html = Fs.readFileSync(Path.join(dir, 'pages/resources/index.html'), 'utf8');
       Assert.doesNotMatch(html, /https?:|onload=|onclick=/u);

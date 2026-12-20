@@ -74,6 +74,7 @@ async function measurePageInitialization(page) {
     setTimeout,
   });
   context.window = context;
+  if (page === 'options') context.rcbSiteRuleList = require('../../shared/site-rule-list');
   context.mv3Rpc = {
     async callBackground() {
 

@@ -36,16 +36,17 @@
     settings.warp.candidates.forEach((value, index) => proxies.push(profile(
         Object.assign({}, value, {useForProxyRules: settings.warp.useForProxyRules,
           useAsDirectReplacement: settings.warp.useAsDirectReplacement}), 'warp', index)));
-    const routes = settings.rules.direct.map((rule) => Format.fromPattern(rule, 'direct'));
-    routes.push(...settings.rules.proxy.map((rule) => Format.fromPattern(rule, 'proxy')));
-    return Format.configuration({routes,
+    const routes = settings.rules.direct.map((rule) => Format.fromPattern(rule, 'direct'))
+        .concat(settings.rules.proxy.map((rule) => Format.fromPattern(rule, 'proxy')));
+    const projected = {routes,
       allowlist: settings.rules.whitelist.map((rule) => Format.fromPattern(rule)), proxies,
       routing: {providerProxies: settings.flags.useProviderProxies, proxyAuthentication: true,
         useProxyRulesForAntifilter: settings.flags.useProxyRulesForAntifilter === true,
         ownProxiesOnlyForOwnSites: settings.flags.ownProxiesOnlyForOwnSites,
         replaceDirectWithProxy: settings.flags.replaceDirectWithProxy,
         noDirect: settings.flags.noDirect},
-      source: {kind: 'builtin', id: settings.source || 'anticensority'}});
+      source: {kind: 'builtin', id: settings.source || 'anticensority'}};
+    return Format.configuration(Format.projectRulePolicy('firefox', settings, projected));
 
   }
 
@@ -101,14 +102,13 @@
     }
     if (config.ui) unsupported.push('language');
     if (!config.routing.proxyAuthentication) unsupported.push('authentication');
-    const canonical = Settings.canonicalSettings(settings);
+    const canonical = Settings.canonicalSettings(Format.restoreRulePolicy(config, 'firefox', settings));
     // Both preview and import validate the same derived routing snapshot that
     // Saved uses, including entries copied into multiple groups.
     try {
       Settings.buildRoutingSnapshot(canonical);
     } catch (error) {
       const limit = error.cause && error.cause.routingLimit;
-      if (limit === 'rules') Format.fail('TRANSFER_FIREFOX_RULE_LIMIT');
       if (limit === 'candidates') Format.fail('TRANSFER_FIREFOX_PROXY_ROLE_LIMIT');
       throw error;
     }

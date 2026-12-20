@@ -52,7 +52,7 @@ button:disabled, button.resource-primary:disabled {
   background: var(--ui-color-surface-subtle);
   cursor: default;
 }
-:is(button, input, summary, h1[tabindex], h2[tabindex]):focus-visible {
+:is(button, input, select, summary, h1[tabindex], h2[tabindex]):focus-visible {
   outline: 2px solid var(--ui-color-focus);
   outline-offset: .25rem;
 }
@@ -72,6 +72,7 @@ button:disabled, button.resource-primary:disabled {
 :is(.resource-status, .resource-feedback, .resource-target):empty { margin: 0; padding: 0; border: 0; }
 
 .resource-results:not(:empty) { margin-block: 1rem 0; }
+.resource-main-document { margin-block: .875rem .25rem; font-size: 1rem; }
 .resource-filter {
   display: flex;
   align-items: center;
@@ -79,7 +80,24 @@ button:disabled, button.resource-primary:disabled {
   gap: .5rem .75rem;
   margin-block-start: .75rem;
 }
-.resource-filter .resource-note { margin: 0; }
+.resource-category {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .625rem;
+  font-size: .875rem;
+}
+.resource-category select {
+  max-inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding-inline: .5rem;
+  border: 1px solid var(--ui-color-border);
+  border-radius: .375rem;
+  color: var(--ui-color-text);
+  background: var(--ui-color-surface);
+  font: inherit;
+}
+.resource-filter-status:empty { margin: 0; }
 .resource-filter button[aria-pressed="true"] { border-color: var(--ui-color-accent); font-weight: 650; }
 .resource-filter button[aria-pressed="true"]::before { content: "✓ "; }
 .resource-row[hidden] { display: none; }
@@ -105,6 +123,7 @@ label.resource-domain { cursor: pointer; }
 .resource-domain input { flex: none; inline-size: 1.125rem; block-size: 1.125rem; margin: .1875rem 0 0; accent-color: var(--ui-color-accent); }
 .resource-domain span { min-inline-size: 0; overflow-wrap: anywhere; }
 .resource-domain small { display: block; color: var(--ui-color-text-muted); font-size: .8125rem; }
+.resource-domain .resource-failures { color: var(--ui-color-error); }
 .resource-scope { margin-block: 1rem .75rem; color: var(--ui-color-text-secondary); }
 
 .resource-privacy { margin-block: 1.25rem 0; padding-block-start: .75rem; border-block-start: 1px solid var(--ui-color-divider); }
@@ -113,7 +132,7 @@ label.resource-domain { cursor: pointer; }
 
 @media (max-width: 26rem) {
   .resource-table th, .resource-table td { padding-inline: .375rem; }
-  .resource-table .resource-number { inline-size: 4.5rem; }
+  .resource-table .resource-number { inline-size: 5.25rem; }
   .resource-domain { gap: .375rem; }
 }
 
@@ -125,5 +144,5 @@ label.resource-domain { cursor: pointer; }
   }
 
   button.resource-primary:enabled { border-color: Highlight; }
-  :is(button, input, summary, h1[tabindex], h2[tabindex]):focus-visible { outline-color: Highlight; }
+  :is(button, input, select, summary, h1[tabindex], h2[tabindex]):focus-visible { outline-color: Highlight; }
 }

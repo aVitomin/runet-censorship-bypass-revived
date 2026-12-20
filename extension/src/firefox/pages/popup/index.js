@@ -96,6 +96,9 @@
 
   function userErrorKey(code) {
 
+    const issue = DataStatus.issueKey(code);
+    if (issue) return issue;
+
     if (code === 'PRIVATE_ACCESS_REQUIRED') {
       return 'popupErrorPrivateAccess';
     }
@@ -192,6 +195,8 @@
       pending: false,
       site: null,
       savedRoute: null,
+      effectiveProfileName: '',
+      savedProfileName: '',
       tabUrl: '',
       configuration: null,
       notice: null,
@@ -224,7 +229,12 @@
       if (state.recoveryCanClear !== null) state.recoveryCanClear = false;
       let result;
       try {
-        result = await rpc.call({type: 'firefox.popup.get', tabUrl});
+        const request = {type: 'firefox.popup.get', tabUrl};
+        if (options.tabId) {
+          const id = options.tabId();
+          if (Number.isSafeInteger(id) && id >= 0) request.tabId = id;
+        }
+        result = await rpc.call(request);
       } catch (error) {
         if (Ui.safeErrorCode(error) === 'SETTINGS_STATE_UNAVAILABLE') {
           state.recoveryCanClear = false;
@@ -239,6 +249,22 @@
       }
       const keys = ['capabilities', 'site', 'operational', 'configuration', 'routingData'];
       if (result && result.savedRoute && validRoute(result.savedRoute)) keys.push('savedRoute');
+      if (result && result.savedRoute && typeof result.savedProfileName === 'string' &&
+          result.savedProfileName.length <= 80) keys.push('savedProfileName');
+      if (result && result.effectiveProfileName &&
+          DataStatus.validAssignment(result.effectiveAssignment)) {
+        keys.push('effectiveAssignment');
+      }
+      if (result && result.savedProfileName && DataStatus.validAssignment(result.savedAssignment)) {
+        keys.push('savedAssignment');
+      }
+      if (result && result.savedRoute && result.effectiveProfileName &&
+          !result.savedProfileName && result.profileRemoved === true) keys.push('profileRemoved');
+      if (result && result.profileFailure === true && result.effectiveProfileName) {
+        keys.push('profileFailure');
+      }
+      if (result && typeof result.effectiveProfileName === 'string' &&
+          result.effectiveProfileName.length <= 80) keys.push('effectiveProfileName');
       if (!Ui.hasExactKeys(result, keys)) throw Ui.rpcError('UI_RPC_FAILED');
       const capabilities = Ui.validateCapabilities(result.capabilities);
       const site = validateSiteState(result.site);
@@ -248,8 +274,16 @@
       state.capabilities = capabilities;
       state.site = site;
       state.savedRoute = result.savedRoute ? Ui.clone(result.savedRoute) : null;
+      state.effectiveProfileName = result.effectiveProfileName || '';
+      state.savedProfileName = result.savedProfileName || '';
+      state.effectiveAssignment = result.effectiveAssignment || null;
+      state.savedAssignment = result.savedAssignment || null;
+      state.profileRemoved = result.profileRemoved === true;
+      state.profileFailure = result.profileFailure === true;
       state.operational = operational;
       state.configuration = configuration;
+      if (state.routingData && (state.routingData.source !== routingData.source ||
+          state.routingData.active !== routingData.active)) state.routingUpdateResult = null;
       state.routingData = routingData;
       state.tabUrl = tabUrl;
       state.recoveryCanClear = null;
@@ -404,13 +438,24 @@
       });
       emit();
       try {
-        const result = await rpc.call({type: 'firefox.routingData.refresh'});
-        state.routingUpdateResult = result && DataStatus.RESULTS.includes(result.status) ?
-          result.status : 'FAILED';
+        const provider = () => state.routingData.source === 'rulist' ? 'antifilter' : state.routingData.source;
+        const expectedProviderKey = provider();
+        const active = state.routingData.active;
+        const result = await rpc.call({type: 'firefox.routingData.refresh', expectedProviderKey});
         await readAll();
-        return state.routingUpdateResult !== 'FAILED';
-      } catch (_error) {
-        state.routingUpdateResult = 'FAILED';
+        const changed = provider() !== expectedProviderKey || active !== state.routingData.active;
+        state.routingUpdateResult = changed ? 'CHANGED' :
+          result && DataStatus.RESULTS.includes(result.status) ? result.status : 'FAILED';
+        return !['FAILED', 'CHANGED'].includes(state.routingUpdateResult);
+      } catch (error) {
+        if (Ui.safeErrorCode(error) === 'PROVIDER_TARGET_CHANGED') {
+          try {
+            await readAll();
+          } catch (_readError) {
+            // Keep the mismatch visible.
+          }
+          state.routingUpdateResult = 'CHANGED';
+        } else state.routingUpdateResult = 'FAILED';
         return false;
       } finally {
         state.operation = null;
@@ -449,7 +494,12 @@
     let draft = null;
     let renderedRevision = null;
     let resourceTab = null;
+    let routeExplanationOpen = false;
+    let tabEpoch = 0;
+    let reloadTarget = null;
+    let reloadButton = null;
     const live = document.getElementById('popup-live');
+    const rpc = Ui.createRpc(browserApi);
     let lastAction = '';
 
     function finishRender(text, displaced) {
@@ -468,24 +518,126 @@
       }
 
     }
+    async function getActiveTab() {
+
+      if (!browserApi.tabs || typeof browserApi.tabs.query !== 'function') return null;
+      const tabs = await browserApi.tabs.query({active: true, currentWindow: true});
+      return tabs && tabs[0] || null;
+
+    }
+
     const controller = createController({
-      rpc: Ui.createRpc(browserApi),
+      rpc,
+      tabId: () => resourceTab && resourceTab.incognito === false ? resourceTab.id : null,
       async getActiveTabUrl() {
 
-        if (!browserApi.tabs || typeof browserApi.tabs.query !== 'function') {
-          return '';
-        }
-        const tabs = await browserApi.tabs.query({
-          active: true,
-          currentWindow: true,
-        });
-        resourceTab = tabs && tabs[0] || null;
-        return tabs && tabs[0] && typeof tabs[0].url === 'string' ?
-          tabs[0].url : '';
+        resourceTab = await getActiveTab();
+        return resourceTab && typeof resourceTab.url === 'string' ? resourceTab.url : '';
 
       },
       changed: render,
     });
+
+    function clearReload() {
+
+      reloadTarget = null;
+      if (reloadButton && reloadButton.parentNode) reloadButton.remove();
+      reloadButton = null;
+
+    }
+
+    function invalidateReload() {
+
+      tabEpoch++;
+      clearReload();
+
+    }
+
+    function watchTabChange(event, listener) {
+
+      if (event && typeof event.addListener === 'function') event.addListener(listener);
+
+    }
+
+    if (browserApi.tabs) {
+      watchTabChange(browserApi.tabs.onActivated, invalidateReload);
+      watchTabChange(browserApi.tabs.onRemoved, (tabId) => {
+        if (resourceTab && tabId === resourceTab.id) invalidateReload();
+      });
+      watchTabChange(browserApi.tabs.onUpdated, (tabId, change) => {
+        if (resourceTab && tabId === resourceTab.id && (change.url || change.status === 'loading')) {
+          invalidateReload();
+        }
+      });
+    }
+
+    if (browserApi.windows) {
+      watchTabChange(browserApi.windows.onFocusChanged, (windowId) => {
+        if (resourceTab && windowId !== resourceTab.windowId) invalidateReload();
+      });
+    }
+
+    function sameReloadTab(original, tab) {
+
+      return Boolean(original && tab && Number.isSafeInteger(original.id) && original.id >= 0 &&
+        /^https?:\/\//u.test(original.url) && !original.pendingUrl && !tab.pendingUrl &&
+        tab.id === original.id && tab.windowId === original.windowId && tab.url === original.url);
+
+    }
+
+    function reloadMatchesConfiguration(target, configuration) {
+
+      return configuration && configuration.active === true && !configuration.pending &&
+        !configuration.blocked && !configuration.applying &&
+        configuration.savedRevision === target.savedRevision &&
+        configuration.effectiveId === target.effectiveId;
+
+    }
+
+    async function applyAndOfferReload(applyAll) {
+
+      invalidateReload();
+      const epoch = tabEpoch;
+      const originalTab = resourceTab;
+      if (!await controller.apply(draft, applyAll)) return;
+      const state = controller.snapshot();
+      const config = state.configuration;
+      if (!browserApi.tabs || typeof browserApi.tabs.reload !== 'function' ||
+          !state.site.target.controllable || !config || typeof config.effectiveId !== 'string') return;
+      const target = {tab: originalTab, savedRevision: config.savedRevision,
+        effectiveId: config.effectiveId};
+      if (!reloadMatchesConfiguration(target, config) || epoch !== tabEpoch) return;
+      const tab = await getActiveTab().catch(() => null);
+      const current = controller.snapshot();
+      if (epoch === tabEpoch && !current.pending && sameReloadTab(originalTab, tab) &&
+          reloadMatchesConfiguration(target, current.configuration)) {
+        reloadTarget = target;
+        render(current);
+      }
+
+    }
+
+    async function reloadOriginalTab() {
+
+      const target = reloadTarget;
+      const initial = controller.snapshot();
+      if (!target || initial.pending || isDraftDirty(initial.site, draft)) return;
+      const epoch = tabEpoch;
+      clearReload();
+      try {
+        const result = await rpc.call({type: 'firefox.configuration.get'});
+        if (!reloadMatchesConfiguration(target, Ui.validateConfiguration(result))) return;
+        const tab = await getActiveTab();
+        const current = controller.snapshot();
+        if (epoch === tabEpoch && !current.pending && !isDraftDirty(current.site, draft) &&
+            sameReloadTab(target.tab, tab)) {
+          await browserApi.tabs.reload(tab.id);
+        }
+      } catch (_error) {
+        // A stale or inaccessible tab cannot be reloaded safely.
+      }
+
+    }
 
     function openSettings(section = '') {
 
@@ -522,7 +674,7 @@
 
     }
 
-    function renderRoute(card, state, editable) {
+    function renderRoute(card, state, editable, change) {
 
       const site = state.site;
       if (!site.target.controllable) {
@@ -551,8 +703,22 @@
         if (state.savedRoute) {
           const {mode, pattern} = state.savedRoute;
           const label = t(`popupMode${mode}`);
-          Ui.appendText(card, 'p', t('popupSavedMatch', [mode === 'AUTO' ? label : label + ' · ' + pattern]),
-              'status warning');
+          const sameRule = mode === site.route.mode && pattern === site.route.pattern;
+          if (!sameRule) {
+            Ui.appendText(card, 'p', t('popupSavedMatch', [
+              mode === 'AUTO' ? label : label + ' · ' + pattern,
+            ]), 'status warning');
+          }
+          if (state.savedProfileName) {
+            const origin = DataStatus.assignmentText(t, state.savedAssignment);
+            const profile = DataStatus.profileLabel(
+                t, state.savedProfileName, state.savedAssignment,
+            );
+            Ui.appendText(card, 'p', [t('popupProfilePending', [profile]), origin]
+                .filter(Boolean).join(' '), 'status warning');
+          } else if (state.profileRemoved) {
+            Ui.appendText(card, 'p', t('popupProfileRemoved'), 'status warning');
+          }
         }
         if (legacy && !review) {
           Ui.appendText(card, 'p', t('popupStoredScope'), 'muted');
@@ -572,6 +738,7 @@
         input.value = mode;
         input.checked = draft.mode === mode;
         input.disabled = !editable || review;
+        if (change) input.setAttribute('aria-describedby', 'popup-site-pending-status');
         input.addEventListener('change', () => {
           if (input.checked) {
             draft.mode = mode;
@@ -579,6 +746,9 @@
           }
         });
         Ui.appendText(label, 'span', t(`popupMode${mode}`));
+      }
+      if (change) {
+        Ui.appendText(card, 'p', change, 'status warning').id = 'popup-site-pending-status';
       }
       if (!review) {
         const description = draft.mode === 'AUTO' && site.route.mode !== 'AUTO' ?
@@ -614,6 +784,55 @@
             card, 'p', t('popupRulePreview', [pattern]), 'pattern-preview',
         );
       }
+      return review || legacy;
+    }
+
+    function renderRouteExplanation(parent, state, rulesShown) {
+
+      const {target, route} = state.site;
+      if (!target.controllable || !state.configuration.active) return;
+      const automatic = route.mode === 'AUTO';
+      const details = Ui.append(parent, 'details', 'popup-route-explanation');
+      details.dataset.area = 'route-explanation';
+      details.open = routeExplanationOpen;
+      details.addEventListener('toggle', () => {
+        routeExplanationOpen = details.open;
+      });
+      Ui.appendText(details, 'summary', t('popupWhyRoute')).dataset.action = 'popupWhyRoute';
+      const profile = DataStatus.profileLabel(
+          t, state.effectiveProfileName, state.effectiveAssignment,
+      );
+      if (profile) {
+        Ui.appendText(details, 'p', t('popupWhyProfile', [profile]));
+        const origin = DataStatus.assignmentText(t, state.effectiveAssignment);
+        if (origin) Ui.appendText(details, 'p', origin);
+      }
+      const fromList = automatic && Boolean(profile);
+      const failed = state.profileFailure && profile;
+      if (failed) {
+        const failure = Ui.appendText(parent, 'p', t('profileConnectionFailed',
+            [profile]), 'status error');
+        failure.setAttribute('role', 'alert');
+      }
+      Ui.appendText(details, 'p', automatic ? t(fromList ? 'popupWhyList' : 'popupWhyAutomatic') :
+        t(route.mode === 'DIRECT' ? 'popupWhyDirect' : 'popupWhyProxy', [route.pattern]));
+      if (!automatic) {
+        const scope = route.pattern === '*' ? 'popupWhyRuleGlobal' :
+          route.scope === 'DOMAIN' ? 'popupWhyRuleDomain' : 'popupWhyRuleHost';
+        Ui.appendText(details, 'p', t(scope));
+      }
+      Ui.appendText(details, 'p', t('popupWhyConfigured'));
+      const showSource = automatic && !fromList;
+      if (failed && rulesShown) return;
+      const section = showSource ? 'automatic-routing' : 'site-rules';
+      const link = Ui.appendText(
+          failed ? parent : details, 'a',
+          t(showSource ? 'optionsNavAutomaticRouting' : 'optionsNavSiteRules'),
+      );
+      link.href = '../options/index.html#' + section;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+
     }
 
     function action(parent, label, callback, disabled, primary = false) {
@@ -687,8 +906,11 @@
       const focused = document.activeElement;
       const displaced = focused && root.contains(focused);
       if (displaced && ['BUTTON', 'SUMMARY'].includes(focused.tagName)) lastAction = focused.dataset.action || '';
-      const previousDetails = root.querySelector('details');
+      const firstDetails = root.querySelector('details');
+      const previousDetails = firstDetails && firstDetails.dataset.area === 'route-explanation' ?
+        root.querySelector('details.facts-card') : firstDetails;
       Ui.clear(root);
+      reloadButton = null;
       root.setAttribute('aria-busy', state.pending ? 'true' : 'false');
       document.title = t('popupTitle');
       const header = Ui.append(root, 'header', 'popup-header');
@@ -750,7 +972,16 @@
       if (statusKey === 'unifiedApplying' && configuration.active) {
         Ui.appendText(card, 'p', t('unifiedPreparing'), 'muted');
       }
-      renderRoute(card, state, canEdit && !state.pending);
+      let change;
+      if (dirty && canEdit) {
+        const oldMode = t(`popupMode${state.site.route.mode}`);
+        const newMode = t(`popupMode${draft.mode}`);
+        change = oldMode === newMode ? t('popupScopeNotApplied') :
+          configuration.blocked || ready && !configuration.active ? t('popupDraftSelection', [newMode]) :
+            t(ready ? 'unifiedTransition' : 'unifiedOfflineTransition', [oldMode, newMode]);
+      }
+      const rulesShown = renderRoute(card, state, canEdit && !state.pending, change);
+      renderRouteExplanation(card, state, rulesShown);
       const permissionNotice = Ui.renderPrivateAccessOnboarding(card, state.capabilities, {
         checkAgain: () => controller.checkPrivateAccess(), pending: state.pending, translate: t,
       });
@@ -761,20 +992,12 @@
       if (canEdit && !privateRequired && sourceUnavailable) {
         Ui.appendText(card, 'p', t('popupHelpDatasetMissing'), 'status warning');
       }
-      if (dirty && canEdit) {
-        const oldMode = t(`popupMode${state.site.route.mode}`);
-        const newMode = t(`popupMode${draft.mode}`);
-        const change = oldMode === newMode ? t('popupScopeNotApplied') :
-          configuration.blocked || ready && !configuration.active ? t('popupDraftSelection', [newMode]) :
-            t(ready ? 'unifiedTransition' : 'unifiedOfflineTransition', [oldMode, newMode]);
-        Ui.appendText(card, 'p', change, 'status warning');
-      }
       if (proxyUnavailable) {
         Ui.appendText(card, 'p', t('popupProxyRouteNeedsMethod'), 'status warning');
       }
       if (savedPending && !state.savedRoute) {
         Ui.appendText(card, 'p', t(dirty ? 'unifiedPopupPending' : 'popupPendingOnly'),
-            'status warning pending-note');
+            'status warning pending-note').id = 'popup-review-note';
       }
       if (checkAtTop) Ui.appendText(card, 'p', healthText(health), 'muted');
       renderOperationError(card, state);
@@ -797,7 +1020,7 @@
           confirm.disabled = state.pending;
           Ui.appendText(label, 'span', t(message, [route.pattern, next]));
         }
-        const button = action(actions, key, () => controller.apply(draft, applyAll),
+        const button = action(actions, key, () => applyAndOfferReload(applyAll),
             state.pending || Boolean(confirm), primary);
         if (confirm) {
           confirm.addEventListener('change', () => {
@@ -814,9 +1037,14 @@
         } else if (needsSetup) {
           action(actions, 'setupOpen', () => openSettings('overview'), state.pending, true);
         } else if (savedPending || !canApply) {
-          action(actions, 'unifiedReview', () => openSettings(), state.pending, true);
+          const unsaved = savedPending && dirty && !state.savedRoute;
+          const review = action(actions, unsaved ? 'popupReviewSaved' : 'unifiedReview',
+              () => openSettings(unsaved ? 'overview' : ''), state.pending, true);
+          if (savedPending && !state.savedRoute) {
+            review.setAttribute('aria-describedby', 'popup-review-note');
+          }
           if (savedPending && canApply) {
-            applyAction('unifiedApplyAll', true);
+            applyAction(unsaved ? 'popupApplyTogether' : 'unifiedApplyAll', true);
           }
         } else if (dirty || !configuration.active) {
           applyAction(configuration.active ? 'unifiedApply' : 'unifiedApplyOn', false, true);
@@ -825,8 +1053,16 @@
         }
       }
       if (view.action === 'DISABLE') {
-        const clear = action(actions, 'popupTurnOff', () => controller.clear(), state.pending);
+        const clear = action(actions, 'popupTurnOff', () => {
+          invalidateReload();
+          return controller.clear();
+        }, state.pending);
         clear.classList.add('turn-off');
+      }
+      if (reloadTarget && !state.pending && !state.errorCode && !dirty &&
+          reloadMatchesConfiguration(reloadTarget, configuration) &&
+          sameReloadTab(reloadTarget.tab, resourceTab)) {
+        reloadButton = action(actions, 'popupReloadTab', reloadOriginalTab, false);
       }
       renderDetails(state, health, !checkAtTop, Boolean(previousDetails && previousDetails.open));
       let announcement = t(statusKey);

@@ -594,7 +594,11 @@
       if (token !== latestToken) {
         return {ok: false, status: 'stale'};
       }
-      const status = await options.createStatus(tab.url || '', state);
+      // During Apply only external ownership outranks the
+      // busy indicator. The completion refresh reads the full status.
+      const status = state && state.proxyControl && params.overrides.operation === 'apply' ?
+        {proxyControl: state.proxyControl} :
+        await options.createStatus(tab.url || '', state);
       if (token !== latestToken) {
         return {ok: false, status: 'stale'};
       }

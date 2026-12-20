@@ -1,0 +1,286 @@
+/* Shared options controls for pasting, checking and browsing large lists. */
+.bulk-tools,
+.rule-pager,
+.bulk-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1-5);
+}
+
+.bulk-tools {
+  margin-bottom: var(--ui-space-1);
+}
+
+.bulk-status:empty,
+.bulk-dialog p:empty {
+  display: none;
+}
+
+.bulk-status,
+.bulk-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.bulk-status a {
+  margin-inline-start: var(--ui-space-1);
+  color: var(--ui-color-accent);
+}
+
+.rule-pager {
+  justify-content: space-between;
+  margin: var(--ui-space-1) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulk-dialog {
+  width: min(570px, 100% - var(--ui-space-3));
+  max-width: none;
+  max-height: calc(100% - var(--ui-space-3));
+  padding: 0;
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-large);
+  box-shadow: var(--ui-shadow-elevated);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  overscroll-behavior: contain;
+}
+
+.bulk-dialog::backdrop {
+  background: rgb(5 13 27 / 62%);
+}
+
+.bulk-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-1-5);
+  padding: var(--ui-space-3);
+}
+
+.bulk-content h2 {
+  margin: 0;
+  font-size: var(--ui-font-size-title);
+}
+
+.bulk-field {
+  display: grid;
+  gap: var(--ui-space-0-5);
+}
+
+.bulk-row {
+  justify-content: space-between;
+}
+
+.bulk-content label:not(.bulk-agreement) {
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.bulk-help {
+  color: var(--ui-color-text-secondary);
+}
+
+.bulk-content textarea,
+.bulk-content input[type="search"],
+.bulk-content input[type="text"],
+.bulk-content input:not([type]),
+.bulk-content select {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  min-height: var(--ui-control-height);
+  padding: var(--ui-space-1) var(--ui-space-1-5);
+  border: 1px solid var(--ui-color-control-border);
+  border-radius: var(--ui-radius-medium);
+  color: var(--ui-color-text);
+  background: var(--ui-color-surface);
+  font-weight: normal;
+}
+
+.bulk-content textarea {
+  resize: vertical;
+  font-family: ui-monospace, Consolas, monospace;
+  line-height: 1.5;
+  white-space: pre;
+  overflow: auto;
+}
+
+.bulk-summary {
+  display: grid;
+  gap: var(--ui-space-0-5);
+  padding: var(--ui-space-1-5);
+  background: var(--ui-color-surface-subtle);
+  border-radius: var(--ui-radius-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.bulk-content > button {
+  justify-self: start;
+}
+
+.bulk-agreement {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-1);
+  color: var(--ui-color-warning);
+}
+
+.bulk-agreement input {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--ui-color-accent);
+}
+
+.bulk-feedback {
+  color: var(--ui-color-error);
+}
+
+.bulk-actions {
+  justify-content: flex-end;
+  padding-top: var(--ui-space-1-5);
+  border-top: 1px solid var(--ui-color-divider);
+}
+
+.bulk-dialog [hidden],
+.rule-pager[hidden],
+.rule-pager [hidden] {
+  display: none;
+}
+
+@media (max-width: 480px), (max-height: 640px) {
+  .bulk-content {
+    gap: var(--ui-space-1);
+    padding: var(--ui-space-2);
+  }
+
+  .bulk-content textarea {
+    height: 110px;
+  }
+
+  .bulk-actions button {
+    flex-grow: 1;
+  }
+}
+
+.bulk-tools [hidden] {
+  display: none;
+}
+
+.batch-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-1-5);
+}
+
+.batch-pane input {
+  max-width: 100%;
+}
+
+.batch-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--ui-space-1);
+}
+
+.batch-list {
+  overflow-y: auto;
+  max-height: min(28vh, 300px);
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--ui-color-divider);
+}
+
+.bulk-content .batch-item {
+  align-items: center;
+  min-height: var(--ui-control-height);
+  color: var(--ui-color-text);
+  cursor: pointer;
+  padding: var(--ui-space-0-5);
+}
+
+.batch-item:hover,
+.batch-item:focus-within {
+  background: var(--ui-color-surface-subtle);
+}
+
+.batch-item span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.batch-item small {
+  color: var(--ui-color-text-secondary);
+}
+
+.batch-item input {
+  flex: none;
+}
+
+.bulk-summary summary {
+  cursor: pointer;
+}
+
+.bulk-content .profile-item {
+  display: block;
+  width: 100%;
+  min-height: var(--ui-control-height);
+  padding: var(--ui-space-1);
+  border: 0;
+  border-bottom: 1px solid var(--ui-color-divider);
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-text);
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.profile-match {
+  grid-column: 1 / -1;
+}
+
+#profiles-dialog .batch-pane > details > * + * {
+  margin-block-start: var(--ui-space-1);
+}
+
+#profiles-dialog .batch-pane > details > summary {
+  cursor: pointer;
+}
+
+.bulk-content .profile-item:hover,
+.bulk-content .profile-item:focus-visible {
+  color: var(--ui-color-accent);
+  text-decoration: underline;
+}
+
+.bulk-dialog {
+  scroll-padding-block-end: 90px;
+}
+
+.bulk-dialog .bulk-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: var(--ui-space-1);
+  background-color: var(--ui-color-surface);
+}
+
+@media (max-width: 480px), (max-height: 640px) {
+  .bulk-dialog {
+    scroll-padding-block-end: 0;
+  }
+
+  .bulk-dialog .bulk-actions {
+    position: static;
+  }
+}
+
+.bulk-pages {
+  margin-block: 0;
+  justify-content: flex-start;
+}
+
+.bulk-pages .bulk-help {
+  width: 100%;
+}

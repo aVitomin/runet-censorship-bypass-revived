@@ -7,6 +7,7 @@
 })(typeof globalThis === 'object' ? globalThis : this, function() {
   const LIMITS = Object.freeze({hosts: 100, requests: 1000, pending: 256,
     captureMs: 120000, retentionMs: 600000});
+  const TYPES = ['image', 'media', 'script', 'stylesheet', 'xmlhttprequest', 'sub_frame'];
 
   function hostFromUrl(value) {
     if (typeof value !== 'string' || value.length > 8192) return '';
@@ -37,10 +38,95 @@
     return Boolean(base) && (host === base || wildcard && host.endsWith(`.${base}`));
   }
 
+  // A stopped report can contain 100 rows. Index the immutable Saved read once
+  // so displaying it never performs a full scan for each observed hostname.
+  const indexes = new WeakMap();
+  function indexOfPatterns(entries) {
+    const exact = new Map(), domains = new Map(), legacy = [];
+    let any = null;
+    entries.forEach((value, order) => {
+      const pattern = value.pattern;
+      if (typeof pattern !== 'string' || pattern.length > 255) return;
+      const name = pattern.trim().toLowerCase().replace(/\.+$/u, '');
+      const record = {order, ...value};
+      if (name === '*') {
+        if (!any) any = record;
+      } else if (name.startsWith('*') && !name.startsWith('*.')) legacy.push(record);
+      else {
+        const domain = name.startsWith('*.');
+        const part = domain ? name.slice(2) : name;
+        if (/[\s/@\\?#:%*]/u.test(part)) return;
+        const key = hostFromUrl('https://' + part + '/');
+        const index = domain ? domains : exact;
+        if (key && !index.has(key)) index.set(key, record);
+      }
+    });
+    return (host) => {
+      let best = any;
+      const compare = (entry) => {
+        if (entry && (!best || entry.order < best.order)) best = entry;
+      };
+      compare(exact.get(host));
+      let suffix = host;
+      while (suffix && domains.size) {
+        compare(domains.get(suffix));
+        const first = suffix.indexOf('.');
+        if (first < 0) break;
+        suffix = suffix.slice(first + 1);
+      }
+      for (const entry of legacy) {
+        if (matches(host, entry.pattern)) compare(entry);
+      }
+      return best;
+    };
+  }
+
+  function indexSaved(rules, whitelist, policy) {
+    if (!policy && rules.direct.length + rules.proxy.length < 128) return rules;
+    const groups = [];
+    for (const list of policy && policy.groups || []) {
+      if (list.enabled) {
+        for (const pattern of list.domains) groups.push({pattern, list: list.name});
+      }
+    }
+    const lookup = (values) => indexOfPatterns(values.map((pattern) => ({pattern})));
+    const direct = lookup(rules.direct);
+    const proxy = lookup(rules.proxy);
+    const allowed = lookup(whitelist);
+    const group = indexOfPatterns(groups);
+    indexes.set(rules, (host) => {
+      const d = direct(host);
+      if (d) return savedMatch('DIRECT', d.pattern);
+      const p = proxy(host);
+      if (p) return savedMatch('PROXY', p.pattern);
+      if (host.endsWith('.onion') || whitelist.length && !allowed(host)) return null;
+      const item = group(host);
+      return item ? {...savedMatch('PROXY', item.pattern), list: item.list} : null;
+    });
+    return rules;
+  }
+
+  function savedMatch(action, saved) {
+    const pattern = saved.trim();
+    const name = pattern.replace(/\.+$/u, '');
+    const scope = name === '*' ? 'all' : name.startsWith('*.') ? 'domain' :
+      name.startsWith('*') ? 'legacy' : 'exact';
+    return {action, pattern, scope};
+  }
+
+  function ruleMatch(host, rules) {
+    const lookup = indexes.get(rules);
+    if (lookup) return lookup(host);
+    for (const action of ['DIRECT', 'PROXY']) {
+      const saved = rules[action.toLowerCase()].find((pattern) => matches(host, pattern));
+      if (saved !== undefined) return savedMatch(action, saved);
+    }
+    return null;
+  }
+
   function ruleState(host, rules) {
-    if (rules.direct.some((pattern) => matches(host, pattern))) return 'DIRECT';
-    if (rules.proxy.some((pattern) => matches(host, pattern))) return 'PROXY';
-    return 'NONE';
+    const match = ruleMatch(host, rules);
+    return match ? match.action : 'NONE';
   }
 
   function selectedHosts(hosts, rows, rules) {
@@ -118,16 +204,24 @@
           stop('LIMIT');
           return;
         }
-        if (!rows.has(target)) rows.set(target, {host: target, requests: 0, failures: 0, types: new Set()});
+        if (!rows.has(target)) rows.set(target, {host: target, requests: 0, failures: 0,
+          types: new Set(), failedTypes: new Set()});
         const row = rows.get(target);
+        const type = TYPES.includes(details.type) ? details.type : 'other';
         row.requests += 1;
-        row.types.add(['image', 'media', 'script', 'stylesheet', 'xmlhttprequest', 'sub_frame']
-            .includes(details.type) ? details.type : 'other');
-        pending.set(details.requestId, target);
-      } else if (pending.get(details.requestId) === target) {
+        row.types.add(type);
+        pending.set(details.requestId, {host: target, type});
+        return;
+      }
+      const request = pending.get(details.requestId);
+      if (request && request.host === target) {
         // A redirect ends this hop. The destination starts under the same request ID.
         pending.delete(details.requestId);
-        if (failed) rows.get(target).failures += 1;
+        if (failed) {
+          const row = rows.get(target);
+          row.failures += 1;
+          row.failedTypes.add(request.type);
+        }
       }
     }
 
@@ -135,7 +229,8 @@
       tick();
       return {phase, reason, host, tabId, pageIncomplete, rows: Array.from(rows.values(), (row) =>
         ({host: row.host, requests: row.requests, failures: row.failures,
-          types: Array.from(row.types).sort()})).sort((a, b) => a.host.localeCompare(b.host))};
+          types: Array.from(row.types).sort(),
+          failedTypes: Array.from(row.failedTypes).sort()})).sort((a, b) => a.host.localeCompare(b.host))};
     }
 
     return Object.freeze({observe, stop, clear, snapshot});
@@ -154,6 +249,9 @@
           }
         }
         const canProxy = Boolean(result.proxyCandidates && result.proxyCandidates.available);
+        const whitelist = (config.whitelist || []).filter((row) => row.enabled !== false)
+            .map((row) => row.pattern);
+        indexSaved(rules, whitelist, config.rulePolicy);
         return {revision: result.state.savedRevision, config, rules, canProxy};
       }
       const result = await rpc({type: 'firefox.settings.get'});
@@ -162,6 +260,7 @@
         ['localTor', 'torBrowser'].some((key) => config[key] && config[key].useForProxyRules === true) ||
         config.warp && config.warp.useForProxyRules === true && config.warp.candidates.length > 0;
       const rules = {direct: config.rules.direct.slice(), proxy: config.rules.proxy.slice()};
+      indexSaved(rules, config.rules.whitelist || [], config.rulePolicy);
       return {revision: result.revision, config, rules, canProxy: Boolean(canProxy)};
     }
 
@@ -193,5 +292,5 @@
     return Object.freeze({read, save});
   }
 
-  return Object.freeze({LIMITS, hostFromUrl, matches, ruleState, selectedHosts, createCapture, createAdapter});
+  return Object.freeze({LIMITS, hostFromUrl, matches, ruleMatch, ruleState, selectedHosts, createCapture, createAdapter});
 });

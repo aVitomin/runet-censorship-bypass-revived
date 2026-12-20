@@ -22,6 +22,10 @@
   let lastOperation = null;
   let scopeOpen = false;
   let detailsOpen = false;
+  let routeExplanationOpen = false;
+  let tabEpoch = 0;
+  let reloadTarget = null;
+  let reloadButton = null;
   let requestedFocus = '';
   let initPromise = null;
   let refreshAfterInit = false;
@@ -95,6 +99,25 @@
     ) {
       chrome.proxy.settings.onChange.addListener(requestPopupRefresh);
     }
+    if (chrome.tabs) {
+      watchTabChange(chrome.tabs.onActivated, invalidateReload);
+      watchTabChange(chrome.tabs.onReplaced, (_addedTabId, removedTabId) => {
+        if (resourceTab && removedTabId === resourceTab.id) invalidateReload();
+      });
+      watchTabChange(chrome.tabs.onRemoved, (tabId) => {
+        if (resourceTab && tabId === resourceTab.id) invalidateReload();
+      });
+      watchTabChange(chrome.tabs.onUpdated, (tabId, change) => {
+        if (resourceTab && tabId === resourceTab.id && (change.url || change.status === 'loading')) {
+          invalidateReload();
+        }
+      });
+    }
+    if (chrome.windows) {
+      watchTabChange(chrome.windows.onFocusChanged, (windowId) => {
+        if (resourceTab && windowId !== resourceTab.windowId) invalidateReload();
+      });
+    }
     if (!chrome.tabs || typeof chrome.tabs.getCurrent !== 'function') {
       return;
     }
@@ -167,15 +190,18 @@
       activeTabUrl = tab && tab.url || '';
       const previousDraft = ifPreserveUi && latestState && isSiteDraftDirty(latestState) ?
         draft : null;
-      latestState = await rpc.callBackground('getPopupState', {
-        tabUrl: activeTabUrl,
-      });
+      const request = {tabUrl: activeTabUrl};
+      if (tab && tab.incognito === false && Number.isSafeInteger(tab.id)) request.tabId = tab.id;
+      latestState = await rpc.callBackground('getPopupState', request);
       await window.mv3I18n.init(latestState.uiLanguage);
       draft = previousDraft || createDraft(latestState);
       lastOperation = null;
       renderPopup(latestState);
+      return true;
     } catch (err) {
+      routingUpdateResult = null;
       renderLoadError();
+      return false;
     }
 
   }
@@ -192,6 +218,80 @@
         resolve(tabs && tabs[0] || null);
       });
     });
+
+  }
+
+  function watchTabChange(event, listener) {
+
+    if (event && typeof event.addListener === 'function') event.addListener(listener);
+
+  }
+
+  function clearReload() {
+
+    reloadTarget = null;
+    if (reloadButton && reloadButton.parentNode) reloadButton.remove();
+    reloadButton = null;
+
+  }
+
+  function invalidateReload() {
+
+    tabEpoch++;
+    clearReload();
+
+  }
+
+  function sameReloadTab(original, tab) {
+
+    return Boolean(original && tab && Number.isSafeInteger(original.id) && original.id >= 0 &&
+      /^https?:\/\//u.test(original.url) && !original.pendingUrl && !tab.pendingUrl &&
+      tab.id === original.id && tab.windowId === original.windowId && tab.url === original.url);
+
+  }
+
+  function reloadMatchesConfiguration(target, configuration) {
+
+    return configuration && configuration.active === true && !configuration.pending &&
+      !configuration.blocked && !configuration.applying &&
+      configuration.savedRevision === target.savedRevision &&
+      configuration.effectiveId === target.effectiveId;
+
+  }
+
+  async function offerReload(originalTab, epoch) {
+
+    const config = latestState.configuration;
+    if (typeof chrome.tabs.reload !== 'function' || !latestState.controllable || !config ||
+        typeof config.effectiveId !== 'string' || !Number.isSafeInteger(config.savedRevision)) return;
+    const target = {tab: originalTab, savedRevision: config.savedRevision,
+      effectiveId: config.effectiveId};
+    if (!reloadMatchesConfiguration(target, config) || epoch !== tabEpoch) return;
+    const tab = await getActiveTab().catch(() => null);
+    if (epoch === tabEpoch && sameReloadTab(originalTab, tab)) reloadTarget = target;
+
+  }
+
+  async function reloadOriginalTab() {
+
+    const target = reloadTarget;
+    if (!target || busyOperation || isSiteDraftDirty(latestState)) return;
+    const epoch = tabEpoch;
+    clearReload();
+    try {
+      const configuration = await rpc.callBackground('getConfigurationStatus');
+      if (!reloadMatchesConfiguration(target, configuration)) return;
+      const tab = await getActiveTab();
+      if (epoch === tabEpoch && !busyOperation && !isSiteDraftDirty(latestState) &&
+          sameReloadTab(target.tab, tab)) {
+        chrome.tabs.reload(tab.id, () => {
+          // A tab may close while Chromium dispatches the requested reload.
+          if (chrome.runtime.lastError) return;
+        });
+      }
+    } catch (_error) {
+      // A stale or inaccessible tab cannot be reloaded safely.
+    }
 
   }
 
@@ -263,13 +363,24 @@
 
   }
 
+  function sourceTarget(state) {
+
+    const data = state.routingData;
+    return data ? JSON.stringify([state.sourceId || data.source, data.active]) : '';
+
+  }
+
   function renderPopup(state) {
 
+    if (routingUpdateResult && routingUpdateResult.target !== sourceTarget(state)) {
+      routingUpdateResult = null;
+    }
     const focused = document.activeElement;
     const displaced = focused && root.contains && root.contains(focused);
     if (displaced && !requestedFocus) requestedFocus = focused.dataset.focusKey || '';
     if (state.savedRoute || state.siteRule && state.siteRule.overlap) draft = createDraft(state);
     clear(root);
+    reloadButton = null;
     root.setAttribute('aria-busy', isOperationBusy(state) ? 'true' : 'false');
     document.title = t('popupTitle');
     const presentation = getGlobalPresentation(state, lastOperation);
@@ -357,8 +468,64 @@
     }
 
     renderOperationMessage(card, operation);
-    if (site) renderSiteCard(card, state);
+    if (site) {
+      const rulesShown = renderSiteCard(card, state);
+      renderRouteExplanation(card, state, rulesShown);
+    }
     renderGlobalActions(card, state, presentation, operation);
+    if (reloadTarget && !isOperationBusy(state) && !isSiteDraftDirty(state) &&
+        reloadMatchesConfiguration(reloadTarget, state.configuration) &&
+        sameReloadTab(reloadTarget.tab, resourceTab)) {
+      const actions = append(card, 'div', 'global-actions');
+      reloadButton = appendButton(actions, t('popupReloadTab'), 'ui-button quiet');
+      reloadButton.dataset.focusKey = 'reload-tab';
+      reloadButton.onclick = reloadOriginalTab;
+    }
+
+  }
+
+  function renderRouteExplanation(parent, state, rulesShown) {
+
+    if (!state.controllable || !state.configuration || !state.configuration.active) return;
+    const rule = state.siteRule;
+    const automatic = state.mode === 'auto';
+    if (!automatic && (!rule || !rule.pattern || !['direct', 'proxy'].includes(state.mode))) return;
+    const details = append(parent, 'details', 'popup-route-explanation');
+    details.dataset.area = 'route-explanation';
+    details.open = routeExplanationOpen;
+    details.ontoggle = () => {
+      routeExplanationOpen = details.open;
+    };
+    const summary = appendText(details, 'summary', t('popupWhyRoute'));
+    summary.dataset.focusKey = 'route-explanation';
+    const profile = window.rucbRoutingDataStatus.profileLabel(
+        t, state.effectiveProfileName, state.effectiveAssignment,
+    );
+    if (typeof profile === 'string' && profile && profile.length <= 80) {
+      appendText(details, 'p', t('popupWhyProfile', [profile]));
+      const origin = window.rucbRoutingDataStatus.assignmentText(t, state.effectiveAssignment);
+      if (origin) appendText(details, 'p', origin);
+    }
+    const fromList = automatic && Boolean(profile);
+    const failed = state.profileFailure && profile;
+    if (failed) {
+      const warning = appendText(parent, 'p', t('profileConnectionFailed',
+          [profile]), 'status-message error');
+      warning.setAttribute('role', 'alert');
+    }
+    appendText(details, 'p', automatic ? t(fromList ? 'popupWhyList' : 'popupWhyAutomatic') :
+      t(state.mode === 'direct' ? 'popupWhyDirect' : 'popupWhyProxy', [rule.pattern]));
+    if (!automatic) {
+      const scope = rule.pattern === '*' ? 'popupWhyRuleGlobal' :
+        rule.scope === 'domain' ? 'popupWhyRuleDomain' : 'popupWhyRuleHost';
+      appendText(details, 'p', t(scope));
+    }
+    appendText(details, 'p', t('popupWhyConfigured'));
+    const showSource = automatic && !fromList;
+    if (failed && rulesShown) return;
+    appendOptionsLink(failed ? parent : details,
+        t(showSource ? 'optionsNavRoutingSources' : 'optionsNavSiteRules'),
+        showSource ? 'routing-sources' : 'site-rules', failed ? 'settings-link profile-recovery' : '');
 
   }
 
@@ -545,8 +712,20 @@
       if (state.savedRoute) {
         const {mode, pattern} = state.savedRoute;
         const label = t(`popup${mode[0].toUpperCase()}${mode.slice(1)}Mode`);
-        appendText(card, 'p', t('popupSavedMatch', [mode === 'auto' ? label : label + ' · ' + pattern]),
-            'status-message warning');
+        const sameRule = mode === state.mode && pattern === state.siteRule.pattern;
+        if (!sameRule) {
+          appendText(card, 'p', t('popupSavedMatch', [mode === 'auto' ? label : label + ' · ' + pattern]),
+              'status-message warning');
+        }
+        if (state.savedProfileName) {
+          const data = window.rucbRoutingDataStatus;
+          const origin = data.assignmentText(t, state.savedAssignment);
+          const profile = data.profileLabel(t, state.savedProfileName, state.savedAssignment);
+          appendText(card, 'p', [t('popupProfilePending', [profile]), origin]
+              .filter(Boolean).join(' '), 'status-message warning');
+        } else if (state.profileRemoved && state.effectiveProfileName) {
+          appendText(card, 'p', t('popupProfileRemoved'), 'status-message warning');
+        }
       }
       if (globalRule) appendText(card, 'p', t('popupGlobalRule'), 'status-message warning');
       if (state.siteRule.legacy && !review) {
@@ -563,6 +742,7 @@
     legend.id = 'popup-site-mode-legend';
     const modes = append(fieldset, 'div', 'route-segments');
     const ifDisabled = review || isOperationBusy(state) || isExternallyControlled(state);
+    const changed = isSiteDraftDirty(state) && !isOperationBusy(state);
     [
       ['auto', t('popupAutoMode')],
       ['proxy', t('popupProxyMode')],
@@ -577,6 +757,7 @@
       input.disabled = ifDisabled;
       input.setAttribute('aria-describedby', [
         'popup-route-description',
+        ...(changed ? ['popup-site-pending-status'] : []),
         ...(ifDisabled ? ['popup-global-description'] : []),
       ].join(' '));
       input.onchange = () => {
@@ -594,6 +775,7 @@
       input.dataset.focusKey = `mode-${mode}`;
     });
 
+    if (changed) renderSiteSelection(card, state);
     const description = appendText(
         card,
         'p',
@@ -602,7 +784,10 @@
         'route-description',
     );
     description.id = 'popup-route-description';
-    if (review) description.className = 'ui-sr-only';
+    if (review || changed && draft.siteMode !== 'auto' &&
+        state.configuration && state.configuration.pending) {
+      description.className = 'ui-sr-only';
+    }
 
     if (draft.siteMode === 'proxy' && getDraftProxyMethodCount(state) === 0) {
       const sourceProxy = state.routingData && state.routingData.source === 'antizapret' &&
@@ -627,7 +812,8 @@
       renderScopeControl(card, state, ifDisabled);
     }
 
-    renderPendingSiteChange(card, state, ifDisabled);
+    if (changed) renderPendingSiteChange(card, state, ifDisabled);
+    return review || state.siteRule.legacy;
 
   }
 
@@ -635,6 +821,8 @@
 
     const patterns = state.sitePatterns || {};
     const scopeHelpId = 'popup-scope-help';
+    const scopeHelp = !patterns.wildcardAvailable ? 'popupHostScopeOnly' :
+      draft.siteScope === 'domain' ? 'popupDomainScopeSafeHelp' : null;
     const details = append(parent, 'details', 'scope-disclosure');
     details.open = scopeOpen;
     const selectedScope = draft.siteScope === 'host' ?
@@ -670,7 +858,7 @@
       if (ifDisabled) {
         descriptions.push('popup-global-description');
       }
-      if (value === 'domain' && !patterns.wildcardAvailable) {
+      if (value === 'domain' && scopeHelp) {
         descriptions.push(scopeHelpId);
       }
       if (descriptions.length) {
@@ -693,47 +881,36 @@
         t('popupRulePreview', [getDraftPattern(state)]),
         'pattern-detail',
     );
-    if (!patterns.wildcardAvailable) {
-      const help = appendText(
-          fieldset,
-          'p',
-          t('popupHostScopeOnly'),
-          'helper-text',
-      );
-      help.id = scopeHelpId;
-    } else {
-      const help = appendText(
-          fieldset,
-          'p',
-          t('popupDomainScopeSafeHelp'),
-          'helper-text',
-      );
-      help.id = scopeHelpId;
+    if (scopeHelp) {
+      appendText(fieldset, 'p', t(scopeHelp), 'helper-text').id = scopeHelpId;
     }
 
   }
 
-  function renderPendingSiteChange(parent, state, ifDisabled) {
+  function renderSiteSelection(parent, state) {
 
-    if (!isSiteDraftDirty(state) || isOperationBusy(state)) {
-      return;
-    }
-    const pending = append(parent, 'div', 'site-pending');
     const active = state.configuration ? state.configuration.active : controlsPac(state);
     const uncertain = isExternallyControlled(state) ||
       Boolean(state.configuration && state.configuration.blocked);
     const selectedMode = t(`popup${draft.siteMode[0].toUpperCase()}${draft.siteMode.slice(1)}Mode`);
     const status = appendText(
-        pending,
+        parent,
         'span',
         state.mode === draft.siteMode ? t('popupScopeNotApplied') :
           uncertain ? t('popupDraftSelection', [selectedMode]) :
             t(active ? 'unifiedTransition' : 'unifiedOfflineTransition', [
               t(`popup${state.mode[0].toUpperCase()}${state.mode.slice(1)}Mode`), selectedMode,
             ]),
-        'ui-pill warning',
+        'site-change',
     );
     status.id = 'popup-site-pending-status';
+
+  }
+
+  function renderPendingSiteChange(parent, state, ifDisabled) {
+
+    const pending = append(parent, 'div', 'site-pending');
+    const active = state.configuration ? state.configuration.active : controlsPac(state);
     renderPendingWarning(pending, state);
     const current = state.siteRule;
     let confirmation;
@@ -754,7 +931,7 @@
     }
     const applyButton = appendButton(
         pending,
-        t(state.configuration && state.configuration.pending ? 'unifiedApplyAll' :
+        t(state.configuration && state.configuration.pending ? 'popupApplyTogether' :
           active ? 'unifiedApply' : 'unifiedApplyOn'),
         'ui-button primary compact-action',
     );
@@ -781,11 +958,14 @@
   function renderPendingWarning(parent, state) {
 
     if (!state.configuration || !state.configuration.pending) return;
+    const dirty = !state.savedRoute && isSiteDraftDirty(state);
     if (!state.savedRoute) {
-      appendText(parent, 'p', t(isSiteDraftDirty(state) ? 'unifiedPopupPending' : 'popupPendingOnly'),
-          'status-message warning pending-note');
+      appendText(parent, 'p', t(dirty ? 'unifiedPopupPending' : 'popupPendingOnly'),
+          'status-message warning pending-note').id = 'popup-review-note';
     }
-    appendOptionsLink(parent, t('unifiedReview'), '', 'ui-button primary');
+    const review = appendOptionsLink(parent, t(dirty ? 'popupReviewSaved' : 'unifiedReview'),
+        dirty ? 'overview' : '', 'ui-button primary');
+    if (!state.savedRoute) review.setAttribute('aria-describedby', 'popup-review-note');
 
   }
 
@@ -836,7 +1016,7 @@
     const routing = append(content, 'div', 'routing-details');
     window.rucbRoutingDataStatus.render(routing, {
       status: state.routingData ? window.rucbRoutingDataStatus.validate(state.routingData) : null,
-      pending: isOperationBusy(state), result: routingUpdateResult,
+      pending: isOperationBusy(state), result: routingUpdateResult && routingUpdateResult.status,
       translate: t, onCheck: refreshRoutingData,
     });
     const resources = appendButton(tools, t('resourcesTitle'), 'resource-action');
@@ -1182,7 +1362,7 @@
       return t('popupCustomProviderLabel', [provider.label || provider.key]);
     }
     if (provider.key === 'onlyOwnSites') {
-      return t('providerOnlyOwnSitesLabel');
+      return t('setupTaskManual');
     }
     if (provider.key === 'antizapret-local') return t('optionsLocalAntizapretTitle');
     return provider.label || provider.key;
@@ -1236,6 +1416,9 @@
     if (busyOperation) {
       return;
     }
+    invalidateReload();
+    const epoch = tabEpoch;
+    const originalTab = resourceTab;
     busyOperation = operation;
     lastOperation = null;
     renderPopup(latestState);
@@ -1257,6 +1440,7 @@
       if (result.ok !== false) {
         scopeOpen = false;
         draft = createDraft(latestState);
+        if (result.ok === true && result.popupState) await offerReload(originalTab, epoch);
       }
     } catch (err) {
       lastOperation = createOperationError(operation, err);
@@ -1277,20 +1461,27 @@
         !latestState.routingData.canCheck) return;
     busyOperation = 'updatePac';
     routingUpdateResult = null;
+    const expectedSourceId = latestState.sourceId;
+    const target = sourceTarget(latestState);
+    let status = 'FAILED';
     renderPopup(latestState);
     try {
-      const result = await rpc.callBackground('refreshRoutingData');
-      routingUpdateResult = result && window.rucbRoutingDataStatus.RESULTS.includes(result.status) ?
-        result.status : 'FAILED';
+      const params = expectedSourceId ? {expectedSourceId} : {};
+      const result = await rpc.callBackground('refreshRoutingData', params);
+      if (result && window.rucbRoutingDataStatus.RESULTS.includes(result.status)) {
+        status = result.status;
+      }
     } catch (_error) {
-      routingUpdateResult = 'FAILED';
-    } finally {
-      // Preserve a local site-rule draft while reading the updated metadata.
-      await loadPopup(true);
-      busyOperation = '';
-      requestedFocus = 'routing-data-check';
-      renderPopup(latestState);
+      // Preserve only a safe failure category.
     }
+    // A failed readback has its own Retry control. Never repaint the old state over it.
+    const confirmed = await loadPopup(true);
+    busyOperation = '';
+    if (!confirmed) return;
+    const current = sourceTarget(latestState);
+    routingUpdateResult = {target: current, status: target === current ? status : 'CHANGED'};
+    requestedFocus = 'routing-data-check';
+    renderPopup(latestState);
 
   }
 
@@ -1299,6 +1490,7 @@
     if (busyOperation) {
       return;
     }
+    invalidateReload();
     busyOperation = 'clear';
     lastOperation = null;
     renderPopup(latestState);

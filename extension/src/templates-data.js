@@ -1,8 +1,8 @@
 'use strict';
 
 const release = Object.freeze({
-  version: '1.3.1',
-  storeVersion: '1.3.1',
+  version: '1.4.0',
+  storeVersion: '1.4.0',
 });
 
 exports.contexts = Object.freeze({

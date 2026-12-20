@@ -12,6 +12,8 @@
   let queue = Promise.resolve();
   let verifiedPac = null;
   let bindingFailure = false;
+  let credentialFree = false;
+  const policyProofs = new Map();
 
   function clone(value) {
 
@@ -93,12 +95,12 @@
 
   function configuration(state) {
 
-    return clone({
+    return {
       currentPacProviderKey: state.currentPacProviderKey,
       customPacProviders: state.customPacProviders,
       pacMods: state.pacMods,
       proxyAuth: {enabled: state.proxyAuth.enabled},
-    });
+    };
 
   }
 
@@ -132,13 +134,32 @@
 
   }
 
-  async function matchesBrowser(record, details) {
+  async function matchesRulePolicy(record, refreshProof = false) {
+
+    const mods = record.config.pacMods;
+    const hasPolicy = mods && Object.prototype.hasOwnProperty.call(mods, 'rulePolicy');
+    if (!hasPolicy) return record.rulePolicyVersion === undefined;
+    if (record.rulePolicyVersion !== 1) return false;
+    const digest = record.cookedPacCache.pacModsSha256;
+    const cached = policyProofs.get(record.id);
+    if (!refreshProof && cached && cached.digest === digest) return cached.matches;
+    const matches = await mv3PacCook.hashPacMods(mods)
+        .then((value) => value === digest, () => false);
+    policyProofs.delete(record.id);
+    policyProofs.set(record.id, {digest, matches});
+    if (policyProofs.size > MAX_GENERATIONS) policyProofs.delete(policyProofs.keys().next().value);
+    return matches;
+
+  }
+
+  async function matchesBrowser(record, details, refreshProof = false) {
 
     if (!record || details.levelOfControl !== 'controlled_by_this_extension' ||
         !details.value || details.value.mode !== 'pac_script') return false;
     const pac = details.value.pacScript || {};
     return typeof pac.data === 'string' && !pac.url && pac.mandatory !== true &&
-      await pacHash(pac.data) === record.cookedPacCache.cookedPacSha256;
+      await pacHash(pac.data) === record.cookedPacCache.cookedPacSha256 &&
+      await matchesRulePolicy(record, refreshProof);
 
   }
 
@@ -165,9 +186,11 @@
 
   }
 
-  async function write(store) {
+  async function write(store, stage = 'recovery') {
 
-    await mv3Storage.set({[STORAGE_KEY]: store});
+    // The generation queue owns all journal writes. Invalidate even on failure.
+    credentialFree = false;
+    await mv3Storage.set({[STORAGE_KEY]: store}, {stage, preflight: stage === 'prepare'});
 
   }
 
@@ -184,11 +207,11 @@
     });
     if (!artifact || !artifact.cookedPacData ||
         await pacHash(artifact.cookedPacData) !== cache.cookedPacSha256) throw failure();
-    return {
+    return Object.assign({
       id: crypto.randomUUID(), savedRevision: state.savedRevision,
-      config: configuration(state), pacCache: clone(state.pacCache),
+      config: clone(configuration(state)), pacCache: clone(state.pacCache),
       cookedPacCache: clone(cache),
-    };
+    }, state.pacMods.rulePolicy ? {rulePolicyVersion: 1} : {});
 
   }
 
@@ -205,6 +228,7 @@
         return null;
       }
       const details = await mv3ProxySettings.getProxySettings();
+      const mustPublish = !store || Boolean(store.transaction);
       if (!store) {
         // Legacy PAC provenance cannot prove a password: passwords never enter PAC.
         if (state.proxyApply.status !== 'applied' ||
@@ -226,8 +250,8 @@
         const tx = store.transaction;
         const old = recordFor(store, tx.previousId);
         const candidate = recordFor(store, tx.candidateId);
-        const oldMatches = await matchesBrowser(old, details);
-        const newMatches = await matchesBrowser(candidate, details);
+        const oldMatches = await matchesBrowser(old, details, true);
+        const newMatches = await matchesBrowser(candidate, details, true);
         if (tx.previousId === tx.candidateId && oldMatches) store.effectiveId = tx.previousId;
         else if (tx.phase === 'prepared' && oldMatches) store.effectiveId = tx.previousId;
         else if (tx.phase === 'switching' && newMatches && !oldMatches) store.effectiveId = tx.candidateId;
@@ -235,9 +259,13 @@
         else return null; // Identical PAC + interrupted credential promotion is ambiguous.
         store.transaction = null;
       }
-      await write(await collect(store));
+      // A settled, already published inline generation needs only a fresh
+      // ownership proof. Adoption and transaction resolution remain durable.
+      const count = store.records.length;
+      await collect(store);
+      if (mustPublish || store.records.length !== count) await write(store);
       const record = recordFor(store);
-      return !store.blocked && await matchesBrowser(record, details) ? clone(record) : null;
+      return !store.blocked && await matchesBrowser(record, details, true) ? clone(record) : null;
     });
 
   }
@@ -276,10 +304,12 @@
 
     return enqueue(async () => {
       const store = await read();
-      if (!store || store.transaction || store.blocked) return null;
+      // Preparing the candidate cannot change the native proxy. A failed
+      // journal cleanup can leave this phase persisted with the old PAC live.
+      if (!store || store.blocked || store.transaction && store.transaction.phase === 'switching') return null;
       const record = recordFor(store);
       const details = await mv3ProxySettings.getProxySettings();
-      return project(await matchesBrowser(record, details) ? record : null, details);
+      return project(await matchesBrowser(record, details, true) ? record : null, details);
     });
 
   }
@@ -287,6 +317,12 @@
   function current() {
 
     return readLive(clone);
+
+  }
+
+  function currentId() {
+
+    return readLive((record) => record && record.id);
 
   }
 
@@ -349,7 +385,7 @@
         store.records.push(candidate);
       }
       store.transaction = {previousId: store.effectiveId, candidateId: candidate.id, phase: 'prepared'};
-      await write(store);
+      await write(store, 'prepare');
       return clone(candidate);
     });
 
@@ -368,7 +404,7 @@
           !(restore && details.levelOfControl === 'controllable_by_this_extension') &&
           !(refreshId === null && details.levelOfControl === 'controllable_by_this_extension')) throw failure();
       store.transaction.phase = 'switching';
-      await write(store);
+      await write(store, 'prepare');
     });
 
   }
@@ -428,14 +464,22 @@
       if (bindingFailure || bindings.saturated || bindings.entries.length >= MAX_REQUESTS) {
         bindings.saturated = true;
       } else {
-        const store = await read();
-        const record = recordFor(store);
-        const canAuthenticate = record &&
-          mv3ProxyAuth.buildProxyAuthConfig(record.config).credentialCount > 0;
-        const valid = canAuthenticate && store && !store.blocked &&
-          (!store.transaction || store.transaction.phase !== 'switching') &&
-          await matchesBrowser(record, await mv3ProxySettings.getProxySettings());
-        bindings.entries.push({requestId, generationId: valid ? record.id : null});
+        // A negative hint can only produce a null binding. Never cache an
+        // authorization, address, password or generation identifier here.
+        let generationId = null;
+        if (!credentialFree) {
+          const store = await read();
+          const record = recordFor(store);
+          if (record && !store.blocked) {
+            const count = mv3ProxyAuth.buildProxyAuthConfig(record.config).credentialCount;
+            credentialFree = count === 0 && !store.transaction;
+            if (count > 0 && (!store.transaction || store.transaction.phase !== 'switching') &&
+                await matchesBrowser(record, await mv3ProxySettings.getProxySettings())) {
+              generationId = record.id;
+            }
+          }
+        }
+        bindings.entries.push({requestId, generationId});
       }
       await session('set', {[SESSION_KEY]: bindings});
     } catch (_bindingError) {
@@ -472,6 +516,7 @@
       const record = bound && recordFor(store, bound.generationId);
       if (!record || store.blocked || !await matchesBrowser(recordFor(store), await mv3ProxySettings.getProxySettings())) throw failure('AUTH_GENERATION_UNPROVEN');
       // Only the endpoint is available from Chrome; never guess a generation from it.
+      if (!await matchesRulePolicy(record)) throw failure('AUTH_GENERATION_UNPROVEN');
       const config = mv3ProxyAuth.buildProxyAuthConfig(record.config);
       const challenger = details.challenger || {};
       const host = String(challenger.host || '').trim().replace(/^\[|\]$/g, '').toLowerCase();
@@ -547,7 +592,7 @@
   exports.mv3Effective = Object.freeze({
     STORAGE_KEY, SESSION_KEY, MAX_REQUESTS, MAX_GENERATIONS,
     abortPrepared, authState, beginSwitch, bindRequest, collectArtifacts, commit, completeClear,
-    confirmControl, current, getBindingStatus,
+    confirmControl, current, currentId, getBindingStatus,
     hasHistory, isInactiveApplyState, overlay, prepare, protectsArtifact, recover, releaseRequest,
     retained, sameSaved, sameValue,
   });
