@@ -4,7 +4,7 @@ Use the [current channel record](README.md#current-channel-status) for public
 availability and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md)
 for verification. The copy below is a working template for the
 [existing listing](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph).
-The 1.4.0 draft below needs a package and live form comparison before submission.
+The copy below is for 1.4.0. Check the current store version before citing it as live.
 
 ## Published name
 

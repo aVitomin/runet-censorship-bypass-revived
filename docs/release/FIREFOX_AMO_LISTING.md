@@ -3,7 +3,7 @@
 Use the [current channel record](README.md#current-channel-status) for public
 availability and the [submission checklist](STORE_PUBLICATION_CHECKLIST.md)
 for verification. Compare the copy below with the [existing listing](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/)
-in both languages before submitting this 1.4.0 draft.
+in both languages before changing the published listing.
 
 ## Listing fields
 
