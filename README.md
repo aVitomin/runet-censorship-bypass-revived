@@ -8,10 +8,10 @@
 
 | Браузер | Из магазина | Вручную с GitHub |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-chromium-1.4.0-58742ad.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.4.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-chromium-1.4.0-58742ad.zip) |
 | Firefox для компьютера | [Firefox Add-ons · 1.4.0](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) | [Подписанный Firefox XPI · 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-firefox-1.4.0-signed.xpi) |
 
-В Chrome Web Store версия 1.4.0 проходит проверку. Удалять расширение не нужно. Если автообновления включены, браузер получит новую версию, когда она станет доступна. Распакованную сборку Chromium обновляйте вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.0).
+Если автообновления разрешены, браузер сам обновит RCB из магазина. Переустанавливать расширение не нужно. Распакованную сборку Chromium обновляйте вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.0).
 
 По требованиям к API расширению нужен Chromium 108 или Firefox 140 и новее. Точные минимальные версии отдельно не запускали. [Требования и проверенные версии](docs/development/BROWSER_COMPATIBILITY.md).
 
@@ -71,10 +71,10 @@
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.3.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-chromium-1.4.0-58742ad.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.4.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-chromium-1.4.0-58742ad.zip) |
 | Desktop Firefox | [Firefox Add-ons · 1.4.0](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-firefox-1.4.0-signed.xpi) |
 
-Version 1.4.0 is under review in the Chrome Web Store. Keep your store installation. With automatic updates enabled, your browser will install the new version when it becomes available. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
+With automatic updates enabled, your browser updates the store version of RCB without a reinstall. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
 
 1. Install the extension and pin its icon. In Firefox, [allow it to run in private windows](SUPPORT.md#firefox-private-windows-en) so it can control the browser-wide proxy setting.
 2. Open **Settings → Overview** and [choose a source](docs/user/GUIDE.md#english-summary). In Chromium, online **Antizapret** can supply proxies for listed sites in **Auto**. Explicit **Proxy** rules, Antifilter in either browser and Antizapret in Firefox need a connection you configure. You can use a proxy server or a compatible local app.
