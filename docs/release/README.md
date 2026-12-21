@@ -6,7 +6,7 @@
 
 - [GitHub release](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.0) provides both installable files for 1.4.0. The Chromium ZIP requires manual updates. [Release announcement](https://github.com/aVitomin/runet-censorship-bypass-revived/issues/105#issuecomment-7890896179).
 - [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers 1.4.0 for desktop Firefox, Mozilla file **5438479**.
-- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) still offers 1.3.1. Version 1.4.0 is under review. See [channel metadata](../release-current.json) for the observation date.
+- [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) offers 1.4.0. See [channel metadata](../release-current.json) for the observation date.
 
 ## Build and verification
 
@@ -24,7 +24,7 @@ The tag points to `58742adacca32a3f4ce0a90ef67d5ddc985a80fd`. Both public downlo
 
 - **Chromium.** The Chrome Stable smoke test passed on 158.0.8127.88 in CI. In a separate Windows profile, Chrome 159.0.8154.110 loaded the unpacked 1.4.0 package with routing off. The panel and setup were usable without applying a source.
 - **Firefox.** With signature checks enabled, Firefox 159.0.1 installed the signed 1.4.0 update over 1.3.1 in the same Windows profile. The active proxy and a pending Direct rule survived both the update and a restart without another install. Six local requests confirmed that Direct took effect only after Apply. This test did not measure automatic delivery time.
-- **Google delivery.** The current 1.3.1 CRX passed the production store and extension identity checks. All 90 files outside its manifest matched the 1.3.1 ZIP. This check covers the version still available from Google.
+- **Google delivery.** We verified the Chrome Web Store signature and extension ID on the 1.4.0 CRX. All 97 files outside the manifest matched the submitted ZIP byte for byte. Google added its update URL to the manifest and included store verification metadata. The unpacked store files passed 17 local routing checks in an isolated Chrome profile. We did not measure automatic update timing.
 - **Desktop scope.** Both browsers passed list editing, conflict navigation, removal confirmation and undo checks in isolated profiles. The tests used synthetic domains and local endpoints. Mozilla validation reported no errors and one Android compatibility warning. See [compatibility and limits](../development/BROWSER_COMPATIBILITY.md).
 
 ## Maintainer links
