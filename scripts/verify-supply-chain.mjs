@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TOOLING_ROOT } from './repository-paths.mjs';
+import { verifyEstablishedPatch } from './verify-supply-chain-patch.mjs';
 
 const FALLBACK_HOURS = 168;
 export const MIN_VERSION_AGE_MS = FALLBACK_HOURS * 60 * 60 * 1000;
@@ -327,8 +328,7 @@ export function changedLockedSelections(currentLockfile, baseLockfile) {
     || left.version.localeCompare(right.version));
 }
 
-async function registryPublicationTime(name, version) {
-  const endpoint = `https://registry.npmjs.org/${encodeURIComponent(name)}`;
+async function registryJson(endpoint) {
   let response;
   try {
     response = await fetch(endpoint, {
@@ -345,14 +345,14 @@ async function registryPublicationTime(name, version) {
   if (!response.ok) {
     throw new Error(`registry request failed (HTTP ${response.status})`);
   }
-  let packument;
   try {
-    packument = await response.json();
+    return await response.json();
   } catch {
     throw new Error('registry returned malformed JSON');
   }
-  return packument?.time?.[version];
 }
+
+const registryPackage = name => registryJson(`https://registry.npmjs.org/${encodeURIComponent(name)}`);
 
 // This record preserves a maintainer's exact-version review. It is not an
 // automatic reputation score or proof that the recorded review was sufficient.
@@ -390,7 +390,8 @@ export function validateDependencyReviews(document, lockfile, now = Date.now()) 
 
 export async function verifyPublicationAges(selections, {
   reviewTime = new Date(),
-  getPublicationTime = registryPublicationTime,
+  getPublicationTime = async (name, version) => (await registryPackage(name))?.time?.[version],
+  checkPatch = async () => false,
   reviewedVersions = new Map(),
 } = {}) {
   const reviewTimestamp = reviewTime instanceof Date
@@ -428,7 +429,15 @@ export async function verifyPublicationAges(selections, {
       errors.push(`${key}: review predates publication or is later than the verification time`);
       continue;
     }
+    let verifiedPatch = false;
     if (!reviewed && ageMilliseconds < MIN_VERSION_AGE_MS) {
+      try {
+        verifiedPatch = await checkPatch(selection) === true;
+      } catch {
+        errors.push(`${key}: could not validate the patch's provenance`);
+      }
+    }
+    if (!reviewed && !verifiedPatch && ageMilliseconds < MIN_VERSION_AGE_MS) {
       const eligible = new Date(publicationTimestamp + MIN_VERSION_AGE_MS).toISOString();
       const hours = Math.floor(ageMilliseconds / (60 * 60 * 1000));
       errors.push(`${key}: ${hours}h since publication. Record a verified exact-version review in ${DEPENDENCY_REVIEWS_PATH} ` +
@@ -440,6 +449,7 @@ export async function verifyPublicationAges(selections, {
       publicationTime: publicationValue,
       ageHours: Math.floor(ageMilliseconds / (60 * 60 * 1000)),
       reviewed,
+      verifiedPatch,
     });
   }
 
@@ -591,9 +601,18 @@ async function main() {
     if (changedSelections.length === 0) {
       console.log('Dependency age verification passed: no newly selected locked releases; registry was not queried.');
     } else {
-      const ages = await verifyPublicationAges(changedSelections, {reviewedVersions});
+      const metadata = new Map();
+      const ages = await verifyPublicationAges(changedSelections, {
+        reviewedVersions,
+        async getPublicationTime(name, version) {
+          if (!metadata.has(name)) metadata.set(name, await registryPackage(name));
+          return metadata.get(name)?.time?.[version];
+        },
+        checkPatch: selection => verifyEstablishedPatch(base.lockfile, authoritative.lockfile,
+          selection, metadata.get(selection.name), registryJson),
+      });
       for (const item of ages) {
-        const pathTaken = item.reviewed ? 'exact review' : 'age fallback';
+        const pathTaken = item.reviewed ? 'exact review' : item.verifiedPatch ? 'verified patch' : 'age fallback';
         console.log(`${item.name}@${item.version}: ${pathTaken} (${item.ageHours}h since publication).`);
       }
     }

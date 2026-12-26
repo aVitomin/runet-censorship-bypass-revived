@@ -22,10 +22,11 @@ alone does not authorize installation, an upgrade or publication.
   transitive/optional additions and removals. Reject unexplained git/file/URL
   sources, registry/ownership changes and integrity churn.
 - Apply the [review policy](../../../AGENTS.md#hard-supply-chain-invariants).
-  For early adoption record the exact archive review once. Check its source
-  commit, publication and review times and every affected lock slot. A matching
-  record permits immediate use in the reviewed scope. Reassess new advisories,
-  changed bytes, ownership or wider use.
+  Run the verifier against the actual base. An eligible verified patch needs
+  no manual record. Check both versions, source, signatures, publication
+  times and every affected slot. Review the code or data delta and test the
+  affected behavior before merging. For other selections use the fallback or
+  an authorized exact review. Never interpret elapsed time as approval.
 - For Actions, verify the full SHA against the official release and inspect the
   executable bundle/dependencies; minimize permissions and disable checkout
   credentials unless write access is required.

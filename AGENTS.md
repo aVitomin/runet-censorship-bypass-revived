@@ -89,18 +89,17 @@ transitive and optional packages, and overrides. New names, ownership changes
 and broader uses require a fresh review regardless of age. Build tools run
 in CI and can affect both packages.
 
-A satisfactory review of an established package's exact release permits
-immediate use. For early adoption, record the version, integrity and evidence
-once in [the review list](scripts/reviewed-dependencies.json). Reuse it for
-unchanged bytes in the same scope. A different version, source, digest or
-use requires a new decision. Remove retired entries from the active list.
-The record for a still-selected archive does not expire by age.
+An established stable patch can pass the [automated checks](docs/development/TESTING.md#dependency-review)
+without a new entry in the review list. Confirm the exact archive and behavior
+before merging, including the impact of data-only changes. CI requires the
+same dependency graph, publisher, source, verified workflow and install surface.
+Familiarity with a package alone grants no exception.
 
-The 168-hour fallback applies only to newly selected npm releases without
-matching review records. CI counts from registry publication. It does not
-delay Dependabot proposals, reviewed updates or unrelated work. A proposal,
-a passing time check or a complete record cannot replace human review. Stop
-on unresolved risk regardless of age.
+The 168-hour fallback runs from npm publication when neither an automated
+patch check nor a matching [exact review](scripts/reviewed-dependencies.json)
+applies. A previous version's review never transfers to another archive.
+New packages and uncertain changes require a separate assessment. Do not
+merge unresolved risks even after the time threshold. Require green CI.
 
 Verify registry/source identity, license, ownership, lifecycle scripts,
 integrity, and the complete lock delta before installation. Reject unexplained non-registry sources or integrity/ownership
