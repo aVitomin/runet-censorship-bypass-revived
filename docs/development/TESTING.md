@@ -92,13 +92,33 @@ Moving or deduplicating the same locked release requires no lookup. A source
 or integrity change for an existing release fails the gate before age review.
 The [review policy](../../AGENTS.md#hard-supply-chain-invariants) applies
 to every selection. On pull requests GitHub's automated dependency review
-runs before the supply-chain verifier. A matching exact-archive review
-allows immediate adoption. For other new selections the verifier reports
-the first eligible UTC time if the archive is still too young. Set
+runs before the supply-chain verifier. Set
 `SUPPLY_CHAIN_BASE_SHA` to the actual PR base to test a local delta.
 An unqualified local run checks static inputs only.
 
-For early adoption, add a review under schemaVersion 1 in the
+### Dependency review
+
+The verifier can accept a stable patch before 168 hours without a new review
+entry. It compares all installed slots and dependency roles with the base.
+Only forward patch moves within the same nonzero major and minor qualify.
+An exact pin or a range may follow a sibling patch with the same operator.
+No new or removed packages, new hooks, binary entry points or changed
+maintainers, publisher, repository or license qualify for this path.
+
+For each eligible unscoped top-level package, CI checks both npm releases
+against the lock and verifies both SLSA statements with the Sigstore library
+bundled with npm in the Node toolchain. The signed subject must match the
+package, version and SHA-512. Both builds must come from the same GitHub
+Actions workflow, ref and repository and identify a source commit. CI checks
+the archive digests and inspects manifests and implicit node-gyp hooks
+without extracting files or running package code. Missing tools or unverifiable evidence
+block this path. Installation still ignores scripts. Registry signature
+checks, vulnerability review and browser tests remain mandatory. Review the
+actual changes before merging, including effects on existing settings.
+
+Other unreviewed changes must wait 168 hours from publication. CI reports
+the first eligible UTC time. An authorized manual review can document an
+exact archive under schemaVersion 1 in the
 [review list](../../scripts/reviewed-dependencies.json) with exact name, version,
 integrity, source commit, review time, rationale and all required checks.
 Verify source and ownership, archive contents, code changes, license,
@@ -106,8 +126,8 @@ registry signatures, provenance, advisories and the complete lock delta.
 The verifier checks metadata and byte binding. It cannot authenticate the
 reviewer or judge whether the analysis was sufficient. Missing or future
 publication times still block CI. A matching record for a release still in
-the lockfile has no time-based expiry. Remove retired entries when updating
-the selection. Git retains their evidence.
+the lockfile has no time-based expiry. Retired entries cannot authorize
+another version. Prune obsolete entries when next maintaining the list.
 
 A package-root move requires reviewed tooling/CI/build updates. Base comparison
 recognizes only paired Git manifest/lock renames from one root with unchanged
