@@ -17,8 +17,162 @@ import {
   verifyPublicationAges,
   validateDependencyReviews,
 } from './verify-supply-chain.mjs';
+import {inspectPatchArchive, patchOnlyGraph, verifyEstablishedPatch} from './verify-supply-chain-patch.mjs';
+import {createHash} from 'node:crypto';
 
 const integrity = `sha512-${Buffer.from('fixture-integrity').toString('base64')}`;
+
+function signedPatch() {
+  const name = 'safe-package';
+  const selection = {name, version: '1.2.4'};
+  const versions = {};
+  const proofs = new Map();
+  const workflow = {repository: 'https://github.com/example/project',
+    path: '.github/workflows/release.yml', ref: 'refs/heads/main'};
+  function release(version) {
+    const bytes = Buffer.alloc(64, version === '1.2.3' ? 3 : 4);
+    const resolved = `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`;
+    const digest = 'sha512-' + bytes.toString('base64');
+    const lock = packageDocuments({directSpecifier: version, selectedVersion: version,
+      resolved, selectedIntegrity: digest}).lockfile;
+    const url = `https://registry.npmjs.org/-/npm/v1/attestations/${name}@${version}`;
+    versions[version] = {
+      name, version, license: 'MIT', maintainers: [{name: 'maintainer'}],
+      repository: {url: 'git+https://github.com/example/project.git'},
+      _npmUser: {name: 'GitHub Actions', trustedPublisher: {id: 'github'}},
+      dist: {integrity: digest, tarball: resolved, signatures: [{}], attestations: {url}},
+    };
+    proofs.set(url, {
+      _type: 'https://in-toto.io/Statement/v1',
+      predicateType: 'https://slsa.dev/provenance/v1',
+      subject: [{name: `pkg:npm/${name}@${version}`, digest: {sha512: bytes.toString('hex')}}],
+      predicate: {buildDefinition: {
+        buildType: 'https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1',
+        externalParameters: {workflow: {...workflow}},
+        resolvedDependencies: [{uri: 'git+' + workflow.repository + '@' + workflow.ref,
+          digest: {gitCommit: 'a'.repeat(40)}}],
+      }},
+    });
+    return lock;
+  }
+  const base = release('1.2.3');
+  const next = release(selection.version);
+  const read = async url => {
+    const proof = proofs.get(url);
+    const payload = Buffer.from(JSON.stringify(proof)).toString('base64');
+    return {attestations: [{predicateType: proof.predicateType, bundle: {dsseEnvelope: {payload}}}]};
+  };
+  const signatures = [];
+  const verify = async (bundle, identity) => signatures.push(identity);
+  return {base, next, selection, entry: versions[selection.version], signatures,
+    proof: [...proofs.values()][1], slot: next.packages['node_modules/safe-package'],
+    check: (checkSignature = verify) =>
+      verifyEstablishedPatch(base, next, selection, {versions}, read, checkSignature)};
+}
+
+test('young stable patch needs both signed workflows and no per-version review', async () => {
+  const fixture = signedPatch();
+  const result = await verifyPublicationAges([fixture.selection], {
+    getPublicationTime: async () => '2026-08-26T11:59:59Z',
+    reviewTime: new Date('2026-08-26T12:00:00Z'), checkPatch: () => fixture.check(),
+  });
+  assert.equal(result[0].verifiedPatch, true);
+  assert.equal(result[0].reviewed, false);
+  assert.deepEqual(fixture.signatures, Array(2).fill(
+    'https://github.com/example/project/.github/workflows/release.yml@refs/heads/main'));
+});
+
+test('rejects publisher, provenance, dependency and install surface drift', async () => {
+  for (const change of [
+    f => {f.entry.maintainers = [{name: 'other'}];},
+    f => {f.entry._npmUser.trustedPublisher.id = 'other';},
+    f => {f.entry.repository.url = 'git+https://github.com/example/other.git';},
+    f => {f.entry.license = 'unknown';},
+    f => {f.entry.scripts = {postinstall: 'changed'};},
+    f => {f.entry.bin = {extra: 'cli.js'};},
+    f => {f.entry.dependencies = {extra: '1.2.3'};},
+    f => {f.entry.dist.attestations.url = 'https://other.invalid/';},
+    f => {f.entry.dist.signatures = [];},
+    f => {f.entry.dist.integrity = 'sha512-different';},
+    f => {f.proof.subject[0].name = 'pkg:npm/different@1.2.4';},
+    f => {f.proof.subject[0].digest.sha512 = '0'.repeat(128);},
+    f => {f.proof.predicate.buildDefinition.externalParameters.workflow.repository += '-other';},
+    f => {f.proof.predicate.buildDefinition.externalParameters.workflow.path = '.github/workflows/other.yml';},
+    f => {f.proof.predicate.buildDefinition.resolvedDependencies = [];},
+    f => {f.proof.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = 'short';},
+    f => {
+      const build = f.proof.predicate.buildDefinition;
+      build.externalParameters.workflow.ref = 'refs/heads/other';
+      build.resolvedDependencies[0].uri = 'git+https://github.com/example/project@refs/heads/other';
+    },
+    f => {f.next.packages['node_modules/extra'] = f.slot;},
+    f => {f.slot.hasInstallScript = true;},
+    f => {f.slot.dev = true;},
+    f => {f.slot.dependencies = {extra: '^1.2.4'};},
+  ]) {
+    const fixture = signedPatch();
+    change(fixture);
+    assert.equal(await fixture.check(), false, String(change));
+  }
+});
+
+test('automated patch path rejects minor, major, pre-release, zero-major and backwards moves', () => {
+  for (const [a, b] of [['1.2.3', '1.3.0'], ['1.2.3', '2.2.4'], ['1.2.3', '1.2.4-rc.1'],
+    ['0.1.3', '0.1.4'], ['1.2.4', '1.2.3']]) {
+    const old = packageDocuments({directSpecifier: a, selectedVersion: a}).lockfile;
+    const next = packageDocuments({directSpecifier: b, selectedVersion: b}).lockfile;
+    assert.equal(Boolean(patchOnlyGraph(old, next)), false);
+  }
+});
+
+test('early archive inspection checks digest, implicit node-gyp and hidden install scripts', async () => {
+  const entry = {name: 'sample', version: '1.2.3', scripts: {}};
+  function archive(manifest, native = false) {
+    let bytes;
+    withFixture(undefined, root => {
+      const git = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', ...args], {cwd: root});
+      git('init', '-q');
+      writeJson(root, 'package/package.json', manifest);
+      if (native) writeJson(root, 'package/binding.gyp', {});
+      git('add', '--', 'package');
+      bytes = git('archive', '--format=tar', git('write-tree').toString().trim());
+    });
+    const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
+    return [{...entry, dist: {integrity}}, bytes];
+  }
+  const [metadata, bytes] = archive(entry);
+  assert.equal(await inspectPatchArchive(metadata, bytes), true);
+  assert.equal(await inspectPatchArchive(metadata, Buffer.from('other')), false);
+  assert.equal(await inspectPatchArchive(...archive(entry, true)), false);
+  assert.equal(await inspectPatchArchive(...archive({...entry, scripts: {install: 'unexpected'}})), false);
+});
+
+test('a sibling patch may advance its existing range without widening the operator', () => {
+  const {base, next} = signedPatch();
+  const key = 'node_modules/safe-package';
+  for (const lock of [base, next]) {
+    const parent = lock.packages[key];
+    lock.packages['node_modules/child'] = {...parent};
+    parent.dependencies = {child: '^' + parent.version};
+  }
+  assert.equal(patchOnlyGraph(base, next), true);
+  next.packages[key].dependencies.child = '~1.2.4';
+  assert.equal(patchOnlyGraph(base, next), false);
+  next.packages[key].dependencies.child = '^1.2.5';
+  assert.equal(patchOnlyGraph(base, next), false);
+});
+
+test('signature validation errors block early use and fallback age requires no provenance request', async () => {
+  const f = signedPatch();
+  const options = {reviewTime: new Date('2026-08-26T12:00:00Z'),
+    getPublicationTime: async () => '2026-08-26T11:00:00Z',
+    checkPatch: () => f.check(async () => {throw new Error('invalid signature');})};
+  await assert.rejects(verifyPublicationAges([f.selection], options), /could not validate.*provenance/u);
+  const [aged] = await verifyPublicationAges([f.selection], {
+    ...options, getPublicationTime: async () => '2026-08-19T12:00:00Z',
+  });
+  assert.equal(aged.verifiedPatch, false);
+});
 const retiredOptionsPackage =
   'extension/src/chromium-compat/pages/options';
 
