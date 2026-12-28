@@ -33,7 +33,7 @@
     "eslint-config-google": "0.14.0",
     "globals": "17.15.0",
     "gulp": "5.0.1",
-    "mocha": "11.8.0",
+    "mocha": "11.8.2",
     "puppeteer-core": "25.19.0"
   },
   "dependencies": {
