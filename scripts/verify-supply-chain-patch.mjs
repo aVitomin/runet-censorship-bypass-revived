@@ -113,33 +113,59 @@ async function provenance(entry, repository, read, verify) {
   return identity;
 }
 
-export async function verifyEstablishedPatch(base, next, selection, metadata, read, verify = verifyBundle) {
+export async function verifyEstablishedPatch(base, next, selection, metadata, read, verify = verifyBundle,
+  explain = () => {}) {
+  // Only report fixed labels. Never include a registry value, URL or publisher ID.
+  function reject(reason) {
+    explain(reason);
+    return false;
+  }
   const {name, version} = selection;
   // Ambiguous nested copies and scoped publication identities use the normal review path.
   const key = 'node_modules/' + name;
-  if (name.startsWith('@') || !base.packages[key] || next.packages[key]?.version !== version ||
-      Object.keys(next.packages).some(slot => slot.endsWith('/' + key)) || !patchOnlyGraph(base, next)) return false;
+  if (name.startsWith('@')) return reject('scoped package');
+  if (!base.packages[key] || next.packages[key]?.version !== version ||
+      Object.keys(next.packages).some(slot => slot.endsWith('/' + key))) {
+    return reject('no unique existing top-level lock entry');
+  }
   const prior = base.packages[key];
-  if (!patch(prior.version, version)) return false;
+  if (!patch(prior.version, version)) return reject('not a stable forward patch');
+  if (!patchOnlyGraph(base, next)) return reject('lock graph or dependency roles changed');
   const old = metadata.versions[prior.version];
   const current = metadata.versions[version];
   const repo = /^(?:git\+ssh:\/\/git@|(?:git\+)?https:\/\/)github\.com\/([\w.-]+\/[\w.-]+)\.git$/u.exec(old?.repository?.url);
-  if (!repo || !old.maintainers?.length || old._npmUser?.trustedPublisher?.id !== 'github' ||
-      !old.license || !current || current.deprecated) return false;
+  if (!repo || !old.maintainers?.length || !old.license || !current || current.deprecated) {
+    return reject('incomplete source metadata or deprecated release');
+  }
+  if (old._npmUser?.trustedPublisher?.id !== 'github') {
+    return reject('previous release lacks a GitHub trusted publisher');
+  }
   for (const field of ['maintainers', '_npmUser', 'repository', 'license', 'scripts', 'bin',
     'peerDependencies', 'optionalDependencies', 'bundleDependencies', 'bundledDependencies']) {
-    if (!equal(old[field], current[field])) return false;
+    if (!equal(old[field], current[field])) {
+      if (field === '_npmUser') {
+        return reject(old._npmUser.trustedPublisher.oidcConfigId !== current._npmUser?.trustedPublisher?.oidcConfigId
+          ? 'trusted publisher configuration ID changed' : 'npm publisher metadata changed');
+      }
+      return reject(`changed package metadata: ${field}`);
+    }
   }
   if (['preinstall', 'install', 'postinstall', 'prepare'].some(k => Object.hasOwn(current.scripts ?? {}, k))) {
-    return false;
+    return reject('install or prepare hook present');
   }
   for (const [entry, slot] of [[old, prior], [current, next.packages[key]]]) {
     if (entry.name !== name || entry.version !== slot.version || !entry.dist.signatures?.length ||
         entry.dist.integrity !== slot.integrity || entry.dist.tarball !== slot.resolved ||
         slot.resolved !== registry + name + '/-/' + name + '-' + slot.version + '.tgz' ||
-        !equal(entry.dependencies ?? {}, slot.dependencies ?? {})) return false;
+        !equal(entry.dependencies ?? {}, slot.dependencies ?? {})) {
+      return reject('missing registry signature or release metadata does not match the lock');
+    }
   }
   const repository = 'https://github.com/' + repo[1];
   const before = await provenance(old, repository, read, verify);
-  return Boolean(before) && before === await provenance(current, repository, read, verify);
+  if (!before) return reject('previous release lacks qualifying provenance');
+  const after = await provenance(current, repository, read, verify);
+  if (!after) return reject('new release lacks qualifying provenance');
+  if (before !== after) return reject('GitHub workflow identity changed');
+  return true;
 }
