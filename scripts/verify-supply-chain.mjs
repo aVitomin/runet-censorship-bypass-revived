@@ -430,17 +430,19 @@ export async function verifyPublicationAges(selections, {
       continue;
     }
     let verifiedPatch = false;
+    let reason = 'no matching automatic verification';
     if (!reviewed && ageMilliseconds < MIN_VERSION_AGE_MS) {
       try {
-        verifiedPatch = await checkPatch(selection) === true;
+        verifiedPatch = await checkPatch(selection, message => { reason = message; }) === true;
       } catch {
-        errors.push(`${key}: could not validate the patch's provenance`);
+        reason = "could not validate the patch's provenance or archive";
       }
     }
     if (!reviewed && !verifiedPatch && ageMilliseconds < MIN_VERSION_AGE_MS) {
       const eligible = new Date(publicationTimestamp + MIN_VERSION_AGE_MS).toISOString();
       const hours = Math.floor(ageMilliseconds / (60 * 60 * 1000));
-      errors.push(`${key}: ${hours}h since publication. Record a verified exact-version review in ${DEPENDENCY_REVIEWS_PATH} ` +
+      errors.push(`${key}: ${hours}h since publication. Early patch check: ${reason}. ` +
+        `Record a verified exact-version review in ${DEPENDENCY_REVIEWS_PATH} ` +
         `or retry at ${eligible} (${FALLBACK_HOURS} full hours)`);
       continue;
     }
@@ -608,8 +610,8 @@ async function main() {
           if (!metadata.has(name)) metadata.set(name, await registryPackage(name));
           return metadata.get(name)?.time?.[version];
         },
-        checkPatch: selection => verifyEstablishedPatch(base.lockfile, authoritative.lockfile,
-          selection, metadata.get(selection.name), registryJson),
+        checkPatch: (selection, explain) => verifyEstablishedPatch(base.lockfile, authoritative.lockfile,
+          selection, metadata.get(selection.name), registryJson, undefined, explain),
       });
       for (const item of ages) {
         const pathTaken = item.reviewed ? 'exact review' : item.verifiedPatch ? 'verified patch' : 'age fallback';

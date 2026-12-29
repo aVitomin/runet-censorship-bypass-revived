@@ -64,10 +64,10 @@ function signedPatch() {
   };
   const signatures = [];
   const verify = async (bundle, identity) => signatures.push(identity);
-  return {base, next, selection, entry: versions[selection.version], signatures,
+  return {base, next, selection, entry: versions[selection.version], prior: versions['1.2.3'], signatures,
     proof: [...proofs.values()][1], slot: next.packages['node_modules/safe-package'],
-    check: (checkSignature = verify) =>
-      verifyEstablishedPatch(base, next, selection, {versions}, read, checkSignature)};
+    check: (checkSignature = verify, explain) =>
+      verifyEstablishedPatch(base, next, selection, {versions}, read, checkSignature, explain)};
 }
 
 test('young stable patch needs both signed workflows and no per-version review', async () => {
@@ -160,6 +160,43 @@ test('a sibling patch may advance its existing range without widening the operat
   assert.equal(patchOnlyGraph(base, next), false);
   next.packages[key].dependencies.child = '^1.2.5';
   assert.equal(patchOnlyGraph(base, next), false);
+});
+
+test('explain the first failed patch check without printing private values or changing the deadline', async () => {
+  const noPublisher = signedPatch();
+  delete noPublisher.prior._npmUser.trustedPublisher;
+  const changedId = signedPatch();
+  changedId.prior._npmUser.trustedPublisher.oidcConfigId = 'private-old';
+  changedId.entry._npmUser.trustedPublisher.oidcConfigId = 'private-new';
+  const changedScripts = signedPatch();
+  changedScripts.entry.scripts = {test: 'private-script'};
+  const missingProof = signedPatch();
+  delete missingProof.entry.dist.attestations;
+  const changedGraph = signedPatch();
+  changedGraph.slot.dev = true;
+  const badSignature = signedPatch();
+  for (const [fixture, expected] of [
+    [noPublisher, 'previous release lacks a GitHub trusted publisher'],
+    [changedId, 'trusted publisher configuration ID changed'],
+    [changedScripts, 'changed package metadata: scripts'],
+    [missingProof, 'new release lacks qualifying provenance'],
+    [changedGraph, 'lock graph or dependency roles changed'],
+    [badSignature, "could not validate the patch's provenance or archive"],
+  ]) {
+    const verify = fixture === badSignature ? async () => { throw new Error('private-error'); } : undefined;
+    await assert.rejects(verifyPublicationAges([fixture.selection], {
+      reviewTime: new Date('2026-08-26T12:00:00Z'),
+      getPublicationTime: async () => '2026-08-26T11:00:00.123Z',
+      checkPatch: (_, explain) => fixture.check(verify, explain),
+    }), error => {
+      assert.ok(error instanceof SupplyChainVerificationError);
+      assert.equal(error.errors.length, 1);
+      assert.ok(error.message.includes('Early patch check: ' + expected + '.'));
+      assert.match(error.message, /retry at 2026-09-02T11:00:00\.123Z \(168 full hours\)/u);
+      assert.doesNotMatch(error.message, /private-/u);
+      return true;
+    });
+  }
 });
 
 test('signature validation errors block early use and fallback age requires no provenance request', async () => {

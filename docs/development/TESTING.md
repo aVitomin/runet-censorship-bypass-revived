@@ -117,7 +117,12 @@ checks, vulnerability review and browser tests remain mandatory. Review the
 actual changes before merging, including effects on existing settings.
 
 Other unreviewed changes must wait 168 hours from publication. CI reports
-the first eligible UTC time. An authorized manual review can document an
+the first failed early check and the first eligible UTC retry time per
+package. A change to a trusted publisher configuration ID can block early
+use even when the repository and workflow match. Check the actual publisher
+and signed source before merging. After the time threshold, rerun the failed
+jobs on the current head. Time alone does not restart a workflow.
+An authorized manual review can document an
 exact archive under schemaVersion 1 in the
 [review list](../../scripts/reviewed-dependencies.json) with exact name, version,
 integrity, source commit, review time, rationale and all required checks.
