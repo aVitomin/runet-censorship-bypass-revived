@@ -829,6 +829,8 @@ describe('Firefox production settings control plane', function() {
     const settings = Settings.createDefaultSettings();
     await rejectsCode(controller(store).replace(0, settings),
         Settings.ERRORS.SETTINGS_STORAGE_FAILED);
+    const markerKey = Config.SETTINGS_TRANSACTION_STORAGE_KEY;
+    store.values[markerKey] = store.writes[0][markerKey];
     store.values[Config.CONFIG_STORAGE_KEY].datasetIdentity.datasetVersion = 'different-v2';
     const resumed = storage(store.values);
 
@@ -855,7 +857,7 @@ describe('Firefox production settings control plane', function() {
         },
       });
       await rejectsCode(controller(store).replace(0, settings),
-          Settings.ERRORS.SETTINGS_STORAGE_FAILED);
+          Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
       const legacy = structuredClone(store.values);
       legacy[Config.SETTINGS_TRANSACTION_STORAGE_KEY] = {schemaVersion: 1, status: 'WRITING'};
       for (const stored of [store.values, legacy]) {
@@ -892,7 +894,7 @@ describe('Firefox production settings control plane', function() {
     });
     await rejectsCode(
         controller(store).replace(0, Settings.createDefaultSettings()),
-        Settings.ERRORS.SETTINGS_STORAGE_FAILED,
+        Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE,
     );
     Assert.strictEqual(
         Config.SETTINGS_TRANSACTION_STORAGE_KEY in store.values,
@@ -912,12 +914,45 @@ describe('Firefox production settings control plane', function() {
 
   });
 
+  it('does not acknowledge or clear a tuple with a different password at the same revision', async function() {
+
+    const store = await initialStorage({failSetCall: 2, partialSet(values, update) {
+      Object.assign(values, structuredClone(update));
+      values[Config.CREDENTIALS_STORAGE_KEY].entries[0].password = 'other-test-password';
+    }});
+    const settings = Settings.createDefaultSettings();
+    settings.ownProxies = [ownProxy({credentials: {
+      mode: 'SET', username: 'test-user', password: 'intended-test-password',
+    }})];
+    await rejectsCode(controller(store).replace(0, settings),
+        Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+    Assert.strictEqual(store.values[Config.SETTINGS_COMMIT_STORAGE_KEY].revision, 1);
+    Assert.strictEqual(store.writes.length, 2);
+    Assert.deepStrictEqual(store.removals, []);
+
+  });
+
+  it('confirms the intended tuple after the record write committed but its reply failed', async function() {
+
+    const store = await initialStorage({failSetCall: 2, partialSet(values, update) {
+      Object.assign(values, structuredClone(update));
+    }});
+    const settings = Settings.createDefaultSettings();
+    settings.rules.direct = ['written.example'];
+    const api = controller(store);
+    Assert.deepStrictEqual(await api.replace(0, settings), {revision: 1, settings});
+    Assert.deepStrictEqual(await api.get(), {revision: 1, settings});
+    Assert.strictEqual(store.writes.length, 2);
+    Assert.strictEqual(store.removals.length, 1);
+
+  });
+
   it('clears a completed crash marker only after all descriptors match', async function() {
 
     const store = await initialStorage({failRemove: true});
     await rejectsCode(
         controller(store).replace(0, Settings.createDefaultSettings()),
-        Settings.ERRORS.SETTINGS_STORAGE_FAILED,
+        Settings.ERRORS.SETTINGS_TRANSACTION_INCOMPLETE,
     );
     Assert.strictEqual(
         Config.SETTINGS_TRANSACTION_STORAGE_KEY in store.values,

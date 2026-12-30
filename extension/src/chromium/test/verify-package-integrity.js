@@ -6,7 +6,7 @@ const Fs = require('fs');
 const Os = require('os');
 const Path = require('path');
 const Templates = require('../../templates-data');
-const {distributionNoticeSources, verifyDistributionNotices} =
+const {TLDTS_BUNDLE_PATH, distributionNoticeSources, verifyDistributionNotices} =
   require('../../tooling/distribution-notices');
 
 const PACKAGED_CHROMIUM_ROOT = Path.resolve(
@@ -340,6 +340,7 @@ if (typeof describe === 'function') {
       const sourceFiles = Object.assign({}, NOTICE_SOURCES, {
         'background/vendor/tldts/LICENSE':
           Path.resolve(__dirname, '../../../node_modules/tldts/LICENSE'),
+        [TLDTS_BUNDLE_PATH]: Path.resolve(__dirname, '../../../node_modules/tldts/dist/index.umd.min.js'),
       });
       for (const name of EXPECTED_FILES) {
         const destination = Path.join(root, name);

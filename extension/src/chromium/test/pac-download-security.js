@@ -11,6 +11,7 @@ const {createRuntimeHarness, RAW_PAC} = require('./runtime-performance-harness')
 const {createAdapter} = require('../../shared/site-resources');
 
 const PAC_TEXT = 'function FindProxyForURL() { return "DIRECT"; }';
+const ANTICENSORITY = 'Антицензорити';
 const SERVICE_WORKER_SOURCE = Fs.readFileSync(
     Path.resolve(__dirname, '..', 'background', 'service-worker.js'),
     'utf8',
@@ -182,6 +183,329 @@ function builtinSample(key) {
     declaration,
   ].join('\n');
 }
+
+function datedAnticensorityFixture(day, host = 'beta.example') {
+  return builtinSample(ANTICENSORITY)
+      .replace('2025-11-11', '2025-11-' + day)
+      .replace('beta.example', host)
+      .replace('return "DIRECT";',
+          'return host === inputs.HOSTNAMES["12"] ? "PROXY fixture.test:8080" : "DIRECT";');
+}
+
+async function setupAnticensorityRefresh() {
+  loadBackgroundModules();
+  const urls = global.mv3Providers.getProviderByKey(ANTICENSORITY).urls;
+  let replies = [];
+  let requests = [];
+  const h = await createRuntimeHarness({realDownloader: true, initialState: {},
+    initialProxyDetails: {levelOfControl: 'controllable_by_this_extension', value: {mode: 'system'}},
+    async fetch(url, options) {
+      const expected = replies.shift();
+      Chai.expect(urls.indexOf(url)).to.equal(expected.endpoint);
+      requests.push(options.headers || {});
+      return createResponse(url, {
+        status: expected.status || 200,
+        body: datedAnticensorityFixture(expected.day || '11', expected.host),
+        headers: {ETag: '"fixture-' + expected.day + '"'},
+      });
+    }});
+  Object.assign(h.context, {Uint8Array, JSON});
+  await h.callRpc('setCurrentPacProvider', {providerKey: ANTICENSORITY});
+  const run = async (method, params, responses) => {
+    replies = responses.slice();
+    requests = [];
+    const result = await h.callRpc(method, params);
+    Chai.expect(replies.length).to.equal(0);
+    return result;
+  };
+  const initial = await h.callRpc('getConfigurationStatus');
+  const applied = await run('applySavedConfiguration', {
+    expectedRevision: initial.savedRevision, expectedEffectiveId: initial.effectiveId,
+  }, [{endpoint: 0, day: '11'}]);
+  Chai.expect(applied.ok).to.equal(true);
+  return {h, run, getRequests: () => requests};
+}
+
+Mocha.describe('Chromium Anticensority source revisions', function() {
+  const timestamp = (day) => Date.parse('2025-11-' + day + 'T08:10:04Z');
+
+  Mocha.it('rejects older primary and mirror, then admits a newer mirror and its 304',
+      async function() {
+        const {h, run, getRequests} = await setupAnticensorityRefresh();
+        const update = (...responses) => run('runPeriodicUpdateNow', {applyIfSafe: true}, responses);
+
+        const prior = h.getState().pacCache;
+        const effective = await h.context.mv3Effective.current();
+        const writes = h.counts.proxySettingsWrites;
+        for (const responses of [
+          [{endpoint: 0, day: '10', host: 'zeta.example'}, {endpoint: 1, status: 503}],
+          [{endpoint: 0, status: 503}, {endpoint: 1, day: '10', host: 'zeta.example'}],
+        ]) {
+          const result = await update(...responses);
+          Chai.expect(result.error.code).to.equal('PAC_SOURCE_OLDER');
+          Chai.expect(h.getState().pacCache).to.deep.equal(prior);
+          Chai.expect((await h.context.mv3Effective.current()).id).to.equal(effective.id);
+          Chai.expect(h.counts.proxySettingsWrites).to.equal(writes);
+        }
+
+        const unchanged = await update({endpoint: 0, status: 304, day: '11'});
+        Chai.expect(unchanged.ok).to.equal(true);
+        Chai.expect(getRequests()[0]['If-None-Match']).to.equal('"fixture-11"');
+        Chai.expect(h.getState().pacCache).to.deep.equal(prior);
+        Chai.expect(h.counts.proxySettingsWrites).to.equal(writes);
+
+        const updated = await update({endpoint: 0, day: '10'}, {endpoint: 1, day: '12'});
+        Chai.expect(updated.autoApply.applied).to.equal(true);
+        const newer = h.getState().pacCache;
+        Chai.expect(newer.sourceUpdatedAt).to.equal(timestamp('12'));
+        Chai.expect(h.getState().anticensoritySourceFloor).to.equal(timestamp('12'));
+        const sandbox = Vm.createContext({});
+        // Only the PAC authored above is evaluated here.
+        const config = h.getProxySettingsSetValues().at(-1);
+        Vm.runInContext(config.pacScript.data, sandbox, {timeout: 1000});
+        const resolveRoute = sandbox.FindProxyForURL;
+        Chai.expect(resolveRoute('https://beta.example/', 'beta.example'))
+            .to.equal('PROXY fixture.test:8080');
+
+        const afterApply = h.counts.proxySettingsWrites;
+        const mirror304 = await update({endpoint: 0, status: 503}, {endpoint: 1, status: 304, day: '12'});
+        Chai.expect(mirror304.ok).to.equal(true);
+        Chai.expect(getRequests()[1]['If-None-Match']).to.equal('"fixture-12"');
+        Chai.expect(h.getState().pacCache).to.deep.equal(newer);
+        Chai.expect(h.counts.proxySettingsWrites).to.equal(afterApply);
+      });
+
+  Mocha.it('keeps the floor while OFF, including force, cache removal and source selection',
+      async function() {
+        const {h, run, getRequests} = await setupAnticensorityRefresh();
+        await h.callRpc('clearProxy');
+        const writes = h.counts.proxySettingsWrites;
+        const prior = h.getState().pacCache;
+        const failed = await run('runPeriodicUpdateNow', {applyIfSafe: true},
+            [{endpoint: 0, day: '10'}, {endpoint: 1, day: '09'}]);
+        Chai.expect(failed.error.code).to.equal('PAC_SOURCE_OLDER');
+        Chai.expect(h.getState().pacCache).to.deep.equal(prior);
+
+        await h.callRpc('clearPacCache');
+        await h.callRpc('setCurrentPacProvider', {providerKey: 'onlyOwnSites'});
+        await h.callRpc('setCurrentPacProvider', {providerKey: ANTICENSORITY});
+        Chai.expect(h.getState().anticensoritySourceFloor).to.equal(timestamp('11'));
+        const stale = await run('downloadPac', {force: true},
+            [{endpoint: 0, day: '10'}, {endpoint: 1, day: '09'}]);
+        Chai.expect(stale.error.code).to.equal('PAC_SOURCE_OLDER');
+        Chai.expect(getRequests()[0]['If-None-Match']).to.equal(undefined);
+
+        const newer = await run('runPeriodicUpdateNow', {applyIfSafe: true},
+            [{endpoint: 0, day: '12'}]);
+        Chai.expect(newer.ok).to.equal(true);
+        Chai.expect(h.getState().pacCache.sourceUpdatedAt).to.equal(timestamp('12'));
+        Chai.expect(h.getState().anticensoritySourceFloor).to.equal(timestamp('12'));
+        Chai.expect(h.getState().proxyApply.status).to.equal('cleared');
+        Chai.expect(await h.context.mv3Effective.current()).to.equal(null);
+        Chai.expect(h.counts.proxySettingsWrites).to.equal(writes);
+        const restarted = await createRuntimeHarness({initialLocalStorage: h.getLocalStorage(),
+          initialProxyDetails: h.getProxyDetails()});
+        Chai.expect(restarted.getState().anticensoritySourceFloor).to.equal(timestamp('12'));
+      });
+
+  Mocha.it('does not recover a missing 304 artifact with an older body', async function() {
+    const {h, run, getRequests} = await setupAnticensorityRefresh();
+    const cache = h.getState().pacCache;
+    await h.context.mv3PacArtifacts.deleteRawPacArtifact({
+      providerKey: cache.providerKey, sha256: cache.rawPacSha256,
+    });
+    const writes = h.counts.proxySettingsWrites;
+    const result = await run('runPeriodicUpdateNow', {applyIfSafe: true}, [
+      {endpoint: 0, status: 304, day: '11'},
+      {endpoint: 0, day: '10'},
+      {endpoint: 1, day: '09'},
+    ]);
+    Chai.expect(getRequests()[0]['If-None-Match']).to.equal('"fixture-11"');
+    Chai.expect(getRequests()[1]['If-None-Match']).to.equal(undefined);
+    Chai.expect(result.error.code).to.equal('PAC_SOURCE_OLDER');
+    Chai.expect(h.getState().pacCache).to.deep.equal(cache);
+    Chai.expect(h.counts.proxySettingsWrites).to.equal(writes);
+  });
+
+  Mocha.it('rejects cached Apply and conditional reuse when Saved has an older revision', async function() {
+    const {h, run, getRequests} = await setupAnticensorityRefresh();
+    const old = h.getState();
+    const updated = await run('runPeriodicUpdateNow', {applyIfSafe: true}, [{endpoint: 0, day: '12'}]);
+    Chai.expect(updated.autoApply.applied).to.equal(true);
+    const active = await h.context.mv3Effective.current();
+    const writes = h.counts.proxySettingsWrites;
+    // Simulate older on-disk Saved metadata, whose retrieval time is newer
+    // than Effective but whose published source revision is not.
+    const stale = Object.assign({}, old.pacCache, {fetchedAt: active.pacCache.fetchedAt + 1});
+    await h.context.mv3State.saveStatePatch({pacCache: stale, cookedPacCache: old.cookedPacCache});
+    const apply = await h.audit.applyCookedPacAndPersist({force: true});
+    Chai.expect(apply.error.code).to.equal('PAC_SOURCE_OLDER');
+
+    const response = await run('runPeriodicUpdateNow', {applyIfSafe: true}, [
+      {endpoint: 0, status: 304, day: '11'},
+      {endpoint: 1, day: '11'},
+    ]);
+    Chai.expect(getRequests()[0]['If-None-Match']).to.equal(undefined);
+    Chai.expect(response.error.code).to.equal('PAC_SOURCE_OLDER');
+    Chai.expect((await h.context.mv3Effective.current()).id).to.equal(active.id);
+    Chai.expect(h.counts.proxySettingsWrites).to.equal(writes);
+  });
+
+  Mocha.it('records a legacy Effective date before removing its last reference', async function() {
+    const {h} = await setupAnticensorityRefresh();
+    await h.callRpc('setCurrentPacProvider', {providerKey: 'onlyOwnSites'});
+    await h.callRpc('clearPacCache');
+    const storage = h.getLocalStorage();
+    delete storage.mv3State.anticensoritySourceFloor;
+    const restart = async (initialLocalStorage = storage, proxyDetails = h.getProxyDetails()) => {
+      const runtime = await createRuntimeHarness({
+        initialLocalStorage, initialProxyDetails: proxyDetails, realDownloader: true,
+        async fetch(url) {
+          Chai.expect(url).to.equal(global.mv3Providers.getProviderByKey('onlyOwnSites').urls[0]);
+          return createResponse(url, {body: PAC_TEXT});
+        }});
+      Object.assign(runtime.context, {Uint8Array, JSON});
+      return runtime;
+    };
+
+    const replacement = await restart();
+    const effective = replacement.context.mv3Effective;
+    let floorAtCommit;
+    let interruptedStorage;
+    let switchedProxy;
+    replacement.context.mv3Effective = Object.assign({}, effective, {
+      async commit(candidate, refreshId) {
+        interruptedStorage = replacement.getLocalStorage();
+        switchedProxy = replacement.getProxyDetails();
+        await effective.commit(candidate, refreshId);
+        floorAtCommit = replacement.getLocalStorage().mv3State.anticensoritySourceFloor;
+      },
+    });
+    const status = await replacement.callRpc('getConfigurationStatus');
+    const applied = await replacement.callRpc('applySavedConfiguration', {
+      expectedRevision: status.savedRevision, expectedEffectiveId: status.effectiveId,
+    });
+    Chai.expect(applied.ok, applied.error && applied.error.code).to.equal(true);
+    Chai.expect(floorAtCommit).to.equal(timestamp('11'));
+
+    // A worker can inherit a switching journal from before this migration.
+    delete interruptedStorage.mv3State.anticensoritySourceFloor;
+    delete interruptedStorage.mv3EffectiveConfigurations.anticensorityDate;
+    const recovered = await restart(interruptedStorage, switchedProxy);
+    const current = await recovered.callRpc('getConfigurationStatus');
+    Chai.expect(current.active).to.equal(true);
+    Chai.expect((await recovered.context.mv3Effective.current()).config.currentPacProviderKey)
+        .to.equal('onlyOwnSites');
+    Chai.expect(await recovered.context.mv3Effective.getAnticensoritySourceFloor()).to.equal(timestamp('11'));
+    Chai.expect(recovered.getLocalStorage().mv3EffectiveConfigurations.records).to.have.lengthOf(1);
+
+    const disabled = await restart();
+    const cleared = await disabled.callRpc('clearProxy');
+    Chai.expect(cleared.ok).to.equal(true);
+    Chai.expect(disabled.getLocalStorage().mv3State.anticensoritySourceFloor).to.equal(timestamp('11'));
+    Chai.expect(await disabled.context.mv3Effective.current()).to.equal(null);
+  });
+
+  Mocha.it('clears routing and rejects older source data after the legacy floor write fails', async function() {
+    const {h} = await setupAnticensorityRefresh();
+    await h.callRpc('setCurrentPacProvider', {providerKey: 'onlyOwnSites'});
+    await h.callRpc('clearPacCache');
+    const storage = h.getLocalStorage();
+    delete storage.mv3State.anticensoritySourceFloor;
+    delete storage.mv3EffectiveConfigurations.anticensorityDate;
+
+    const urls = global.mv3Providers.getProviderByKey(ANTICENSORITY).urls;
+    let replies = [];
+    const restart = async (initialLocalStorage, initialProxyDetails) => {
+      const runtime = await createRuntimeHarness({
+        initialLocalStorage, initialProxyDetails, realDownloader: true,
+        async fetch(url) {
+          const expected = replies.shift();
+          Chai.expect(urls.indexOf(url)).to.equal(expected.endpoint);
+          return createResponse(url, {status: expected.status || 200,
+            body: datedAnticensorityFixture(expected.day || '10')});
+        }});
+      Object.assign(runtime.context, {Uint8Array, JSON});
+      return runtime;
+    };
+    const legacy = await restart(storage, h.getProxyDetails());
+    const before = await legacy.context.mv3Effective.current();
+    Chai.expect(before.pacCache.sourceUpdatedAt).to.equal(timestamp('11'));
+
+    const local = legacy.chromeApi.storage.local;
+    const set = local.set;
+    let failures = 0;
+    local.set = (values, callback) => {
+      if (!values.mv3State || values.mv3State.anticensoritySourceFloor !== timestamp('11')) {
+        return set(values, callback);
+      }
+      failures++;
+      legacy.chromeApi.runtime.lastError = {message: 'Synthetic floor write failure'};
+      try {
+        callback();
+      } finally {
+        legacy.chromeApi.runtime.lastError = null;
+      }
+    };
+    const cleared = await legacy.callRpc('clearProxy');
+    Chai.expect(cleared.ok).to.equal(true);
+    Chai.expect(cleared.cleanupStatus).to.equal('complete');
+    Chai.expect(failures).to.equal(1);
+    Chai.expect(legacy.getState().anticensoritySourceFloor).to.equal(0);
+    const journal = legacy.getLocalStorage().mv3EffectiveConfigurations;
+    Chai.expect(journal.anticensorityDate).to.equal(timestamp('11'));
+    Chai.expect(journal.records).to.have.lengthOf(0);
+    Chai.expect(journal.effectiveId).to.equal(null);
+    Chai.expect(await legacy.context.mv3Effective.current()).to.equal(null);
+    Chai.expect(legacy.getProxyDetails().levelOfControl).to.equal('controllable_by_this_extension');
+
+    const off = await restart(legacy.getLocalStorage(), legacy.getProxyDetails());
+    const update = async (method, params, responses) => {
+      replies = responses.slice();
+      return off.callRpc(method, params);
+    };
+    const older = [{endpoint: 0, day: '10'}, {endpoint: 1, day: '09'}];
+    const check = await update('checkRoutingSource', {providerKey: ANTICENSORITY}, older);
+    const checkResponses = replies.length;
+    await off.callRpc('setCurrentPacProvider', {providerKey: ANTICENSORITY});
+    const prior = off.getState().pacCache;
+    const rejected = await update('downloadPac', {force: true}, older);
+    Chai.expect(rejected.error && rejected.error.code).to.equal('PAC_SOURCE_OLDER');
+    Chai.expect(replies.length).to.equal(0);
+    Chai.expect(check.code).to.equal('older');
+    Chai.expect(checkResponses).to.equal(0);
+    Chai.expect(off.getState().pacCache).to.deep.equal(prior);
+
+    const newer = await update('runPeriodicUpdateNow', {applyIfSafe: true}, [
+      {endpoint: 0, status: 503}, {endpoint: 1, day: '12'},
+    ]);
+    Chai.expect(newer.ok).to.equal(true);
+    Chai.expect(replies.length).to.equal(0);
+    Chai.expect(off.getState().pacCache.sourceUpdatedAt).to.equal(timestamp('12'));
+    Chai.expect(off.getState().proxyApply.status).to.equal('cleared');
+    Chai.expect(await off.context.mv3Effective.current()).to.equal(null);
+    Chai.expect(off.counts.proxySettingsWrites).to.equal(0);
+  });
+
+  Mocha.it('reports older data on Check without raising the floor or writing the proxy', async function() {
+    const {h, run} = await setupAnticensorityRefresh();
+    const writes = h.counts.proxySettingsWrites;
+    const cache = h.getState().pacCache;
+    const params = {providerKey: ANTICENSORITY};
+    const old = await run('checkRoutingSource', params, [{endpoint: 0, day: '10'}, {endpoint: 1, day: '09'}]);
+    Chai.expect(old.code).to.equal('older');
+    const fresh = await run('checkRoutingSource', params, [{endpoint: 0, day: '12'}]);
+    Chai.expect(fresh.code).to.equal('ready');
+    Chai.expect(h.getState().anticensoritySourceFloor).to.equal(timestamp('11'));
+    Chai.expect(h.getState().pacCache).to.deep.equal(cache);
+    Chai.expect(h.counts.proxySettingsWrites).to.equal(writes);
+    const sameDate = await run('downloadPac', {force: true}, [
+      {endpoint: 0, day: '11', host: 'zeta.example'},
+    ]);
+    Chai.expect(sameDate.ok).to.equal(true);
+    Chai.expect(h.getState().pacCache.sourceUpdatedAt).to.equal(timestamp('11'));
+  });
+});
 
 function createCustomProvider(urls) {
 

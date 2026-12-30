@@ -693,10 +693,13 @@
     }
 
     const expiresAt = mv3Providers.isFixedPacKey(providerKey) ? deadlineAt : null;
+    const floor = providerKey === 'Антицензорити' ? options.minimumSourceUpdatedAt || 0 : 0;
+    const reusableCache = floor && (!cache || !(cache.sourceUpdatedAt >= floor)) ? null : cache;
     let failure = null;
     const urls = options.checkOnly && !expiresAt ? provider.urls.slice(0, 1) : provider.urls;
     for (const url of urls) {
       if (expiresAt && Date.now() >= expiresAt) {
+        if (failure && failure.error.code === 'PAC_SOURCE_OLDER') return failure;
         return createFailure(providerKey, null,
             createError('PAC_TIMEOUT', 'PAC download timed out.'));
       }
@@ -705,7 +708,13 @@
       }
       const result = isAntizapretUrl(url) ?
         await downloadAntizapret(provider, [url], cache, expiresAt, options) :
-        await downloadUrl(provider, url, cache, expiresAt);
+        await downloadUrl(provider, url, reusableCache, expiresAt);
+      if (result.ok && result.status === 'success' && floor && !(result.sourceUpdatedAt >= floor)) {
+        // Both pinned endpoints serve the same source. Keep looking for a current copy.
+        failure = createFailure(providerKey, null,
+            createError('PAC_SOURCE_OLDER', 'The available routing data is older than the local copy.'));
+        continue;
+      }
       if (result.ok || result.error.code === 'ANTIZAPRET_COOLDOWN') return result;
       // Preserve the main server's diagnostic if every built-in mirror fails.
       if (!failure || !expiresAt) failure = result;
@@ -724,7 +733,8 @@
     downloadPac,
     // Checks share the request interval but never install or persist PAC
     // bodies. Only the first address of a custom source is checked.
-    checkPac: (provider) => downloadPac(provider, null, undefined, {checkOnly: true}),
+    checkPac: (provider, minimumSourceUpdatedAt) =>
+      downloadPac(provider, null, undefined, {checkOnly: true, minimumSourceUpdatedAt}),
   });
 
 })(self);

@@ -96,8 +96,10 @@
       }
     }
   },
+  "rulesStoredScopePreview": {"message": "Saved: $1. To correct the hostname, enter $2 and check for overlapping rules."},
+  "rulesScopeChangePreview": {"message": "Before: $1. After saving: $2. Check for overlaps. Direct takes precedence when both rules match."},
   "rulesInvalidHost": {
-    "message": "Enter a hostname without a path, spaces or *. To include subdomains, choose Domain and subdomains."
+    "message": "Enter a valid hostname without a port, path, spaces or *. To include subdomains, choose Domain and subdomains."
   },
   "rulesDuplicate": {
     "message": "This rule already exists for the same address. Remove the duplicate or correct the address."
@@ -693,10 +695,10 @@
     "message": "Saving…"
   },
   "bulkChanged": {
-    "message": "Settings changed in another window. Review the updated counts before saving."
+    "message": "Saved settings changed. Review the updated counts before saving."
   },
   "bulkFailed": {
-    "message": "Could not save the list. Your text is still here. Check your settings and try again."
+    "message": "Could not confirm the list was saved. Your text is still here. Check the saved rules before trying again."
   },
   "bulkSaved": {
     "message": "New rules saved — $COUNT$. Routing is unchanged.",
@@ -742,7 +744,7 @@
     "message": "Could not check the current settings. Select Retry."
   },
   "optionsSaveUnconfirmed": {
-    "message": "RCB accepted the settings but could not confirm the latest saved version."
+    "message": "Could not confirm whether your changes were saved. Select Retry to check before saving again."
   },
   "optionsManualNoList": {
     "message": "Manual rules need no list"
@@ -799,7 +801,7 @@
     "message": "Help and troubleshooting"
   },
   "optionsApplyConflict": {
-    "message": "Saved settings changed in another window. Review them before applying."
+    "message": "Saved settings or the active route changed. Review the current state before applying again."
   },
   "providerUpdateDeferred": {
     "message": "The rules are ready but have not been installed. Check the selected source and routing status."
@@ -964,6 +966,7 @@
   "transferImport": {
     "message": "Import settings: choose a JSON file"
   },
+  "transferSavedRuleInvalid": {"message": "Couldn’t create a backup. Check the hostnames in Site rules, correct the invalid entry and save the edit. You can export without applying the changes."},
   "transferSettingsExportFailed": {
     "message": "Couldn’t export settings. Select Export settings to try again."
   },
@@ -1145,7 +1148,7 @@
     "message": "Unsaved changes"
   },
   "unifiedConflict": {
-    "message": "Settings changed elsewhere. Your edits are preserved. Discard edits to load the latest saved settings and review again."
+    "message": "Saved settings changed. Your edits are preserved. Discard edits to load the latest saved settings and review again."
   },
   "unifiedSaveFirst": {
     "message": "Save or discard your edits before applying."

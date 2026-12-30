@@ -181,6 +181,12 @@ describe('Firefox first-run Options', function() {
       configuration: withConfiguration({active: true})})), false);
   });
 
+  it('keeps the Apply conflict visible when an external Clear returns revision zero to OFF', function() {
+    const conflict = withState({errorCode: 'SAVED_REVISION_CHANGED'});
+    Assert.equal(Options.showFirstRun(conflict), false);
+    Assert.equal(Options.showFirstRun(conflict, true), true);
+  });
+
   it('follows external activation until the user opens, starts or dismisses setup', function() {
     const active = withState({revision: 1, configuration: withConfiguration({active: true})});
     Assert.equal(Options.showFirstRun(state), true);
@@ -803,6 +809,41 @@ describe('Firefox production UI controllers', function() {
     Assert.equal(Options.ruleIssue(rows, changed), null);
   });
 
+  it('normalizes only explicit edits and rejects equivalent saved names', function() {
+    const unicode = 'пример.рф';
+    const ascii = 'xn--e1afmkfd.xn--p1ai';
+    const originals = Options.ruleRowsFromRules({
+      direct: ['remove.test', 'bad..test'], proxy: [unicode, 'old.example'], whitelist: [],
+    });
+    const newRow = {host: unicode, scope: 'HOST', route: 'PROXY'};
+    const next = originals.slice(1).concat(newRow);
+    Assert.deepEqual(Options.editedRuleRows(next, originals).issue, {index: 3, message: 'rulesDuplicate'});
+    next[3] = Object.assign({}, newRow, {scope: 'DOMAIN'});
+    Assert.deepEqual(Options.rulesFromRuleRows(Options.editedRuleRows(next, originals).rows),
+        {direct: ['bad..test'], proxy: [unicode, 'old.example', '*.' + ascii], whitelist: []});
+    next[3] = Object.assign({}, newRow, {host: 'new.example:443'});
+    Assert.deepEqual(Options.editedRuleRows(next, originals).issue, {index: 3, message: 'rulesInvalidHost'});
+    const edited = originals.slice();
+    edited[2] = Object.assign({}, originals[2], {host: ascii, original: originals[2]});
+    Assert.equal(Options.editedRuleRows(edited, originals).rows[2].host, ascii);
+  });
+
+  it('moves an existing profile assignment to the normalized name after an explicit edit', function() {
+    const saved = {rules: {direct: [], proxy: ['old.example'], whitelist: []},
+      rulePolicy: {assignments: [{pattern: 'old.example', profileId: 'test-profile'}]}};
+    const original = Options.ruleRowsFromRules(saved.rules, saved.rulePolicy);
+    const rows = [Object.assign({}, original[0], {host: 'пример.рф', original: original[0]})];
+    const prepared = Options.editedRuleRows(rows, original);
+    const edited = Options.withRuleEdits(saved, prepared.rows);
+    Assert.deepEqual(edited.rules.proxy, ['xn--e1afmkfd.xn--p1ai']);
+    Assert.deepEqual(edited.rulePolicy.assignments,
+        [{pattern: 'xn--e1afmkfd.xn--p1ai', profileId: 'test-profile'}]);
+    Assert.equal(saved.rulePolicy.assignments[0].pattern, 'old.example');
+    const replacement = [{route: 'PROXY', scope: 'HOST', host: 'old.example'}];
+    const moved = Options.withRuleEdits(saved, replacement, original);
+    Assert.deepEqual(moved.rulePolicy.assignments, []);
+  });
+
   it('round-trips existing rule buckets, overlaps and legacy patterns without normalization', function() {
 
     const original = {direct: ['exact.example', '*.example.com', '*legacy.example'],
@@ -842,24 +883,28 @@ describe('Firefox production UI controllers', function() {
     let failApply = false;
     const calls = [];
     const configuration = () => ({savedRevision: saved.revision,
-      effectiveId: `generation-${effectiveRevision}`, active: !blocked,
-      pending: effectiveRevision !== saved.revision, blocked, applying: false,
+      effectiveId: effectiveRevision === null ? null : `generation-${effectiveRevision}`,
+      active: !blocked && effectiveRevision !== null,
+      pending: effectiveRevision !== null && effectiveRevision !== saved.revision,
+      blocked, applying: false,
       reason: blocked ? 'CONTROL_LOSS' : null,
-      pendingCategories: effectiveRevision !== saved.revision ? ['routingSettings'] : []});
+      pendingCategories: effectiveRevision !== null && effectiveRevision !== saved.revision ?
+        ['routingSettings'] : []});
     const rpc = {async call(message) {
 
       calls.push(message);
       if (message.type === 'firefox.options.get') {
         return {configuration: configuration(), settings: structuredClone(saved),
-          activeSource: blocked ? null : 'anticensority',
+          activeSource: configuration().active ? 'anticensority' : null,
           capabilities: await rpc.call({type: 'firefox.capabilities.get'}),
           operational: operationalResult(), providerUpdate: providerUpdateResult()};
       }
       if (message.type === 'firefox.configuration.get') return configuration();
       if (message.type === 'firefox.capabilities.get') {
         return capabilities({
-          runtimeState: blocked ? 'FAILED' : 'READY', durableIntent: 'ON',
-          recoveryStatus: blocked ? 'BLOCKED_CONTROL_LOSS' : 'ACTIVE',
+          runtimeState: blocked ? 'FAILED' : effectiveRevision === null ? 'OFF' : 'READY',
+          durableIntent: effectiveRevision === null ? 'OFF' : 'ON',
+          recoveryStatus: blocked ? 'BLOCKED_CONTROL_LOSS' : effectiveRevision === null ? 'OFF' : 'ACTIVE',
         });
       }
       if (message.type === 'firefox.settings.get') return structuredClone(saved);
@@ -871,7 +916,8 @@ describe('Firefox production UI controllers', function() {
         return structuredClone(saved);
       }
       if (message.type === 'firefox.activation.apply') {
-        if (message.expectedRevision !== saved.revision) throw failure('SAVED_REVISION_CHANGED');
+        if (message.expectedRevision !== saved.revision ||
+            message.expectedEffectiveId !== configuration().effectiveId) throw failure('SAVED_REVISION_CHANGED');
         if (failApply) throw failure('DATASET_NOT_READY');
         effectiveRevision = saved.revision;
         return {intent: 'ON', status: 'ACTIVE'};
@@ -882,6 +928,9 @@ describe('Firefox production UI controllers', function() {
     return {rpc, calls, configuration, controller: Options.createController({rpc}),
       externalSave() {
         saved.revision += 1; saved.settings.flags.noDirect = true;
+      },
+      clear() {
+        effectiveRevision = null;
       },
       fail(controlLost = false) {
         failApply = true; blocked = controlLost;
@@ -931,6 +980,31 @@ describe('Firefox production UI controllers', function() {
     Assert.strictEqual(controller.snapshot().errorCode, 'SAVED_REVISION_CHANGED');
     Assert.strictEqual(Options.userErrorKey('SAVED_REVISION_CHANGED'), 'optionsApplyConflict');
   });
+
+  for (const replace of [false, true]) {
+    it(`rejects Apply from an unchanged Saved revision after another window ${replace ? 'applies' : 'turns off'}`,
+        async function() {
+          const test = unifiedUi();
+          test.externalSave();
+          const other = Options.createController({rpc: test.rpc});
+          await test.controller.load();
+          await other.load();
+          if (replace) Assert.equal(await other.applySaved(), true);
+          else test.clear();
+          const expected = replace ? 'generation-2' : null;
+          Assert.equal(await test.controller.applySaved(), false);
+          Assert.equal(test.controller.snapshot().errorCode, 'SAVED_REVISION_CHANGED');
+          Assert.equal(test.controller.snapshot().configuration.effectiveId, expected);
+          Assert.equal(test.configuration().effectiveId, expected);
+          const attempts = test.calls.filter(({type}) => type === 'firefox.activation.apply');
+          Assert.equal(attempts.length, replace ? 2 : 1);
+          Assert.equal(attempts.at(-1).expectedEffectiveId, 'generation-1');
+          Assert.equal(await test.controller.applySaved(), true);
+          const retry = test.calls.filter(({type}) => type === 'firefox.activation.apply').at(-1);
+          Assert.equal(retry.expectedEffectiveId, expected);
+          Assert.equal(test.configuration().effectiveId, 'generation-2');
+        });
+  }
 
   it('does not present a superseded Save as the current revision', async function() {
     const test = unifiedUi();
@@ -1193,6 +1267,44 @@ describe('Firefox production UI controllers', function() {
     Assert.ok(ui.snapshot().settings.flags.noDirect);
     Assert.equal(ui.snapshot().configuration.effectiveId, 'generation-1');
     Assert.ok(!test.calls.some((message) => message.type === 'firefox.activation.apply'));
+  });
+
+  it('keeps the Draft and its unconfirmed Save warning until a read succeeds', async function() {
+    const test = unifiedUi();
+    let writes = 0;
+    let readBlocked = false;
+    const controller = Options.createController({rpc: {async call(message) {
+      if (message.type === 'firefox.settings.replace') {
+        writes++;
+        readBlocked = true;
+        throw failure('SETTINGS_TRANSACTION_INCOMPLETE');
+      }
+      if (readBlocked && message.type === 'firefox.options.get') throw failure('SETTINGS_STATE_UNAVAILABLE');
+      return test.rpc.call(message);
+    }}});
+    await controller.load();
+    controller.edit();
+    Assert.equal(await controller.save(Settings.createDefaultSettings()), false);
+    const interrupted = controller.snapshot();
+    Assert.equal(interrupted.dirty, true);
+    Assert.equal(interrupted.readFailed, true);
+    Assert.equal(Options.operationErrorKey(interrupted), 'optionsSaveUnconfirmed');
+    Assert.equal(await controller.refresh(), false);
+    Assert.equal(Options.operationErrorKey(controller.snapshot()), 'optionsSaveUnconfirmed');
+    Assert.equal(await controller.load(), false);
+    Assert.equal(Options.operationErrorKey(controller.snapshot()), 'optionsSaveUnconfirmed');
+    Assert.equal(await controller.save(Settings.createDefaultSettings()), false);
+    test.externalSave();
+    readBlocked = false;
+    Assert.ok(await controller.load());
+    const recovered = controller.snapshot();
+    Assert.equal(recovered.readFailed, false);
+    Assert.equal(recovered.errorCode, null);
+    Assert.equal(recovered.notice, null);
+    Assert.equal(recovered.dirty, true);
+    Assert.equal(recovered.stale, true);
+    Assert.equal(writes, 1);
+    Assert.equal(test.configuration().effectiveId, 'generation-1');
   });
 
   it('can recover the confirmed Saved revision after a failed read without saving again', async function() {
@@ -2485,7 +2597,7 @@ describe('Firefox production UI controllers', function() {
     await controller.load();
     Assert.strictEqual(await controller.applySaved(), true);
     Assert.deepStrictEqual(calls[4], {
-      type: 'firefox.activation.apply', expectedRevision: 5,
+      type: 'firefox.activation.apply', expectedRevision: 5, expectedEffectiveId: 'generation-a',
     });
     Assert.strictEqual(controller.snapshot().notice, 'APPLIED');
     Assert.strictEqual(calls.some((message) => [

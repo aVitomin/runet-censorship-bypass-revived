@@ -1133,7 +1133,8 @@ const RPC_METHODS = Object.freeze({
     const result = provider.key === 'antifilter' ?
       await mv3DomainProviderPac.download(
           true, false, provider.useRulistFallback, allowSavedRulist) :
-      await mv3PacDownload.checkPac(provider);
+      await mv3PacDownload.checkPac(provider, provider.key === 'Антицензорити' ?
+        await getAnticensoritySourceFloor(saved) : undefined);
     if (result.ok) {
       if (provider.key === 'antifilter') {
         return {code: 'ready', fallback: result.fallback === true,
@@ -1151,6 +1152,7 @@ const RPC_METHODS = Object.freeze({
     if (code === 'ANTIZAPRET_COOLDOWN') {
       return {code: 'cooldown', retryAfterSeconds: result.error.details.retryAfterSeconds};
     }
+    if (code === 'PAC_SOURCE_OLDER') return {code: 'older'};
     const httpStatus = result.httpStatus ||
       result.error && result.error.details && result.error.details.httpStatus;
     if (provider.key === 'antifilter') {
@@ -1701,6 +1703,7 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.runtime.onStartup.addListener(() => {
 
+  mv3Effective.recoverBindingAtBrowserStartup().catch(() => undefined);
   console.info('MV3 service worker shell started.');
   initializeAutomaticPacUpdates('browser-startup');
   initializeProxyHealthAfterLifecycle('browser-startup');
@@ -2498,6 +2501,7 @@ async function refreshPopupRoutingData(expectedSourceId) {
   if (!result || result.ok !== true) {
     const code = result && result.error && result.error.code;
     if (code === 'ANTIZAPRET_COOLDOWN') return {status: 'COOLDOWN'};
+    if (code === 'PAC_SOURCE_OLDER') return {status: 'OLDER'};
     return {status: rucbAntifilterSource.problem(code) || 'FAILED'};
   }
   if (result.autoApply && result.autoApply.applied) return {status: 'APPLIED'};
@@ -3785,6 +3789,15 @@ async function assertCookedPacArtifactMatchesCache(artifact, cache) {
 
 }
 
+async function getAnticensoritySourceFloor(state, workflow) {
+  // A refresh may use the Effective overlay while Saved holds other source data.
+  const saved = workflow && workflow.effective ? await mv3State.loadState() : state;
+  return Math.max(saved.anticensoritySourceFloor,
+      mv3Providers.anticensorityCacheDate(saved.pacCache),
+      mv3Providers.anticensorityCacheDate(state.pacCache),
+      await mv3Effective.getAnticensoritySourceFloor());
+}
+
 async function loadVerifiedRawPacArtifact(cache) {
 
   if (!cache || !cache.artifactRef || !cache.rawPacSha256) return null;
@@ -4931,6 +4944,12 @@ async function applyCookedPacAndPersistForOperation(params, operation) {
   const refreshId = operation.workflow.effective && operation.workflow.effective.id || null;
   const restoreEffective = operation.startupRestore && Boolean(refreshId);
   const provider = getProviderForState(state, providerKey);
+  if (!restoreEffective && providerKey === 'Антицензорити' &&
+      mv3Providers.anticensorityCacheDate(state.pacCache) <
+      await getAnticensoritySourceFloor(state, operation.workflow)) {
+    return createPacDownloadFailure('PAC_SOURCE_OLDER',
+        'The available routing data is older than the local copy.', {providerKey});
+  }
   if (!restoreEffective && (!provider || !ifPacCacheMatchesProvider(
       state.pacCache, provider, await mv3Hash.sha256Hex(getProviderDefinition(provider))) ||
       providerKey === 'antizapret-local' && (!state.localAntizapretCache ||
@@ -5513,13 +5532,15 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
   const matchingCache = ifPacCacheMatchesProvider(
       state.pacCache, provider, providerDefinitionSha256);
   const cacheForHeaders = !params.force && matchingCache ? state.pacCache : null;
+  const downloadOptions = {verifyCache: loadVerifiedRawPacArtifact};
+  const sourceFloor = providerKey === 'Антицензорити' ?
+    await getAnticensoritySourceFloor(state, currentWorkflow) : 0;
+  if (sourceFloor) downloadOptions.minimumSourceUpdatedAt = sourceFloor;
   const deadlineAt = Date.now() + mv3PacDownload.FETCH_TIMEOUT_MS;
   let result = providerKey === 'antifilter' ?
     await mv3DomainProviderPac.download(false, params.force === true, provider.useRulistFallback,
         allowSavedRulist) :
-    await mv3PacDownload.downloadPac(provider, cacheForHeaders, deadlineAt, {
-      verifyCache: loadVerifiedRawPacArtifact,
-    });
+    await mv3PacDownload.downloadPac(provider, cacheForHeaders, deadlineAt, downloadOptions);
   if (providerKey === 'antifilter' && result.ok && result.notModified &&
       matchingCache && state.pacCache.url === result.url &&
       state.pacCache.rawPacSha256 === result.sha256) {
@@ -5545,7 +5566,7 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
         const urls = mv3Providers.isFixedPacKey(providerKey) ?
           provider.urls.slice(provider.urls.indexOf(cacheForHeaders.url)) : [cacheForHeaders.url];
         result = await mv3PacDownload.downloadPac(
-            Object.assign({}, provider, {urls}), null, deadlineAt);
+            Object.assign({}, provider, {urls}), null, deadlineAt, downloadOptions);
       }
     }
     if (!reusable && result.ok && result.status === 'not_modified') {
@@ -5558,6 +5579,12 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
         !mv3Providers.acceptsSourceUrl(provider, result.url))) {
     result = createPacDownloadFailure('PAC_DOWNLOAD_FAILED',
         'Downloaded PAC does not match the selected source.', {providerKey});
+  }
+  const receivedDate = result.status === 'not_modified' ?
+    mv3Providers.anticensorityCacheDate(cacheForHeaders) : result.sourceUpdatedAt;
+  if (result.ok && sourceFloor && !(receivedDate >= sourceFloor)) {
+    result = createPacDownloadFailure('PAC_SOURCE_OLDER',
+        'The available routing data is older than the local copy.', {providerKey});
   }
   if (!result.ok && result.error && result.error.code === 'ANTIZAPRET_COOLDOWN') {
     // A local wait is not a failed fetch. Keep the last actual download result.
@@ -5657,6 +5684,8 @@ async function downloadPacAndPersist(params = {}, workflow = null) {
       ),
       lastPacUpdateStamp: finishedAt,
     };
+    const acceptedDate = mv3Providers.anticensorityCacheDate(nextPacCache);
+    if (acceptedDate) successPatch.anticensoritySourceFloor = acceptedDate;
     if (!matchingCache) successPatch.cookedPacCache = null;
     const nextState = await savePacWorkflowStatePatch(currentWorkflow, successPatch);
     if (!nextState) {

@@ -472,6 +472,13 @@ async function createRuntimeHarness(options = {}) {
             return;
           }
           const result = {};
+          if (typeof keysOrDefaults === 'string') {
+            if (Object.hasOwn(sessionStorageData, keysOrDefaults)) {
+              result[keysOrDefaults] = clone(sessionStorageData[keysOrDefaults]);
+            }
+            callback(result);
+            return;
+          }
           Object.keys(keysOrDefaults || {}).forEach((key) => {
             result[key] = Object.prototype.hasOwnProperty.call(
                 sessionStorageData,

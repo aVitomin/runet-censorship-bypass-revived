@@ -88,6 +88,26 @@ Mocha.describe('Chromium PAC routing regressions', function() {
 
   });
 
+  Mocha.it('escapes historical rule literals in native PAC data without changing routes', async function() {
+    const mods = {
+      ownProxies: [ownProxy('own.example', 443)],
+      rules: [
+        {pattern: 'пример.site.test', action: 'PROXY'},
+        {pattern: 'напрямую.site.test', action: 'DIRECT'},
+      ],
+      whitelist: ['напрямую.site.test', 'разрешён.site.test'],
+    };
+    const result = await cook(mods, RAW_ALWAYS_PROXY_PAC);
+    Chai.expect(result.ok).to.equal(true);
+    Chai.expect(/[\u0080-\u{10ffff}]/u.test(result.cookedPacData)).to.equal(false);
+    Chai.expect(result.pacModsSha256).to.equal(await global.mv3PacCook.hashPacMods(mods));
+    Chai.expect(result.pacModsSha256).not.to.equal(await global.mv3PacCook.hashPacMods(mods, 9));
+    Chai.expect(evaluatePac(result.cookedPacData, 'пример.site.test')).to.equal('HTTPS own.example:443');
+    Chai.expect(evaluatePac(result.cookedPacData, 'xn--e1afmkfd.site.test')).to.equal('DIRECT');
+    Chai.expect(evaluatePac(result.cookedPacData, 'напрямую.site.test')).to.equal('DIRECT');
+    Chai.expect(evaluatePac(result.cookedPacData, 'разрешён.site.test')).to.equal(PROVIDER_PROXY_RESULT);
+  });
+
   Mocha.it('avoids a second copy of assigned domains in the cooked PAC', async function() {
     const endpoint = ownProxy('chosen.proxy.example', 9000);
     const rules = Array.from({length: 1000}, (_, i) => ({
@@ -329,6 +349,7 @@ Mocha.describe('Chromium PAC routing regressions', function() {
     Chai.expect(await global.mv3PacCook.hashPacMods(mods, 8))
         .to.equal('9ede3dae278682ae5fef7e4524489f333fddf31a73c7a83cfec070dd6940cb2b');
     const current = await global.mv3PacCook.hashPacMods(mods, 9);
+    Chai.expect(await global.mv3PacCook.hashPacMods(mods)).to.equal(current);
     Chai.expect(current).to.equal('d0d0401ed1ee02a41a5bd3650471c5aefe5847cd2297ead4069d3794eb79b886');
     const fingerprint = global.mv3PacCook.getPacApplyModsIdentity(mods);
     Chai.expect(await global.mv3Hash.sha256Hex(fingerprint))

@@ -666,6 +666,18 @@
 
       }
 
+      function sameStoredValue(left, right) {
+
+        if (left === right) return true;
+        if (!left || !right || typeof left !== 'object' || typeof right !== 'object' ||
+            Array.isArray(left) !== Array.isArray(right)) return false;
+        const keys = Object.keys(left);
+        if (Array.isArray(left) && left.length !== right.length) return false;
+        return keys.length === Object.keys(right).length && keys.every((key) =>
+          Object.hasOwn(right, key) && sameStoredValue(left[key], right[key]));
+
+      }
+
       function createController(options = {}) {
 
         const storageArea = options.storageArea;
@@ -903,6 +915,31 @@
 
         }
 
+        async function confirmInterruptedSave(before, intended, mutation, recordsAttempted) {
+
+          try {
+            const stored = await readStored();
+            const marker = stored[ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY];
+            if (marker !== undefined && !sameStoredValue(marker, mutation)) {
+              throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+            }
+            // Compare the entire tuple, including credential values. A routing
+            // descriptor alone cannot distinguish a different password.
+            const keys = Object.keys(intended);
+            const matches = (expected) => keys.every((key) =>
+              sameStoredValue(stored[key], expected[key]));
+            const committed = recordsAttempted && matches(intended);
+            if (!committed && !matches(before)) {
+              throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+            }
+            await currentSnapshot({records: stored});
+            return committed;
+          } catch (_error) {
+            throw settingsError(ERRORS.SETTINGS_TRANSACTION_INCOMPLETE);
+          }
+
+        }
+
         async function replaceUnchecked(expectedRevision, proposed, antizapretIdentity = null) {
 
           const activation = activationSnapshot();
@@ -995,17 +1032,22 @@
             throw settingsError(ProductConfig.isStorageQuotaError(error) ?
               ERRORS.RULE_STORAGE_FAILED : ERRORS.SETTINGS_STATE_UNAVAILABLE);
           }
+          let recordsAttempted = false;
           try {
             await storageArea.set({
               [ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY]: mutation,
             });
+            recordsAttempted = true;
             await storageArea.set(records);
             await storageArea.remove(
                 ProductConfig.SETTINGS_TRANSACTION_STORAGE_KEY,
             );
           } catch (error) {
-            throw settingsError(ProductConfig.isStorageQuotaError(error) ?
-              ERRORS.RULE_STORAGE_FAILED : ERRORS.SETTINGS_STORAGE_FAILED);
+            if (!await confirmInterruptedSave(
+                current.stored, records, mutation, recordsAttempted)) {
+              throw settingsError(ProductConfig.isStorageQuotaError(error) ?
+                ERRORS.RULE_STORAGE_FAILED : ERRORS.SETTINGS_STORAGE_FAILED);
+            }
           }
           return Object.freeze({
             revision: nextRevision,

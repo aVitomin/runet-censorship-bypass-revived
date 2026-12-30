@@ -855,7 +855,7 @@ describe('Chromium configuration transfer RPC', function() {
       Assert.equal(preview.summary.rulesChanged, 1, host);
       const exported = await h.callRpcRaw('exportConfiguration');
       Assert.equal(exported.ok, false, host);
-      Assert.equal(exported.error.code, 'TRANSFER_INVALID');
+      Assert.equal(exported.error.code, 'TRANSFER_SAVED_RULE_INVALID');
     }
     Assert.equal(h.counts.proxySettingsWrites, 0);
   });
@@ -880,7 +880,7 @@ describe('Chromium configuration transfer RPC', function() {
         Assert.equal(Format.pattern(saved.configuration.routes[0]), '*.example.test');
       } else {
         const bad = await h.callRpcRaw('exportConfiguration');
-        Assert.equal(bad.error.code, 'TRANSFER_INVALID');
+        Assert.equal(bad.error.code, 'TRANSFER_SAVED_RULE_INVALID');
       }
     }
     const invalid = copy(replacement);

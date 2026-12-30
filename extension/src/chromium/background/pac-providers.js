@@ -184,6 +184,13 @@
       provider.useRulistFallback === true && rucbAntifilterSource.rulistRevision(url));
   }
 
+  function anticensorityCacheDate(cache) {
+    if (!cache || cache.providerKey !== 'Антицензорити' || !cache.artifactRef ||
+        !cache.rawPacSha256 || !rucbAnticensoritySource.SOURCE_URLS.includes(cache.url) ||
+        !Number.isSafeInteger(cache.sourceUpdatedAt) || cache.sourceUpdatedAt <= 0) return 0;
+    return cache.sourceUpdatedAt;
+  }
+
   function cacheDefinition(provider) {
     if (!provider) return null;
     const definition = [provider.key, provider.type, provider.urls];
@@ -433,6 +440,7 @@
     isFixedPacKey,
     cacheDefinition,
     acceptsSourceUrl,
+    anticensorityCacheDate,
     isCustomProviderKey,
     normalizeCustomPacUrl,
     validateCustomProvider,

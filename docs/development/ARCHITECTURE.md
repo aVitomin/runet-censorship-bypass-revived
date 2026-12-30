@@ -144,6 +144,9 @@ successful Apply; a later operation can retry. Age does not determine deletion.
 ### Cook
 
 Normalize rules/candidates, generate the wrapper and store the cooked artifact.
+Generated rule literals use ASCII escapes so Chromium can install a PAC that
+contains historical non-ASCII names. Saved spelling and matching are preserved.
+Only cached wrappers that need escaping receive a new modifier digest.
 Own-proxy credentials are excluded. An explicit Proxy branch requires a usable
 candidate and contains no provider fallback or intentional `DIRECT`.
 
@@ -270,12 +273,31 @@ collection because it retained none. Live ownership checks remain for credential
 requests. Redacted popup/Options status explains session-storage failure or map
 saturation and the need for full browser restart. Apply or worker recreation does
 not clear that safety lock.
+If session storage cannot save either the request observation or the saturation
+flag, a separate local boolean holds all extension proxy authentication. It
+contains no request IDs, endpoints or credentials. Only the browser profile's
+startup event with no retained session map clears that hold. A request seen
+while the hold is in force gets a denying binding. If both stores reject a
+denying write, later request observations retry it while the worker survives.
+If neither store can persist a denial and the worker is lost, the previous failure cannot be
+reconstructed from storage.
 
 Chrome supplies neither a PAC-generation token nor a transaction spanning proxy
 settings and auth. Request-start binding plus challenger validation is the
 consistency boundary; ambiguous requests are denied credentials.
 
 ### Provider refresh
+
+For built-in Anticensority, the timestamp inside the verified PAC sets a
+minimum accepted source revision across the primary and mirror. Keep that
+floor when clearing routes or changing sources. The Effective journal carries
+the source date in the same write that retires the active generation, so a
+failed separate Saved metadata update does not block Clear or lose the floor.
+Older responses and conditional replies attached to an older cache cannot
+replace verified data.
+An equal date is allowed so a provider can republish a correction. Force
+skips HTTP validators only. Browser startup may still recover the exact
+previously active generation without promoting newer pending settings.
 
 Periodic/manual refresh uses proven Effective user settings, not pending Saved
 modifiers, credentials or provider selection. Cache metadata stays separate until

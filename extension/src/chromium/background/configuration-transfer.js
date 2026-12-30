@@ -82,14 +82,7 @@
 
   function fromState(state) {
 
-    const before = projectSaved(state);
-    const portable = Format.configuration(before);
-    for (const key of ['routes', 'allowlist']) {
-      // URL parsing can expand shorthand IPv4 or transform an inert literal.
-      // Refuse to export a rule that would match a different set of hosts.
-      if (portable[key].some((row, i) => row.host !== before[key][i].host)) Format.fail();
-    }
-    return portable;
+    return Format.configuration(projectSaved(state), {localExport: true});
 
   }
 

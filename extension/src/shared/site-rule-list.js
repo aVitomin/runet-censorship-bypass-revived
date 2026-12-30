@@ -20,7 +20,7 @@
     const raw = domain ? value.slice(2) : value;
     if (!raw || /[*/\\:@?#\s%]/u.test(raw)) return null;
     try {
-      const host = Format.host(raw);
+      const host = Format.rulePattern(raw);
       if (host.length > 253 || (!host.includes('.') && host !== 'localhost')) return null;
       // Do not turn numeric shorthand into a different address.
       if (/^[\d.]+$/u.test(host) && (domain || host !== raw.replace(/\.$/u, ''))) return null;
@@ -126,17 +126,22 @@
     return Budget.issue(family, config, next) ? {...plan, noUndo: true} : plan;
   }
 
+  function comparisonPattern(value) {
+    // Compare aliases without changing the saved pattern or its row identity.
+    return /[\u0080-\u{10ffff}]/u.test(value) ? normalize(value) || value : value;
+  }
+
   function indexes(rows) {
     const lookup = {direct: coverage(), proxy: coverage()};
     for (const row of rows) {
-      if (lookup[row.group] && !row.disabled && !row.inert) lookup[row.group].add(row.pattern);
+      if (lookup[row.group] && !row.disabled && !row.inert) lookup[row.group].add(comparisonPattern(row.pattern));
     }
     return lookup;
   }
 
   function overlapsOpposite(lookup, row) {
     return row.group !== 'whitelist' &&
-      lookup[row.group === 'direct' ? 'proxy' : 'direct'].overlaps(row.pattern);
+      lookup[row.group === 'direct' ? 'proxy' : 'direct'].overlaps(comparisonPattern(row.pattern));
   }
 
   function changeSelected(rows, chosen, visible, operation) {
@@ -149,7 +154,7 @@
     const omit = new Set(remove);
     const other = rows.filter((row) => !omit.has(row));
     const lookup = indexes(other);
-    const occupied = new Set(other.filter((row) => row.group !== 'whitelist').map((row) => row.pattern));
+    const occupied = new Set(other.filter((row) => row.group !== 'whitelist').map((row) => comparisonPattern(row.pattern)));
     const add = remove.map(({pattern}) => ({group: operation, pattern}));
     if (add.some((row) => occupied.has(row.pattern) || overlapsOpposite(lookup, row))) {
       return {error: 'bulkConflictReplace'};
@@ -213,10 +218,11 @@
     const remaining = rows.filter((row) => !omitted.has(row));
     const lookup = indexes(remaining);
     const occupied = new Set(remaining.map((row) =>
-      (row.group === 'whitelist' ? 'list:' : 'route:') + row.pattern));
+      (row.group === 'whitelist' ? 'list:' : 'route:') + comparisonPattern(row.pattern)));
     const add = change.remove.filter((row) => {
       if (moves.has(row.pattern) && !reverted.has(row.pattern)) return false;
-      if (uncertain || occupied.has((row.group === 'whitelist' ? 'list:' : 'route:') + row.pattern) ||
+      const key = (row.group === 'whitelist' ? 'list:' : 'route:') + comparisonPattern(row.pattern);
+      if (uncertain || occupied.has(key) ||
           overlapsOpposite(lookup, row)) {
         skipped.add(keyOf(row));
         return false;
@@ -296,7 +302,7 @@
     let processed = 0;
     for (const entry of existing) {
       if (++processed % 2048 === 0) yield 0;
-      const pattern = entry.pattern.toLowerCase().trim().replace(/\.+$/u, '');
+      const pattern = comparisonPattern(entry.pattern.toLowerCase().trim().replace(/\.+$/u, ''));
       const group = entry.group;
       if (entry.disabled) {
         blocked.add((group === 'whitelist' ? 'list:' : 'route:') + pattern);

@@ -1399,7 +1399,7 @@
             const issue = root.rcbRuleBudget.issue('firefox', candidate.settings, saved.settings);
             if (issue) return errorResponse(safeSettingsErrorCode(issue));
             return {ok: true, result: {expectedRevision: saved.revision,
-              summary: transfer.preview(transferAdapter.fromSettings(saved.settings),
+              summary: transferAdapter.preview(saved.settings,
                   parsed.configuration, candidate.unsupported)}};
           }
           // This uses the existing revision/journal transaction. No activation,
@@ -1409,7 +1409,7 @@
           );
           return {ok: true, result: {savedRevision: result.revision}};
         } catch (error) {
-          const transferErrors = ['TRANSFER_INVALID', 'TRANSFER_VERSION', 'TRANSFER_LIMIT',
+          const transferErrors = ['TRANSFER_INVALID', 'TRANSFER_SAVED_RULE_INVALID', 'TRANSFER_VERSION', 'TRANSFER_LIMIT',
             'TRANSFER_FIREFOX_RULE_LIMIT', 'TRANSFER_FIREFOX_PROXY_ROLE_LIMIT',
             'TRANSFER_GLOBAL_UNSUPPORTED', 'TRANSFER_POLICY_UNSUPPORTED', 'TRANSFER_NO_CONFIGURATION'];
           return errorResponse(transferErrors.includes(error.code) ?

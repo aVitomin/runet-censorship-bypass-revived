@@ -10,6 +10,27 @@ const Transfer = require('../../firefox/background/configuration-transfer');
 describe('Additive site lists', function() {
   const unrelated = {direct: ['keep.example'], proxy: [], whitelist: ['allowed.example']};
 
+  it('recognizes saved IDN aliases without rewriting the existing row', function() {
+    const site = 'пример.рф';
+    for (const group of ['proxy', 'direct']) {
+      const row = {pattern: site, group};
+      const preview = Lists.preview('xn--e1afmkfd.xn--p1ai', 'proxy', [row]);
+      Assert.deepEqual(preview.add, []);
+      Assert.equal(preview.duplicates, group === 'proxy' ? 1 : 0);
+      Assert.deepEqual(preview.conflicts, group === 'direct' ? [1] : []);
+      Assert.equal(row.pattern, site);
+    }
+  });
+
+  it('uses the same host syntax for individual rules and portable names', function() {
+    Assert.equal(Format.rulePattern('*.Пример.рф.'), '*.xn--e1afmkfd.xn--p1ai');
+    Assert.equal(Format.rulePattern('[2001:0db8::1]'), '2001:db8::1');
+    Assert.equal(Format.rulePattern('localhost'), 'localhost');
+    for (const invalid of ['a.test:443', 'bad..test', '127.1', '*.[::1]', '[::1', 'host.test/path']) {
+      Assert.throws(() => Format.rulePattern(invalid), {code: 'TRANSFER_INVALID'});
+    }
+  });
+
   it('ignores comments and counts repeated canonical hosts without widening them', function() {
     const input = '\ufeff  Пример.рф. # label\r\nxn--e1afmkfd.xn--p1ai\r\n\n# note\n' +
       'WWW.Example.org.\nwww.example.org\n*.example.org\n*.example.org\n';

@@ -1728,7 +1728,8 @@
     }
     const applyError = state.lastErrorContext === 'apply' && state.lastErrorCode;
     const issue = window.rucbRoutingDataStatus.issueKey(applyError);
-    if (issue && (provider.key === 'antifilter' || applyError === 'ANTIZAPRET_COOLDOWN')) return t(issue);
+    if (issue && (provider.key === 'antifilter' || applyError === 'ANTIZAPRET_COOLDOWN' ||
+      applyError === 'PAC_SOURCE_OLDER')) return t(issue);
     if (provider.key === 'Антизапрет' &&
         ['PAC_DOWNLOAD_FAILED', 'PAC_TIMEOUT'].includes(applyError)) {
       return t('optionsSetupAntizapretUnavailable');
@@ -2560,45 +2561,31 @@
     if (!input) {
       throw new Error('EMPTY_SITE');
     }
-    if (input === '*') return input;
-    if (input.startsWith('*.')) {
-      try {
-        const wildcardHost = new URL(`https://${input.slice(2)}`).hostname;
-        if (/^[a-z0-9][a-z0-9.-]*$/i.test(wildcardHost)) {
-          return `*.${wildcardHost.toLowerCase()}`;
-        }
-      } catch (error) {
-        throw new Error('INVALID_SITE');
-      }
-    }
-    let host = input;
     try {
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(input)) {
-        host = new URL(input).hostname;
-      } else if (
-        input.includes('/') ||
-        Array.from(input).some((character) => character.charCodeAt(0) > 127)
-      ) {
-        host = new URL(`https://${input}`).hostname;
+      let host = input;
+      if (!input.startsWith('*') && (/^[a-z][a-z0-9+.-]*:\/\//i.test(input) || input.includes('/'))) {
+        const url = new URL(input.includes('://') ? input : 'https://' + input);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+          throw new Error('INVALID_SITE');
+        }
+        host = url.hostname;
+        if (host.includes('*')) throw new Error('INVALID_SITE');
       }
-    } catch (error) {
+      if (host.startsWith('*') && host !== '*' && !host.startsWith('*.')) throw new Error('INVALID_SITE');
+      return window.rucbConfigurationTransfer.rulePattern(host);
+    } catch (_error) {
       throw new Error('INVALID_SITE');
     }
-    host = String(host || '')
-        .trim()
-        .replace(/^\[|\]$/g, '')
-        .toLowerCase();
-    if (
-      !host ||
-      host.includes('/') ||
-      host.includes(' ') ||
-      !/^[a-z0-9.-]+$/i.test(host) ||
-      host.startsWith('.') ||
-      host.endsWith('.')
-    ) {
-      throw new Error('INVALID_SITE');
+
+  }
+
+  function comparableSitePattern(value) {
+
+    try {
+      return window.rucbConfigurationTransfer.rulePattern(value);
+    } catch (_error) {
+      return value;
     }
-    return host;
 
   }
 
@@ -2807,7 +2794,7 @@
       return;
     }
     if (getSiteRules().some((rule) =>
-      String(rule.pattern || '').toLowerCase() === pattern,
+      comparableSitePattern(rule.pattern) === pattern,
     )) {
       showFieldError(patternInput, t('optionsDuplicateSiteRule'));
       patternInput.focus();
@@ -2885,6 +2872,18 @@
         rule.pattern,
         {help: t('optionsSiteScopeHelp'), required: true},
     );
+    const preview = appendText(form, 'p', '', 'field-help full');
+    const showPreview = () => {
+      preview.hidden = pattern.value === rule.pattern;
+      if (preview.hidden) return;
+      try {
+        preview.textContent = t('optionsNormalizedScopePreview', [normalizeSiteRuleInput(pattern.value)]);
+      } catch (_error) {
+        preview.textContent = t('optionsNormalizedScopePending');
+      }
+    };
+    pattern.addEventListener('input', showPreview);
+    showPreview();
     const route = appendSelect(
         form,
         `${key}.action`,
@@ -2965,7 +2964,7 @@
     }
     if (pattern !== original.pattern && rules.some((rule, index) =>
       index !== options.index &&
-      String(rule.pattern || '').toLowerCase() === pattern,
+      comparableSitePattern(rule.pattern) === pattern,
     )) {
       showFieldError(options.pattern, t('optionsDuplicateSiteRule'));
       options.pattern.focus();
@@ -4672,7 +4671,8 @@
         t('optionsWhitelistHelpNew'),
         'section-description',
     );
-    const items = (pacMods.whitelist || []).slice();
+    const items = (pacMods.whitelist || []).map((entry) =>
+      Object.assign({}, entry, {originalPattern: entry.pattern}));
     const search = appendField(whitelist, 'search', 'whitelist.filter',
         t('optionsFilterSiteRules'), '', {placeholder: 'example.com'});
     const rows = append(whitelist, 'div', 'pattern-rows');
@@ -4682,7 +4682,7 @@
           .join(' ').toLowerCase().includes(query),
       render: (entry, index) => {
         renderPatternRow(rows, entry, (next) => {
-          if (next) items[index] = next;
+          if (next) items[index] = Object.assign(next, {originalPattern: entry.originalPattern});
           else {
             items.splice(index, 1);
             page.filter();
@@ -4802,17 +4802,28 @@
 
     clearValidation(form);
     const edited = form.readDraft();
-    const invalid = edited.whitelist.findIndex((entry) => !entry.pattern.trim());
+    const normalize = ({originalPattern, pattern, enabled, note}) => {
+      if (!pattern.trim()) return null;
+      if (pattern === originalPattern) return {pattern, enabled, note};
+      try {
+        return {pattern: window.rucbConfigurationTransfer.rulePattern(pattern), enabled, note};
+      } catch (_error) {
+        return null;
+      }
+    };
+    const whitelist = edited.whitelist.map(normalize);
+    const invalid = whitelist.indexOf(null);
     if (invalid >= 0) {
       page.reveal(invalid);
       const input = form.querySelectorAll('[name="whitelist.pattern"]')[
           invalid % window.rcbSiteRuleList.PAGE_SIZE];
-      showFieldError(input, t('optionsPatternRequired'));
+      showFieldError(input, t(edited.whitelist[invalid].pattern.trim() ?
+        'optionsEnterValidSite' : 'optionsPatternRequired'));
       input.focus();
       setMessage(t('optionsValidationFailed'), 'error');
       return;
     }
-    const pacMods = Object.assign({}, clone(originalPacMods), edited);
+    const pacMods = Object.assign({}, clone(originalPacMods), edited, {whitelist});
     const result = await savePacMods(
         'advanced-routing',
         button,
