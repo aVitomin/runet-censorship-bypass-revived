@@ -44,7 +44,7 @@
         const code = error && error.code;
         state.error = failureCode === 'TRANSFER_SETTINGS_EXPORT_FAILED' &&
           code === 'TRANSFER_LIMIT' ? 'TRANSFER_EXPORT_LIMIT' :
-          failureCode || code || 'TRANSFER_INVALID';
+          code === 'TRANSFER_SAVED_RULE_INVALID' ? code : failureCode || code || 'TRANSFER_INVALID';
       } finally { state.busy = false; notify(); }
 
     }
@@ -170,6 +170,7 @@
       SETTINGS_REVISION_CONFLICT: 'transferConflict',
       STALE_REVISION: 'transferConflict',
       TRANSFER_SETTINGS_EXPORT_FAILED: 'transferSettingsExportFailed',
+      TRANSFER_SAVED_RULE_INVALID: 'transferSavedRuleInvalid',
       TRANSFER_SUPPORT_EXPORT_FAILED: 'transferSupportExportFailed',
     };
     let renderedPreview = null;

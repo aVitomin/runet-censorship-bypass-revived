@@ -986,6 +986,7 @@
   "transferImport": {
     "message": "Import settings: choose a JSON file"
   },
+  "transferSavedRuleInvalid": {"message": "Couldn’t create a backup. Check Site rules and the Auto allowlist under Advanced. Correct the hostname and save the edit. You can export without applying the changes."},
   "transferSettingsExportFailed": {
     "message": "Couldn’t export settings. Select Export settings to try again."
   },

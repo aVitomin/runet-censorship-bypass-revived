@@ -9,7 +9,9 @@
     require('../../../shared/routing-data-status') : root.rucbRoutingDataStatus;
   const profiles = typeof module === 'object' && module.exports ?
     require('../../../shared/rule-policy') : root.rcbRulePolicy;
-  const api = factory(runtime, data, profiles);
+  const format = typeof module === 'object' && module.exports ?
+    require('../../../shared/configuration-transfer') : root.rucbConfigurationTransfer;
+  const api = factory(runtime, data, profiles, format);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
     return;
@@ -19,7 +21,7 @@
     api.mount(root.document, root.browser);
   });
 
-})(typeof globalThis === 'object' ? globalThis : this, function(Ui, DataStatus, Policy) {
+})(typeof globalThis === 'object' ? globalThis : this, function(Ui, DataStatus, Policy, Format) {
 
   const SETTINGS_KEYS = Object.freeze([
     'flags', 'localTor', 'ownProxies', 'rules', 'schemaVersion', 'source',
@@ -242,6 +244,7 @@
   function showFirstRun(state, visibilityOverride = null) {
 
     if (visibilityOverride !== null) return visibilityOverride;
+    if (state.errorCode === 'SAVED_REVISION_CHANGED') return false;
 
     const {configuration, revision} = state;
     return revision === 0 && configuration && !configuration.active &&
@@ -374,9 +377,10 @@
 
   }
 
-  function withRuleEdits(settings, rows) {
+  function withRuleEdits(settings, rows, originals = []) {
 
-    const renamed = new Map();
+    const renamed = new Map(originals.filter((row) => row.boundPattern)
+        .map((row) => [row.boundPattern, null]));
     for (const row of rows) {
       if (row.boundPattern) {
         const name = row.scope === 'DOMAIN' ? '*.' + row.host : row.host;
@@ -404,22 +408,53 @@
 
   }
 
+  function rulePattern(row) {
+
+    return (row.scope === 'DOMAIN' ? '*.' : '') + row.host;
+
+  }
+
+  function normalizeRuleRow(row) {
+
+    const pattern = Format.rulePattern(rulePattern(row));
+    if (row.scope === 'HOST' && pattern.startsWith('*') ||
+        row.scope === 'DOMAIN' && !pattern.startsWith('*.') ||
+        row.scope === 'PATTERN' && !pattern.startsWith('*')) throw Ui.rpcError('UI_VALIDATION_FAILED');
+    return Object.assign({}, row, {host: row.scope === 'DOMAIN' ? pattern.slice(2) : pattern});
+
+  }
+
+  function editedRuleRows(rows, originals) {
+
+    const originalRows = new Set(originals);
+    const changed = new Set();
+    rows.forEach((row, i) => {
+      const prior = row.original || row;
+      if (!originalRows.has(prior) || row.host !== prior.host ||
+          row.route !== prior.route || row.scope !== prior.scope) changed.add(i);
+    });
+    const issue = ruleIssue(rows, changed);
+    return issue ? {issue} : {rows: rows.map((row, i) =>
+      changed.has(i) && row.route !== 'AUTO' ? normalizeRuleRow(row) : row)};
+
+  }
+
   function ruleIssue(rows, changed) {
 
     const seen = new Map();
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       if (row.route === 'AUTO') continue;
-      const host = row.host.trim().toLowerCase().replace(/\.+$/u, '');
-      const pattern = row.scope === 'DOMAIN' ? '*.' + host : host;
-      if (!host || pattern.length > 512 || /[\\/?#@]/u.test(host) ||
-          Array.from(host).some((c) => c.charCodeAt(0) <= 32) ||
-          (row.scope === 'PATTERN' ? host.slice(1) : host).includes('*')) {
-        return {index: i, message: 'rulesInvalidHost'};
+      let pattern;
+      try {
+        pattern = rulePattern(normalizeRuleRow(row));
+      } catch (_error) {
+        if (changed.has(i)) return {index: i, message: 'rulesInvalidHost'};
+        continue;
       }
       const key = row.route + ':' + pattern;
-      if (seen.has(key)) {
-        const first = seen.get(key);
+      const first = seen.get(key);
+      if (first !== undefined && (changed.has(first) || changed.has(i))) {
         return {index: changed.has(first) ? first : i, message: 'rulesDuplicate'};
       }
       seen.set(key, i);
@@ -596,10 +631,12 @@
       if (state.pending) {
         return false;
       }
+      // A failed read cannot resolve whether the preceding Save committed.
+      const saveError = state.errorCode === 'SAVE_UNCONFIRMED' ? state.errorCode : null;
       state.pending = true;
       if (!statusOnly) {
         state.providerOperationFailed = false;
-        state.errorCode = null;
+        state.errorCode = saveError;
         state.notice = null;
       }
       emit();
@@ -607,7 +644,7 @@
         await loadNow();
         return true;
       } catch (error) {
-        unconfirmed(Ui.safeErrorCode(error));
+        unconfirmed(saveError || Ui.safeErrorCode(error));
         return false;
       } finally {
         finish();
@@ -695,7 +732,9 @@
         return true;
       } catch (error) {
         const code = Ui.safeErrorCode(error);
-        if (CONFLICT_CODES.has(code)) {
+        if (code === 'SETTINGS_TRANSACTION_INCOMPLETE') {
+          unconfirmed(batch ? code : 'SAVE_UNCONFIRMED');
+        } else if (CONFLICT_CODES.has(code)) {
           // A separate list dialog keeps its own text and can safely reload the clean form.
           state.dirty = state.stale = !batch;
           try {
@@ -742,12 +781,14 @@
       state.providerOperationFailed = false;
       state.errorCode = null;
       state.notice = null;
-      const previousId = state.configuration && state.configuration.effectiveId;
-      const wasActive = state.configuration && state.configuration.active;
+      const {effectiveId: previousId, active: wasActive} = state.configuration;
       state.applying = true;
       emit();
       try {
-        await runAndRead({type: 'firefox.activation.apply', expectedRevision: requestedRevision});
+        await runAndRead({
+          type: 'firefox.activation.apply', expectedRevision: requestedRevision,
+          expectedEffectiveId: previousId,
+        });
         const current = state.configuration;
         if (current.savedRevision !== requestedRevision || state.revision !== requestedRevision) {
           state.errorCode = 'SAVED_REVISION_CHANGED';
@@ -1281,13 +1322,40 @@
           ['AUTO', 'rulesAuto'], ['PROXY', 'popupModePROXY'], ['DIRECT', 'popupModeDIRECT'],
           ['WHITELIST', 'rulesWhitelist'],
         ]);
+        const remove = Ui.append(row, 'button');
+        remove.type = 'button';
+        remove.dataset.action = 'rule-remove';
+        remove.dataset.index = String(index);
+        remove.textContent = t('rulesDelete');
+        const preview = Ui.append(row, 'p', 'muted rule-scope-preview');
+        const updatePreview = () => {
+          preview.hidden = true;
+          const current = ruleRows[index];
+          if (current.route === 'AUTO' || !current.host.trim()) return;
+          try {
+            const pattern = rulePattern(normalizeRuleRow(current));
+            const prior = current.original || rule;
+            const original = rulePattern(prior);
+            if (pattern === original && current.scope === 'HOST') return;
+            preview.textContent = pattern !== original && original ?
+              t(current === prior ? 'rulesStoredScopePreview' : 'rulesScopeChangePreview',
+                  [original, pattern]) :
+              t('popupRulePreview', [pattern]);
+            preview.hidden = false;
+          } catch (_error) {
+            // The form reports the field error when saving.
+          }
+        };
         const edit = () => {
           ruleRows[index] = Object.assign({}, rule, {
             host: host.value, route: route.value, scope: scope.value,
+            original: rule.original || rule,
           });
           validateRuleRow(row);
           updateRuleDirty(index);
+          updatePreview();
         };
+        updatePreview();
         host.addEventListener('input', edit);
         host.addEventListener('change', edit);
         for (const select of [scope, route]) {
@@ -1295,11 +1363,6 @@
           select.addEventListener('change', edit);
         }
         validateRuleRow(row);
-        const remove = Ui.append(row, 'button');
-        remove.type = 'button';
-        remove.dataset.action = 'rule-remove';
-        remove.dataset.index = String(index);
-        remove.textContent = t('rulesDelete');
         if (rule.route === 'PROXY' && draft.rulePolicy) {
           const key = rule.boundPattern || (rule.scope === 'DOMAIN' ? '*.' : '') + rule.host;
           const assignment = draft.rulePolicy.assignments.find((item) => item.pattern === key);
@@ -2906,7 +2969,7 @@
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         localError = null;
-        const problem = ruleIssue(ruleRows, changedRules);
+        const {issue: problem, rows} = editedRuleRows(ruleRows, originalRules);
         if (problem) {
           rulePager.reveal(problem.index);
           const host = form.querySelector(`[data-rule="${problem.index}"] [name="ruleHost"]`);
@@ -2917,7 +2980,7 @@
         let submission;
         try {
           const values = collect(form);
-          submission = values.rulePolicy ? withRuleEdits(values, ruleRows) : values;
+          submission = withRuleEdits(values, rows, originalRules);
         } catch (error) {
           localError = error.code || 'UI_VALIDATION_FAILED';
           const invalid = form.querySelector(':invalid');
@@ -3060,6 +3123,7 @@
     credentialPayload,
     diagnosticsExport,
     editableFromCapabilities,
+    editedRuleRows,
     firstRunBlockReason,
     firstRunReview,
     mount,

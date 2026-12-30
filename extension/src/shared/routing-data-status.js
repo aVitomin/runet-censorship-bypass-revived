@@ -35,7 +35,8 @@
     if (code === 'ACTIVATION_PREPARATION_FAILED') return 'rulePreparationFailed';
     if (code === 'ANTIZAPRET_COOLDOWN') return 'routingDataResult_COOLDOWN';
     if (code === 'ANTIFILTER_CAPACITY_EXCEEDED') return 'routingDataResult_CAPACITY';
-    if (code === 'ANTIFILTER_BACKUP_OLDER' || code === 'ANTIFILTER_PRIMARY_OLDER') {
+    if (code === 'ANTIFILTER_BACKUP_OLDER' || code === 'ANTIFILTER_PRIMARY_OLDER' ||
+        code === 'PAC_SOURCE_OLDER') {
       return 'routingDataResult_OLDER';
     }
     if (code === 'ANTIFILTER_STALE') return 'routingDataResult_STALE';
@@ -215,7 +216,8 @@
           if (['ready', 'unavailable'].includes(code)) message = t(`sourceCheckLocal_${code}`);
         } else if (code === 'cooldown') {
           message = antizapretWait(t, reply.retryAfterSeconds);
-        } else if (source === 'antifilter' && ISSUES.some(issue => issue.toLowerCase() === code)) {
+        } else if (((source === 'anticensority' || source === 'Антицензорити') && code === 'older') ||
+            (source === 'antifilter' && ISSUES.some(issue => issue.toLowerCase() === code))) {
           message = t('routingDataResult_' + code.toUpperCase());
         } else if (code === 'http' && Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599) {
           message = t('sourceCheck_http', [String(httpStatus)]);

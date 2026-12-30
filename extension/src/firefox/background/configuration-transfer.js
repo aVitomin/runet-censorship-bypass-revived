@@ -23,7 +23,7 @@
 
   }
 
-  function fromSettings(settings) {
+  function projectSaved(settings) {
 
     const profile = (value, kind, index) => ({name: `${kind}-${index + 1}`, kind,
       type: value.type, host: value.host, port: value.port,
@@ -46,7 +46,22 @@
         replaceDirectWithProxy: settings.flags.replaceDirectWithProxy,
         noDirect: settings.flags.noDirect},
       source: {kind: 'builtin', id: settings.source || 'anticensority'}};
-    return Format.configuration(Format.projectRulePolicy('firefox', settings, projected));
+    if (!projected.routing.useProxyRulesForAntifilter) {
+      delete projected.routing.useProxyRulesForAntifilter;
+    }
+    return Format.projectRulePolicy('firefox', settings, projected);
+
+  }
+
+  function fromSettings(settings) {
+
+    return Format.configuration(projectSaved(settings), {localExport: true});
+
+  }
+
+  function preview(settings, incoming, unsupported) {
+
+    return Format.preview(projectSaved(settings), incoming, unsupported);
 
   }
 
@@ -116,6 +131,6 @@
 
   }
 
-  return Object.freeze({fromSettings, toSettings, supportSettings});
+  return Object.freeze({fromSettings, preview, toSettings, supportSettings});
 
 });

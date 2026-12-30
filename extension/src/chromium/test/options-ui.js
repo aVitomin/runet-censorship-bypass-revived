@@ -716,6 +716,7 @@ async function createHarness(options = {}) {
   context.rcbRulePolicy = require('../../shared/rule-policy');
   context.rcbProfileEditor = require('../../shared/profile-editor');
   context.rucbAntizapretPac = require('../../shared/antizapret-pac');
+  context.rucbConfigurationTransfer = require('../../shared/configuration-transfer');
   context.rucbConfigurationTransferUi = require('../../shared/configuration-transfer-ui');
   context.window.location = location;
   context.window.confirm = options.confirm || (() => true);
@@ -3140,6 +3141,7 @@ describe('Chromium options UI', function() {
         for (const [value, valid] of [
           ['*..', false], ['*.', false], ['*...', false], ['*', true],
           ['*.example.org.', true], ['example.org', true],
+          ['bad..example', false], ['one.example:443', false], ['*.localhost', false],
         ]) {
           const harness = await createHarness({snapshot: createSnapshot()});
           const pattern = getInput(harness.root, 'siteRule.pattern');
@@ -3148,7 +3150,7 @@ describe('Chromium options UI', function() {
           await findButton(harness.root, 'Add rule').onclick();
           const save = harness.calls.find(({method}) => method === 'setPacMods');
           if (valid) {
-            expect(save.params.pacMods.exceptions.some((rule) => rule.pattern === value))
+            expect(save.params.pacMods.exceptions.some((rule) => rule.pattern === value.replace(/\.$/u, '')))
                 .to.equal(true, value);
           } else {
             expect(save, value).not.to.exist;
@@ -3409,6 +3411,23 @@ describe('Chromium options UI', function() {
     expect(list[0]).to.deep.equal({pattern: 'entry-0.test', note: 'off-page edit', enabled: false});
     expect(list[90].pattern).to.equal('edited.example');
     expect(list[1]).to.deep.equal(entries[1]);
+  });
+
+  it('normalizes only the edited allowlist row when it shares a legacy spelling', async function() {
+    const snapshot = createSnapshot();
+    const legacy = {pattern: 'пример.рф', note: 'keep', enabled: false};
+    snapshot.state.pacMods.whitelist = [{pattern: 'old.example', note: '', enabled: true}, legacy];
+    const h = await createHarness({snapshot, hash: '#advanced'});
+    const form = getSection(h.root, 'advanced');
+    const first = getInput(form, 'whitelist.pattern');
+    first.value = legacy.pattern;
+    first.dispatch('input');
+    await findButton(form, CATALOGS.en.optionsSaveAdvancedPacRules.message).onclick();
+    const list = h.calls.find((call) => call.method === 'setPacMods').params.pacMods.whitelist;
+    expect(list).to.deep.equal([
+      {pattern: 'xn--e1afmkfd.xn--p1ai', note: '', enabled: true},
+      legacy,
+    ]);
   });
 
   it('uses explicit password preservation without rendering a password',

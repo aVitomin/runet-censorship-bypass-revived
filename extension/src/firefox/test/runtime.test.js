@@ -1288,6 +1288,28 @@ describe('Firefox production control package', function() {
     Assert.strictEqual(off.diagnostics.settings.saved.source, 'manual');
   });
 
+  it('compares valid backups against literal historical names without changing active routes', async function() {
+    const page = await unifiedFixture();
+    const settings = (await page.send({type: 'firefox.settings.get'})).result.settings;
+    const valid = (await page.send({type: 'firefox.transfer.export'})).result;
+    settings.rules.proxy = ['пример.рф', 'bad..test'];
+    const save = await page.send({type: 'firefox.settings.replace', expectedRevision: 0, settings});
+    Assert.equal(save.ok, true);
+    const rejected = await page.send({type: 'firefox.transfer.export'});
+    Assert.equal(rejected.error.code, 'TRANSFER_SAVED_RULE_INVALID');
+    valid.configuration.routes = [{host: 'xn--e1afmkfd.xn--p1ai', scope: 'host', mode: 'proxy', enabled: true}];
+    const text = JSON.stringify(valid);
+    const preview = await page.send({type: 'firefox.transfer.preview', text});
+    Assert.equal(preview.ok, true);
+    Assert.equal(preview.result.summary.rulesChanged, 3);
+    Assert.equal(preview.result.summary.routingChanged, false);
+    const imported = await page.send({type: 'firefox.transfer.import', text, expectedRevision: 1});
+    Assert.equal(imported.ok, true);
+    Assert.equal(page.proxySettingsCalls.set, 0);
+    const saved = (await page.send({type: 'firefox.settings.get'})).result;
+    Assert.deepEqual(saved.settings.rules.proxy, ['xn--e1afmkfd.xn--p1ai']);
+  });
+
   it('imports inactive settings without activation, provider fetches or accepting stale revisions', async function() {
     const page = await unifiedFixture();
     const exported = (await page.send({type: 'firefox.transfer.export'})).result;

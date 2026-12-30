@@ -90,6 +90,21 @@
 
   }
 
+  function rulePattern(value) {
+
+    const text = value.trim();
+    if (text === '*') return text;
+    const prefix = text.startsWith('*.') ? '*.' : text.startsWith('*') ? '*' : '';
+    const raw = text.slice(prefix.length);
+    if (raw.startsWith('[') !== raw.endsWith(']')) fail();
+    const name = host(raw);
+    const ipv4 = /^[\d.]+$/u.test(name);
+    if ((prefix && (ipv4 || !name.includes('.') || name.includes(':'))) ||
+        (ipv4 && raw.replace(/\.$/u, '') !== name)) fail();
+    return prefix + name;
+
+  }
+
   function target(value, route = false) {
 
     keys(value, route ? ['host', 'scope', 'mode', 'enabled'] : ['host', 'scope', 'enabled']);
@@ -301,7 +316,7 @@
 
   }
 
-  function configuration(value, {legacy = false, compact = false} = {}) {
+  function configuration(value, {legacy = false, compact = false, localExport = false} = {}) {
 
     keys(value, ['routes', 'allowlist', 'proxies', 'routing', 'source'],
         legacy ? ['ui'] : ['ui', 'rulePolicy']);
@@ -311,7 +326,17 @@
     if (!legacy && routeValues.length + allowlistValues.length > MAX_RULES) fail('TRANSFER_LIMIT');
     let ruleNameBytes = 0;
     const readTarget = (value, route) => {
-      const row = target(compact ? unpackTarget(value, route) : value, route);
+      let row;
+      try {
+        row = target(compact ? unpackTarget(value, route) : value, route);
+      } catch (error) {
+        if (localExport && error.code === 'TRANSFER_INVALID') fail('TRANSFER_SAVED_RULE_INVALID');
+        throw error;
+      }
+      // Do not turn a nonmatching Saved name into an active route through backup and restore.
+      // Brackets on an exact IPv6 literal are already ignored by the routing matcher.
+      if (localExport && row.host !== (value.scope === 'host' ?
+        value.host.replace(/^\[(.*)\]$/u, '$1') : value.host)) fail('TRANSFER_SAVED_RULE_INVALID');
       // Canonical names are ASCII. Include the implicit wildcard prefix.
       ruleNameBytes += row.host.length + (row.scope === 'domain' ? 2 : 0);
       if (!legacy && ruleNameBytes > MAX_RULE_NAME_BYTES) fail('TRANSFER_LIMIT');
@@ -546,7 +571,7 @@
   }
 
   return Object.freeze({MAX_BYTES, MAX_V1_RULES, MAX_RULES, MAX_RULE_NAME_BYTES, MAX_PROXIES, parse,
-    stringifyExport, validate, create, configuration, preview, host, pattern, fromPattern, fail,
+    stringifyExport, validate, create, configuration, preview, host, rulePattern, pattern, fromPattern, fail,
     projectRulePolicy, restoreRulePolicy});
 
 });

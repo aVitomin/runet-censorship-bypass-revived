@@ -151,6 +151,13 @@ completed commit; partial or mismatched state stays fail-closed. New configurati
 must never be paired with old credentials. The settings RPC accepts supported
 source keys. The backend derives dataset identities and their trust from verified
 data. A settings write cannot promote staged data to Effective.
+If a settings write or marker removal fails, the settings queue checks the
+complete persisted tuple, including the credential record. It reports success
+only for the intended revision after journal recovery. A verified previous
+revision is a write failure. An unreadable or unexpected tuple remains
+unconfirmed. Recovery does not repeat the settings mutation.
+Options keeps the unconfirmed Save warning through failed refreshes and
+retries until it reads a verified snapshot.
 
 [Large rule storage](ARCHITECTURE.md#large-personal-rule-sets) resolves verified
 arrays before computing a routing descriptor. Optional `rulePolicy` is part of
@@ -306,7 +313,10 @@ preserve Draft. Current-site RPC returns a normalized HTTP(S) hostname, not full
 Options exposes supported sources, Direct/Proxy/whitelist rules, own proxies, Tor,
 WARP and flags. Auto removes only selected overrides; whitelist is not forced Auto.
 The UI adapter does not migrate storage, reorder rules or normalize legacy
-wildcards. Unsaved Draft disables Apply. Password fields never receive the saved
+wildcards. Unsaved Draft disables Apply. Options Apply sends the displayed Saved
+revision and Effective ID, including `null` when no Effective configuration
+exists. The control queue rejects a mismatch, then Options reloads the current
+state for a new decision. Password fields never receive the saved
 password; unchanged/new/removed uses KEEP/SET/NONE. Local scripts/styles and
 text-safe DOM add no permissions or remote assets.
 

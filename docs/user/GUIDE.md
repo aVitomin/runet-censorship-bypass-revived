@@ -269,6 +269,11 @@ PAC для выбора маршрута, поэтому используйте 
 Firefox не принимает такой шаблон при импорте. Проверьте правила в исходном
 профиле, прежде чем переносить настройки.
 
+Если экспорт настроек остановился из-за старой записи, проверьте её в
+**Правилах сайтов**. Исправьте имя и сохраните правило. Для создания копии
+применять изменения не нужно. Если для одного имени уже есть другая запись,
+проверьте оба правила и назначенные подключения перед исправлением.
+
 ### Добавить сайты списком
 
 В версии 1.4.0 откройте **Настройки → Правила сайтов → Добавить списком**.
@@ -771,6 +776,11 @@ prepare that list for later. Your routes stay the same.
 
 The source date tells you when the list was compiled. The last successful
 check tells you when RCB last checked the list with the source.
+
+If an older entry prevents settings export, check it under **Site rules**.
+Correct the hostname and save the edit. You can export without applying the
+changes. If another rule already covers the same hostname, check both rules
+and their assigned connections before making the correction.
 
 ### Add sites from a list
 

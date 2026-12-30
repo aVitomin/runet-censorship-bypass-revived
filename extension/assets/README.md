@@ -10,8 +10,8 @@ the browser package verifiers; counts and hashes belong to the exact build.
 | --- | --- | --- | --- |
 | Project code, HTML, CSS and locales | Both | This fork and Anticensority project contributors; repository GPLv3 | Root `LICENSE`, copied from the [repository license](../../LICENSE), and target attribution |
 | Generated `icons/action-*.png` | Both | Repository [icon generator](../src/chromium/test/generate-action-icons.js); project GPLv3 | Root `LICENSE`; no third-party icon pack is copied |
-| `background/vendor/tldts/dist/index.umd.min.js`, including tldts-core | Both | [tldts 7.6.8](https://github.com/remusao/tldts/tree/3e773ca9002712be3b8e119147d65d5287659559); MIT, Thomas Parisot and Rémi Berson | Existing `background/vendor/tldts/LICENSE`; retain without duplicating it |
-| Public Suffix List data compiled into tldts | Both | [Pinned PSL source](https://raw.githubusercontent.com/publicsuffix/list/a4b91ffd4d06a87fe8044e33c551c58ebec5613f/public_suffix_list.dat); MPL-2.0 | `THIRD_PARTY_NOTICES/MPL-2.0.txt`, Exhibit A notice and source-form URL in target attribution |
+| `background/vendor/tldts/dist/index.umd.min.js`, including tldts-core | Both | [tldts 7.6.10](https://github.com/remusao/tldts/tree/2dba77d4f3e4c6bfd2cba221c824248e19f1ec60); MIT, Thomas Parisot and Rémi Berson | Existing `background/vendor/tldts/LICENSE`; retain without duplicating it |
+| Public Suffix List data compiled into tldts | Both | [Pinned PSL source](https://raw.githubusercontent.com/publicsuffix/list/12c041cdee5e0c1f58bbb79e9b5bb8866d556023/public_suffix_list.dat); MPL-2.0 | `THIRD_PARTY_NOTICES/MPL-2.0.txt`, Exhibit A notice and source-form URL in target attribution |
 | `provider/anticensority-hosts-v1.data` and envelope | Firefox | Generated hostname data; [documented provenance](../../docs/development/FIREFOX_PROVIDER_DATASET.md) | Attribution and pinned input source in target notice; pinned-source licensing scope is documented below |
 
 The packaged attribution file is `THIRD_PARTY_NOTICES/NOTICE.txt`, selected
@@ -49,10 +49,10 @@ original stylesheet header remain available in the published releases.
 
 ### Public Suffix List and tldts
 
-The tldts `v7.6.8` publicsuffix submodule pins
-`a4b91ffd4d06a87fe8044e33c551c58ebec5613f`.
+The tldts `v7.6.10` publicsuffix submodule pins
+`12c041cdee5e0c1f58bbb79e9b5bb8866d556023`.
 The packaged [MPL text](licenses/MPL-2.0.txt) is from that revision's
-[LICENSE](https://github.com/publicsuffix/list/blob/a4b91ffd4d06a87fe8044e33c551c58ebec5613f/LICENSE).
+[LICENSE](https://github.com/publicsuffix/list/blob/12c041cdee5e0c1f58bbb79e9b5bb8866d556023/LICENSE).
 Trailing whitespace is normalized; legal text is unchanged.
 Each target notice preserves the PSL license notice and provides the pinned
 source form for the data compiled into the library.
@@ -82,9 +82,14 @@ each copied file. Gulp does not copy the entire assets or documentation tree.
 The existing browser package gates require regular, nonempty, source-identical
 license files, including the already-bundled tldts license. The notice directory
 rejects unexpected files, and the Firefox exact-file allowlist remains enforced.
+Both package gates also compare the tldts and tldts-core lockfile versions,
+the reviewed UMD SHA-256, the pinned source URLs in the copied notice and
+this inventory. When updating tldts, verify the upstream tag, PSL submodule
+and npm archive, then update the provenance pins, notices and inventory together.
 
 Deterministic tests cover both browser inventories, ZIP preservation, missing,
-empty, truncated or substituted notices, and unexpected QA material. Browser
+empty, truncated or substituted notices, unexpected QA material and mismatches
+in the tldts version, source links or bundled bytes. Browser
 package-gate tests prove the checks are integrated into both builds.
 
 From the repository root, run `npm --prefix ./extension run verify`,

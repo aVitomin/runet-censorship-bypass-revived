@@ -67,6 +67,7 @@
     lastPacUpdateStamp: null,
     pacUpdatePeriodInMinutes: 12,
     pacWorkflowGeneration: 0,
+    anticensoritySourceFloor: 0,
     pacModsRevision: 0,
     savedRevision: 0,
     pacMods: mv3PacMods.DEFAULT_PAC_MODS,
@@ -978,6 +979,10 @@
         source.savedRevision : 0,
       notificationPrefs: normalizeNotificationPrefs(source.notificationPrefs),
       pacDownload: normalizePacDownload(source.pacDownload),
+      // This timestamp belongs to the fixed provider, independent of the selected source.
+      anticensoritySourceFloor: Math.max(mv3Providers.anticensorityCacheDate(pacCache),
+          Number.isSafeInteger(source.anticensoritySourceFloor) ?
+            source.anticensoritySourceFloor : 0),
       pacCache,
       localAntizapretCache: isObject(source.localAntizapretCache) ?
         normalizePacCache(source.localAntizapretCache) : null,

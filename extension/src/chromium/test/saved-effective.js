@@ -1668,6 +1668,153 @@ describe('Chromium Saved and Effective generations', function() {
 
   });
 
+  for (const method of ['get', 'set']) {
+    it('holds proxy authorization across worker restart after two failed session ' + method + ' calls',
+        async function() {
+          const h = await active();
+          const api = h.context.mv3Effective;
+          const area = h.context.chrome.storage.session;
+          // A separate proven request provides a control for retained session data.
+          start(h, 'unrelated-before-failure');
+          await effective(h);
+          let rejected = 0;
+          const original = area[method];
+          area[method] = (_value, callback) => {
+            if (++rejected === 2) area[method] = original;
+            h.context.chrome.runtime.lastError = {message: 'Synthetic storage failure'};
+            try {
+              callback();
+            } finally {
+              h.context.chrome.runtime.lastError = null;
+            }
+          };
+
+          start(h, 'unpersisted');
+          await effective(h);
+          Assert.equal(rejected, 2);
+          Assert.equal(h.getLocalStorage()[api.BINDING_HOLD_KEY], true);
+          Assert.equal(await save(h) > 0, true);
+          Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+          Assert.equal((await challenge(h, 'unpersisted')).cancel, true);
+          // A startup delivered after the failure in the same worker cannot
+          // clear it, even when the session storage wrapper is readable again.
+          h.events.startup.dispatch();
+          await effective(h);
+          Assert.equal(h.getLocalStorage()[api.BINDING_HOLD_KEY], true);
+
+          const restart = (initialSessionStorage) => createRuntimeHarness({
+            initialLocalStorage: h.getLocalStorage(), initialProxyDetails: h.getProxyDetails(),
+            pacMods: h.getState().pacMods, initialSessionStorage,
+          });
+          const resumed = await restart(h.getSessionStorage());
+          start(resumed, 'unpersisted');
+          Assert.equal((await challenge(resumed, 'unpersisted')).cancel, true);
+          Assert.equal((await challenge(resumed, 'unrelated-before-failure')).cancel, true);
+          Assert.equal((await resumed.context.mv3Effective.getBindingStatus()).reason, 'session_blocked');
+          resumed.events.startup.dispatch();
+          await effective(resumed);
+          Assert.equal(resumed.getLocalStorage()[api.BINDING_HOLD_KEY], true);
+
+          const early = await restart();
+          // A request can be observed before the startup event. Keep its
+          // null binding and do not clear a hold over that session map.
+          start(early, 'early-request');
+          Assert.equal((await challenge(early, 'early-request')).cancel, true);
+          early.events.startup.dispatch();
+          await effective(early);
+          start(early, 'early-request');
+          Assert.equal((await challenge(early, 'early-request')).cancel, true);
+          Assert.equal(early.getSessionStorage()[api.SESSION_KEY].entries[0].generationId, null);
+          Assert.equal(early.getLocalStorage()[api.BINDING_HOLD_KEY], true);
+
+          const fresh = await restart();
+          // Absence of the session map alone is not a trusted reset.
+          Assert.equal((await challenge(fresh, 'unpersisted')).cancel, true);
+          fresh.events.startup.dispatch();
+          Assert.equal((await fresh.context.mv3Effective.getBindingStatus()).status, 'available');
+          Assert.equal(fresh.getLocalStorage()[api.BINDING_HOLD_KEY], undefined);
+          start(fresh, 'new-browser-request');
+          Assert.equal((await challenge(fresh, 'new-browser-request')).authCredentials.password, 'synthetic-B');
+        });
+  }
+
+  it('persists denial on a later observation when neither store initially accepts it', async function() {
+
+    const h = await active();
+    const api = h.context.mv3Effective;
+    const restoreLocal = rejectLocalWrites(h, (values) =>
+      Object.hasOwn(values, api.BINDING_HOLD_KEY));
+    const area = h.context.chrome.storage.session;
+    const set = area.set;
+    let refusals = 0;
+    area.set = (_value, callback) => {
+      if (++refusals === 2) area.set = set;
+      h.chromeApi.runtime.lastError = {message: 'Synthetic session write failure'};
+      try {
+        callback();
+      } finally {
+        h.chromeApi.runtime.lastError = null;
+      }
+    };
+    start(h, 'unrecorded');
+    await effective(h);
+    Assert.equal(h.getLocalStorage()[api.BINDING_HOLD_KEY], undefined);
+    Assert.equal((await challenge(h, 'unrecorded')).cancel, true);
+    restoreLocal();
+    await save(h);
+    Assert.equal((await h.audit.applyCookedPacAndPersist({})).ok, true);
+    start(h, 'unrecorded');
+    Assert.equal((await challenge(h, 'unrecorded')).cancel, true);
+    Assert.equal(h.getSessionStorage()[api.SESSION_KEY].saturated, true);
+    const resumed = await createRuntimeHarness({initialLocalStorage: h.getLocalStorage(),
+      initialProxyDetails: h.getProxyDetails(), initialSessionStorage: h.getSessionStorage()});
+    start(resumed, 'unrecorded');
+    Assert.equal((await challenge(resumed, 'unrecorded')).cancel, true);
+
+  });
+
+  it('does not clear a persistent denial over an explicitly malformed session map', async function() {
+
+    const h = await active();
+    const api = h.context.mv3Effective;
+    const resumed = await createRuntimeHarness({
+      initialLocalStorage: Object.assign(h.getLocalStorage(), {[api.BINDING_HOLD_KEY]: true}),
+      initialProxyDetails: h.getProxyDetails(),
+      initialSessionStorage: {[api.SESSION_KEY]: null},
+    });
+    resumed.events.startup.dispatch();
+    Assert.equal((await resumed.context.mv3Effective.getBindingStatus()).reason, 'session_blocked');
+    Assert.equal(resumed.getLocalStorage()[api.BINDING_HOLD_KEY], true);
+
+  });
+
+  it('keeps the durable hold when the browser-start removal fails', async function() {
+
+    const h = await active();
+    const api = h.context.mv3Effective;
+    const resumed = await createRuntimeHarness({
+      initialLocalStorage: Object.assign(h.getLocalStorage(), {[api.BINDING_HOLD_KEY]: true}),
+      initialProxyDetails: h.getProxyDetails(),
+    });
+    const area = resumed.chromeApi.storage.local;
+    const original = area.remove;
+    area.remove = (key, callback) => {
+      if (key !== api.BINDING_HOLD_KEY) return original(key, callback);
+      resumed.chromeApi.runtime.lastError = {message: 'Synthetic local removal failure'};
+      try {
+        callback();
+      } finally {
+        resumed.chromeApi.runtime.lastError = null;
+      }
+    };
+    resumed.events.startup.dispatch();
+    Assert.equal((await resumed.context.mv3Effective.getBindingStatus()).reason, 'session_blocked');
+    Assert.equal(resumed.getLocalStorage()[api.BINDING_HOLD_KEY], true);
+    start(resumed, 'blocked');
+    Assert.equal((await challenge(resumed, 'blocked')).cancel, true);
+
+  });
+
   it('never reports proxy sign-in as available when session storage status cannot be read', async function() {
 
     const h = await active();

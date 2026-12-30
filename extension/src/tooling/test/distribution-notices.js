@@ -4,8 +4,8 @@ const Assert = require('node:assert/strict');
 const Fs = require('node:fs');
 const Os = require('node:os');
 const Path = require('node:path');
-const {distributionNoticeSources, verifyDistributionNotices} =
-  require('../distribution-notices');
+const {TLDTS_BUNDLE_PATH, distributionNoticeSources, verifyDistributionNotices,
+  verifyTldtsProvenance} = require('../distribution-notices');
 const {createDeterministicZip, listDirectoryEntries} =
   require('../../../scripts/package-firefox-release');
 
@@ -25,6 +25,9 @@ describe('Distribution license notices', function() {
       Fs.mkdirSync(Path.dirname(destination), {recursive: true});
       Fs.copyFileSync(source, destination);
     }
+    const bundle = Path.join(root, TLDTS_BUNDLE_PATH);
+    Fs.mkdirSync(Path.dirname(bundle), {recursive: true});
+    Fs.copyFileSync(Path.resolve(__dirname, '../../../node_modules/tldts/dist/index.umd.min.js'), bundle);
     return sources;
 
   }
@@ -95,6 +98,42 @@ describe('Distribution license notices', function() {
         }
         Fs.copyFileSync(source, destination);
       }
+
+    });
+
+    it(`${target}: checks the reviewed metadata even when the archive copied the notice exactly`, function() {
+
+      const sources = fixture(target);
+      const path = sources['THIRD_PARTY_NOTICES/NOTICE.txt'];
+      const notice = Fs.readFileSync(path, 'utf8');
+      const inventory = Fs.readFileSync(Path.resolve(__dirname, '../../../assets/README.md'), 'utf8');
+      const lockPath = Path.resolve(__dirname, '../../../package-lock.json');
+      const lock = JSON.parse(Fs.readFileSync(lockPath, 'utf8'));
+      const bundle = Fs.readFileSync(Path.join(root, TLDTS_BUNDLE_PATH));
+      const input = {notice, inventory, lock, bundle};
+      verifyTldtsProvenance(input);
+      const wrongHeading = notice.replace(/tldts \/ tldts-core \d+\.\d+\.\d+/u, 'tldts / tldts-core 7.6.8');
+      const dataRef = /(https:\/\/raw\.githubusercontent\.com\/publicsuffix\/list\/)[a-f0-9]{40}/u;
+      const wrongData = notice.replace(dataRef, (_match, prefix) => prefix + '0'.repeat(40));
+      Assert.notEqual(wrongHeading, notice);
+      Assert.notEqual(wrongData, notice);
+      Assert.throws(() => verifyTldtsProvenance({...input, notice: wrongHeading}), /tldts \/ tldts-core/);
+      Assert.throws(() => verifyTldtsProvenance({...input, notice: wrongData}), /Source form/);
+      const wrongInventory = inventory.replace(/\[tldts \d+\.\d+\.\d+\]/u, '[tldts 7.6.8]');
+      Assert.throws(() => verifyTldtsProvenance({...input, inventory: wrongInventory}), /inventory/);
+      for (const name of ['tldts', 'tldts-core']) {
+        const changed = structuredClone(lock);
+        changed.packages[`node_modules/${name}`].version = '7.6.8';
+        Assert.throws(() => verifyTldtsProvenance({...input, lock: changed}), /lockfile/);
+      }
+
+    });
+
+    it(`${target}: rejects a modified tldts bundle with otherwise matching notices`, function() {
+
+      fixture(target);
+      Fs.appendFileSync(Path.join(root, TLDTS_BUNDLE_PATH), '\n');
+      Assert.throws(() => verifyDistributionNotices(root, target), /tldts UMD SHA-256/);
 
     });
 

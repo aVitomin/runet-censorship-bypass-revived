@@ -1,17 +1,20 @@
 'use strict';
 
 /* global mv3Storage, mv3State, mv3Hash, mv3PacCook, mv3PacArtifacts */
-/* global mv3ProxySettings, mv3ProxyAuth */
+/* global mv3ProxySettings, mv3ProxyAuth, mv3Providers */
 
 (function(exports) {
 
   const STORAGE_KEY = 'mv3EffectiveConfigurations';
   const SESSION_KEY = 'mv3RequestGenerations';
+  const BINDING_HOLD_KEY = 'mv3ProxyAuthBindingHold';
   const MAX_REQUESTS = 2048;
   const MAX_GENERATIONS = 32;
   let queue = Promise.resolve();
   let verifiedPac = null;
   let bindingFailure = false;
+  let bindingFailurePersisted = false;
+  let bindingHeld;
   let credentialFree = false;
   const policyProofs = new Map();
 
@@ -54,7 +57,8 @@
 
     const values = await session('get', {[SESSION_KEY]: {entries: [], saturated: false}});
     const value = values[SESSION_KEY];
-    if (!value || !Array.isArray(value.entries) || value.entries.length > MAX_REQUESTS ||
+    if (!value || typeof value.saturated !== 'boolean' ||
+        !Array.isArray(value.entries) || value.entries.length > MAX_REQUESTS ||
         value.entries.some((entry) => typeof entry.requestId !== 'string' ||
           !(entry.generationId === null || typeof entry.generationId === 'string'))) {
       throw failure('AUTH_BINDING_UNAVAILABLE');
@@ -65,10 +69,15 @@
 
   async function read() {
 
-    const values = await mv3Storage.get({[STORAGE_KEY]: null});
+    const keys = {[STORAGE_KEY]: null};
+    if (bindingHeld === undefined) keys[BINDING_HOLD_KEY] = false;
+    const values = await mv3Storage.get(keys);
+    if (Object.hasOwn(keys, BINDING_HOLD_KEY)) bindingHeld = values[BINDING_HOLD_KEY] !== false;
     const value = values[STORAGE_KEY];
     if (value === null) return null;
     if (!value || value.schemaVersion !== 1 || !Array.isArray(value.records) ||
+        value.anticensorityDate !== undefined &&
+          (!Number.isSafeInteger(value.anticensorityDate) || value.anticensorityDate < 0) ||
         value.records.length > MAX_GENERATIONS || value.records.some((record) =>
       !record || typeof record.id !== 'string' || !record.config ||
           !record.cookedPacCache || !record.pacCache ||
@@ -215,6 +224,51 @@
 
   }
 
+  function activeAnticensorityDate(store) {
+
+    const record = recordFor(store);
+    return mv3Providers.anticensorityCacheDate(record && record.pacCache);
+
+  }
+
+  function preserveAnticensorityDate(store, date = activeAnticensorityDate(store)) {
+
+    if (date > (store.anticensorityDate || 0)) store.anticensorityDate = date;
+
+  }
+
+  function anticensoritySourceFloor(store) {
+
+    return Math.max(store && store.anticensorityDate || 0, activeAnticensorityDate(store));
+
+  }
+
+  function getAnticensoritySourceFloor() {
+
+    return enqueue(async () => anticensoritySourceFloor(await read()));
+
+  }
+
+  async function rememberAnticensorityDate(date, knownFloor = 0) {
+
+    if (date <= knownFloor) return;
+    await mv3State.updateStateAtomically((state) => date > state.anticensoritySourceFloor ?
+      {anticensoritySourceFloor: date} : mv3State.ATOMIC_NO_CHANGE);
+
+  }
+
+  async function retireEffective(store, knownFloor = 0) {
+
+    const date = activeAnticensorityDate(store);
+    // Keep the date in the same journal write that removes the live generation.
+    // The separate Saved metadata update is best effort so Clear can proceed.
+    preserveAnticensorityDate(store, date);
+    await rememberAnticensorityDate(date, knownFloor).catch(() => undefined);
+    store.effectiveId = null;
+    store.transaction = null;
+
+  }
+
   async function recover() {
 
     return enqueue(async () => {
@@ -222,8 +276,7 @@
       const state = await mv3State.loadState();
       if (['cleared', 'clearing'].includes(state.proxyApply.status)) {
         store = store || empty();
-        store.effectiveId = null;
-        store.transaction = null;
+        await retireEffective(store, state.anticensoritySourceFloor);
         await write(await collect(store));
         return null;
       }
@@ -252,6 +305,8 @@
         const candidate = recordFor(store, tx.candidateId);
         const oldMatches = await matchesBrowser(old, details, true);
         const newMatches = await matchesBrowser(candidate, details, true);
+        // A pre-upgrade transaction may still have the last verified date.
+        preserveAnticensorityDate(store);
         if (tx.previousId === tx.candidateId && oldMatches) store.effectiveId = tx.previousId;
         else if (tx.phase === 'prepared' && oldMatches) store.effectiveId = tx.previousId;
         else if (tx.phase === 'switching' && newMatches && !oldMatches) store.effectiveId = tx.candidateId;
@@ -292,8 +347,7 @@
       const store = await read();
       if (!hasManagedConfiguration(store)) return;
       // Startup can resume Clear before its earlier journal retirement ran.
-      store.effectiveId = null;
-      store.transaction = null;
+      await retireEffective(store);
       store.blocked = false;
       await write(await collect(store));
     });
@@ -372,6 +426,15 @@
           !await matchesBrowser(recordFor(store), await mv3ProxySettings.getProxySettings())) {
         store.blocked = true;
       }
+      // A pre-upgrade Effective record can be the last copy of the newer date.
+      // Preserve it before preparing a replacement, including a different source.
+      if (!restore && candidate.config.currentPacProviderKey === 'Антицензорити' &&
+          mv3Providers.anticensorityCacheDate(candidate.pacCache) <
+            anticensoritySourceFloor(store)) {
+        throw failure('PAC_SOURCE_OLDER');
+      }
+      await rememberAnticensorityDate(
+          activeAnticensorityDate(store), state.anticensoritySourceFloor);
       await collect(store);
       if (restore) {
         const existing = recordFor(store, refreshId);
@@ -420,6 +483,7 @@
           !await matchesBrowser(candidate, await mv3ProxySettings.getProxySettings())) {
         throw failure();
       }
+      preserveAnticensorityDate(store);
       store.effectiveId = candidate.id;
       store.transaction = null;
       store.blocked = false;
@@ -448,6 +512,32 @@
 
   }
 
+  // This module alone owns the hold. The Effective queue orders its reads,
+  // writes and reset with request observations and authorization.
+  async function hasBindingHold() {
+
+    if (bindingHeld === undefined) {
+      const values = await mv3Storage.get({[BINDING_HOLD_KEY]: false});
+      bindingHeld = values[BINDING_HOLD_KEY] !== false;
+    }
+    return bindingHeld;
+
+  }
+
+  function recoverBindingAtBrowserStartup() {
+
+    return enqueue(async () => {
+      if (bindingFailure || !await hasBindingHold()) return;
+      // Only runtime.onStartup calls this. The additional session check
+      // prevents clearing a hold over retained request observations.
+      const values = await session('get', SESSION_KEY);
+      if (Object.hasOwn(values, SESSION_KEY)) return;
+      await mv3Storage.remove(BINDING_HOLD_KEY);
+      bindingHeld = false;
+    });
+
+  }
+
   // Enqueued synchronously by onBeforeRequest. Redirects keep the first binding.
   function bindRequest(details) {
 
@@ -455,19 +545,47 @@
 
   }
 
-  async function bindRequestNow(details) {
+  async function persistBindingFailure() {
 
     try {
       const bindings = await readBindings();
+      bindings.saturated = true;
+      await session('set', {[SESSION_KEY]: bindings});
+    } catch (_error) {
+      // Session storage refused the saturation flag. Keep a separate,
+      // redacted hold that survives service worker recreation.
+      bindingHeld = true;
+      try {
+        await mv3Storage.set({[BINDING_HOLD_KEY]: true});
+      } catch (_localError) {
+        // Authorization stays denied in memory. Retry on the next observation.
+        return;
+      }
+    }
+    bindingFailurePersisted = true;
+
+  }
+
+  async function bindRequestNow(details) {
+
+    if (bindingFailure) {
+      if (!bindingFailurePersisted) await persistBindingFailure();
+      return;
+    }
+    try {
+      const held = await hasBindingHold();
+      const bindings = await readBindings();
       const requestId = String(details.requestId);
       if (bindings.entries.some((entry) => entry.requestId === requestId)) return;
-      if (bindingFailure || bindings.saturated || bindings.entries.length >= MAX_REQUESTS) {
+      if (bindings.saturated || bindings.entries.length >= MAX_REQUESTS) {
         bindings.saturated = true;
       } else {
         // A negative hint can only produce a null binding. Never cache an
         // authorization, address, password or generation identifier here.
         let generationId = null;
-        if (!credentialFree) {
+        // A request observed before startup must remain denied, even if a
+        // later startup event could otherwise clear the local hold.
+        if (!held && !credentialFree) {
           const store = await read();
           const record = recordFor(store);
           if (record && !store.blocked) {
@@ -483,16 +601,9 @@
       }
       await session('set', {[SESSION_KEY]: bindings});
     } catch (_bindingError) {
-      // Do not rebind a failed first observation on a later redirect. If storage
-      // is unavailable, refuse authentication for this worker's lifetime too.
+      // An unrecorded observation must never be rebound after a redirect.
       bindingFailure = true;
-      try {
-        const bindings = await readBindings();
-        bindings.saturated = true;
-        await session('set', {[SESSION_KEY]: bindings});
-      } catch (_error) {
-        // authState also requires readable session storage and a proven binding.
-      }
+      await persistBindingFailure();
     }
 
   }
@@ -500,9 +611,12 @@
   async function authState(details) {
 
     return enqueue(async () => {
-      if (bindingFailure) throw failure('AUTH_BINDING_UNAVAILABLE');
+      if (bindingFailure || await hasBindingHold()) throw failure('AUTH_BINDING_UNAVAILABLE');
       const bindings = await readBindings();
-      const bound = bindings.entries.find((entry) => entry.requestId === String(details.requestId));
+      const requestId = String(details.requestId);
+      const matches = bindings.entries.filter((entry) => entry.requestId === requestId);
+      if (matches.length > 1) throw failure('AUTH_BINDING_UNAVAILABLE');
+      const [bound] = matches;
       const store = await read();
       // Clear drops the Effective ID before releasing the native setting.
       // Delegate only when the journal, persisted status and live ownership agree.
@@ -527,17 +641,19 @@
 
   }
 
-  async function getBindingStatus() {
+  function getBindingStatus() {
 
-    if (bindingFailure) return {status: 'unavailable', reason: 'storage_unavailable'};
-    try {
-      const bindings = await readBindings();
-      return bindings.saturated ?
-        {status: 'unavailable', reason: 'session_blocked'} :
-        {status: 'available', reason: 'none'};
-    } catch (_error) {
-      return {status: 'unavailable', reason: 'storage_unavailable'};
-    }
+    return enqueue(async () => {
+      if (bindingFailure) return {status: 'unavailable', reason: 'storage_unavailable'};
+      try {
+        if (await hasBindingHold() || (await readBindings()).saturated) {
+          return {status: 'unavailable', reason: 'session_blocked'};
+        }
+        return {status: 'available', reason: 'none'};
+      } catch (_error) {
+        return {status: 'unavailable', reason: 'storage_unavailable'};
+      }
+    });
 
   }
 
@@ -590,10 +706,11 @@
   }
 
   exports.mv3Effective = Object.freeze({
-    STORAGE_KEY, SESSION_KEY, MAX_REQUESTS, MAX_GENERATIONS,
+    STORAGE_KEY, SESSION_KEY, BINDING_HOLD_KEY, MAX_REQUESTS, MAX_GENERATIONS,
     abortPrepared, authState, beginSwitch, bindRequest, collectArtifacts, commit, completeClear,
-    confirmControl, current, currentId, getBindingStatus,
-    hasHistory, isInactiveApplyState, overlay, prepare, protectsArtifact, recover, releaseRequest,
+    confirmControl, current, currentId, getAnticensoritySourceFloor, getBindingStatus,
+    hasHistory, isInactiveApplyState, overlay, prepare, protectsArtifact, recover,
+    recoverBindingAtBrowserStartup, releaseRequest,
     retained, sameSaved, sameValue,
   });
 

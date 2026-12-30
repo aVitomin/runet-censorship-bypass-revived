@@ -46,6 +46,9 @@ describe('Routing data freshness presentation', function() {
       probe.fallback = 'not a flag';
       await button.onclick();
       Assert.equal(status.textContent, 'sourceCheck_ready\nroutingDataAge_UNKNOWN');
+      probe.code = 'older';
+      await button.onclick();
+      Assert.equal(status.textContent, 'routingDataResult_OLDER');
     }
   });
 

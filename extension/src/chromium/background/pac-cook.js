@@ -8,6 +8,8 @@
   // IndexedDB artifact storage supports provider PACs larger than storage.local.
   const MAX_PAC_BYTES = 16 * 1024 * 1024;
   const PAC_COOK_SEMANTICS_VERSION = 9;
+  const ASCII_RULE_PAC_VERSION = 10;
+  const NON_ASCII = /[\u0080-\u{10ffff}]/u;
   const COOK_START = '\n\n//%#@@@@@@ MV3_PAC_COOK_START @@@@@@#%';
   const COOK_END = '//%#@@@@@@ MV3_PAC_COOK_END @@@@@@#%';
 
@@ -83,9 +85,19 @@
 
   }
 
-  async function hashPacMods(pacMods, semanticsVersion = PAC_COOK_SEMANTICS_VERSION) {
+  async function hashPacMods(pacMods, semanticsVersion) {
 
     const normalized = mv3PacMods.withCanonicalRulePolicy(normalizePacMods(pacMods));
+    // Only invalidate cached wrappers whose saved rule literals need escaping.
+    // Previously installed ASCII PACs retain their routing and policy proofs.
+    let version = semanticsVersion;
+    if (version === undefined) {
+      const ruleLists = [normalized.whitelist, normalized.exceptions, normalized.rules];
+      const needsEscaping = ruleLists.some((rules) =>
+        rules.some((rule) => NON_ASCII.test(rule.pattern) && isEnabledPattern(rule) &&
+          NON_ASCII.test(JSON.stringify(rule.pattern))));
+      version = needsEscaping ? ASCII_RULE_PAC_VERSION : PAC_COOK_SEMANTICS_VERSION;
+    }
     const pacEffectiveMods = Object.assign({}, normalized, {
       ownProxies: normalized.ownProxies.map((proxy) => Object.assign({}, proxy, {
         username: '',
@@ -99,7 +111,7 @@
       delete pacEffectiveMods.useProxyRulesForAntifilter;
     }
     return mv3Hash.sha256Hex(stableStringify({
-      pacCookSemanticsVersion: semanticsVersion,
+      pacCookSemanticsVersion: version,
       pacMods: pacEffectiveMods,
     }));
 
@@ -315,6 +327,15 @@
 
   }
 
+  function serializeRulePatterns(rules) {
+
+    // Chrome accepts only ASCII in pacScript.data. Escape JSON string content
+    // without changing the saved spelling or the runtime matching of old rules.
+    return JSON.stringify(rules.map((rule) => rule.pattern)).replace(/[\u0080-\u{10ffff}]/gu, (character) =>
+      character.split('').map((unit) => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0')).join(''));
+
+  }
+
   function buildWrapper(mods, useGeneratedSource = false) {
 
     const whitelist = mods.whitelist.filter(isEnabledPattern);
@@ -356,9 +377,9 @@
   "use strict";
 
   const mv3OriginalFindProxyForURL = FindProxyForURL;
-  const mv3Whitelist = mv3Index(${JSON.stringify(whitelist.map((rule) => rule.pattern))});
-  const mv3DirectRules = mv3Index(${JSON.stringify(directRules.map((rule) => rule.pattern))});
-  const mv3ProxyRules = mv3Index(${JSON.stringify(proxyRules.map((rule) => rule.pattern))});
+  const mv3Whitelist = mv3Index(${serializeRulePatterns(whitelist)});
+  const mv3DirectRules = mv3Index(${serializeRulePatterns(directRules)});
+  const mv3ProxyRules = mv3Index(${serializeRulePatterns(proxyRules)});
   const mv3OnionProxies = ${JSON.stringify(onionProxyList.join('; '))};
   const mv3ProxyRuleResult = ${JSON.stringify(proxyRuleResult)};
   const mv3BroadOwnProxyResult = ${JSON.stringify(broadOwnProxyResult)};

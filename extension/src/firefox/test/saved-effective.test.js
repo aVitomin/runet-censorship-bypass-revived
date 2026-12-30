@@ -192,6 +192,58 @@ function challenge(test, requestId) {
 
 describe('Firefox Saved and Effective generations', function() {
 
+  for (const stage of ['before record write', 'after record write', 'repeated cleanup failure']) {
+    it(`keeps the active route and credentials after Save fails ${stage}`, async function() {
+      const test = await activeFixture();
+      const prior = await test.settings.getEffective();
+      const writes = test.control.writes;
+      const clears = test.control.clears;
+      const set = test.storageArea.set;
+      const remove = test.storageArea.remove;
+      let recordWrites = 0;
+      let cleanups = 0;
+      test.storageArea.set = async (update) => {
+        if (Object.hasOwn(update, Config.SETTINGS_COMMIT_STORAGE_KEY)) {
+          recordWrites++;
+          if (stage === 'before record write') throw new Error('test record write rejection');
+        }
+        return set(update);
+      };
+      test.storageArea.remove = async (key) => {
+        if (key === Config.SETTINGS_TRANSACTION_STORAGE_KEY) {
+          cleanups++;
+          if ((stage === 'after record write' && cleanups === 1) ||
+              stage === 'repeated cleanup failure') throw new Error('test marker removal rejection');
+        }
+        return remove(key);
+      };
+      const next = authenticatedSettings('fixture-new');
+      next.rules.direct = ['beta.example'];
+      if (stage === 'after record write') {
+        const saved = await test.settings.replace(1, next);
+        Assert.strictEqual(saved.revision, 2);
+        Assert.deepStrictEqual(saved.settings.rules.direct, ['beta.example']);
+        Assert.strictEqual(cleanups, 2);
+      } else {
+        const code = stage === 'before record write' ? 'SETTINGS_STORAGE_FAILED' : 'SETTINGS_TRANSACTION_INCOMPLETE';
+        await Assert.rejects(test.settings.replace(1, next), {code});
+      }
+      Assert.strictEqual(recordWrites, 1);
+      Assert.strictEqual(test.control.writes, writes);
+      Assert.strictEqual(test.control.clears, clears);
+      Assert.deepStrictEqual(await test.settings.getEffective(), prior);
+      Assert.strictEqual(test.auth.onAuthRequired(challenge(test, 'during-save-recovery'))
+          .authCredentials.password, 'fixture-old');
+      test.storageArea.remove = remove;
+      const restarted = await test.boot();
+      const saved = await restarted.settings.get();
+      Assert.strictEqual(saved.revision, stage === 'before record write' ? 1 : 2);
+      Assert.deepStrictEqual(await restarted.settings.getEffective(), prior);
+      Assert.strictEqual(restarted.auth.onAuthRequired(challenge(restarted, 'after-save-recovery'))
+          .authCredentials.password, 'fixture-old');
+    });
+  }
+
   for (const previousSource of ['manual', Antizapret.IDENTITY.providerKey]) {
     const targetSource = previousSource === 'manual' ? Antizapret.IDENTITY.providerKey : 'manual';
     for (const failure of ['floor write', 'target ON', 'lost target ON reply']) {
