@@ -8,10 +8,10 @@
 
 | Браузер | Из магазина | Вручную с GitHub |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.4.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-chromium-1.4.1-091c3c6.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.4.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-chromium-1.4.1-091c3c6.zip) |
 | Firefox для компьютера | [Firefox Add-ons · 1.4.1](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) | [Подписанный Firefox XPI · 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-firefox-1.4.1-signed.xpi) |
 
-Chromium 1.4.1 проходит проверку в Chrome Web Store и уже доступен для ручной установки с GitHub.
+Chromium 1.4.1 доступен в Chrome Web Store и для ручной установки с GitHub.
 
 Если автообновления разрешены, браузер сам обновит RCB из магазина. Переустанавливать расширение не нужно. Распакованную сборку Chromium обновляйте вручную. Смотрите [инструкцию по установке](docs/user/INSTALLATION.md) и [изменения в 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.1).
 
@@ -73,10 +73,10 @@ Chromium 1.4.1 проходит проверку в Chrome Web Store и уже �
 
 | Browser | Store | Manual download |
 | --- | --- | --- |
-| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.4.0](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-chromium-1.4.1-091c3c6.zip) |
+| Chrome, Brave, Edge (Chromium) | [Chrome Web Store · 1.4.1](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) | [Chromium ZIP · 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-chromium-1.4.1-091c3c6.zip) |
 | Desktop Firefox | [Firefox Add-ons · 1.4.1](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) | [Mozilla-signed Firefox XPI · 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-firefox-1.4.1-signed.xpi) |
 
-Chromium 1.4.1 is available for manual installation from GitHub while the Chrome Web Store update is in review.
+Chromium 1.4.1 is available from the Chrome Web Store and for manual installation from GitHub.
 
 With automatic updates enabled, your browser updates the store version of RCB without a reinstall. Unpacked Chromium installations require manual updates. The expected minimums are Chromium 108 and Firefox 140.
 
