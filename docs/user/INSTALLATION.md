@@ -2,14 +2,14 @@
 
 [English](#english-summary) · [Из магазина](#установить-из-магазина) · [Вручную для Chromium](#ручная-установка-chromium-zip) · [Вручную для Firefox](#ручная-установка-firefox-подписанный-xpi) · [Обновление](#обновить-расширение)
 
-Версия **1.4.0** доступна в Chrome Web Store, Firefox Add-ons и на GitHub. Если расширение установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.4.0** и **подписанный Firefox XPI 1.4.0**.
+Версия **1.4.1** доступна в Firefox Add-ons и на GitHub. В Chrome Web Store пока доступна **1.4.0**: обновление Chromium 1.4.1 проходит проверку. Если расширение установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.4.1** и **подписанный Firefox XPI 1.4.1**.
 
 ## Установить из магазина
 
 | Браузер | Версия | Где установить |
 | --- | --- | --- |
 | Chrome, Brave и совместимые Chromium-браузеры | **1.4.0** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
-| Firefox **140+** | **1.4.0** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
+| Firefox **140+** | **1.4.1** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
 
 1. Откройте магазин в нужном браузере, нажмите кнопку установки и подтвердите разрешения.
 2. Закрепите значок расширения на панели.
@@ -41,8 +41,8 @@
 
 ## Ручная установка Chromium: ZIP
 
-1. Скачайте [готовый ZIP 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-chromium-1.4.0-58742ad.zip).
-   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.0).
+1. Скачайте [готовый ZIP 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-chromium-1.4.1-091c3c6.zip).
+   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.1).
 2. Проверьте SHA-256 и полностью распакуйте ZIP в постоянную папку.
 3. Откройте `chrome://extensions`, `brave://extensions` или `edge://extensions`.
 4. Включите **Режим разработчика → Загрузить распакованное расширение**.
@@ -56,21 +56,21 @@
 Контрольная сумма SHA-256 для ZIP
 
 ```text
-0b7faf79e2c2c1f433dc30258053f1035d399c977308abe4b4d24e36ced4df41
+65ec8ef23afaee6cd45367282132ddbf60e53deab17c7f9530578e3e8b8e286e
 ```
 
 В Windows проверьте ZIP командой ниже.
 
 ```powershell
-Get-FileHash .\runet-censorship-bypass-chromium-1.4.0-58742ad.zip -Algorithm SHA256
+Get-FileHash .\runet-censorship-bypass-chromium-1.4.1-091c3c6.zip -Algorithm SHA256
 ```
 
 Если сумма отличается, не устанавливайте файл.
 
 ## Ручная установка Firefox: подписанный XPI
 
-1. Скачайте [подписанный Firefox XPI 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-firefox-1.4.0-signed.xpi).
-   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.0).
+1. Скачайте [подписанный Firefox XPI 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-firefox-1.4.1-signed.xpi).
+   SHA-256 указан ниже и в [описании релиза](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/tag/v1.4.1).
 2. Проверьте SHA-256. В Firefox откройте **Дополнения и темы → шестерёнка →
    Установить дополнение из файла**, выберите XPI и подтвердите установку.
 3. Разрешите расширению работу в приватных окнах и закрепите значок.
@@ -80,7 +80,7 @@ Get-FileHash .\runet-censorship-bypass-chromium-1.4.0-58742ad.zip -Algorithm SHA
 Контрольная сумма SHA-256 для XPI
 
 ```text
-b1752c4bb6ddb1505776cf88228f65d2c9fe830b39bb9b8df2cfbd4347646431
+6c0b85256a51048f7e25889ae1702bc4dfe0303d62a3fd8fd700816f2d1048d9
 ```
 
 В Windows выполните `Get-FileHash` с именем XPI и сравните результат с суммой выше. Для обычной установки используйте подписанный пакет.
@@ -140,8 +140,7 @@ b1752c4bb6ddb1505776cf88228f65d2c9fe830b39bb9b8df2cfbd4347646431
 
 ## English summary
 
-Install **RCB 1.4.0** from the [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) or
-[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/). In Firefox, you need **version 140 or later** and must allow RCB
+[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers **RCB 1.4.1**. The [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) still offers **1.4.0** while the Chromium 1.4.1 update is in review. In Firefox, you need **version 140 or later** and must allow RCB
 to run in private windows so it can control browser-wide proxy settings.
 
 If automatic updates are enabled, your browser updates the store version without a reinstall.
@@ -153,7 +152,7 @@ In Chrome, default access works for ordinary tabs. Turn on **Allow in Incognito*
 to open the extension panel in a private window. File URL access is separate.
 You can leave it off when browsing websites or choosing a PAC file through the importer.
 
-The [manual Chromium ZIP 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-chromium-1.4.0-58742ad.zip) and [Mozilla-signed Firefox XPI 1.4.0](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.0/runet-censorship-bypass-firefox-1.4.0-signed.xpi) are available on GitHub. The manifests target desktop **Chromium 108+** and **Firefox 140+**,
+The [manual Chromium ZIP 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-chromium-1.4.1-091c3c6.zip) and [Mozilla-signed Firefox XPI 1.4.1](https://github.com/aVitomin/runet-censorship-bypass-revived/releases/download/v1.4.1/runet-censorship-bypass-firefox-1.4.1-signed.xpi) are available on GitHub. The manifests target desktop **Chromium 108+** and **Firefox 140+**,
 including ESR releases on a compatible base. These are API-based compatibility
 estimates, not test results for every version or fork. Required MV3 and proxy
 extension APIs must be available; mobile browsers and WebView are outside this scope.
