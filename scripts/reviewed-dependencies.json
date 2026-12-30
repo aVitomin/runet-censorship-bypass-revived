@@ -76,6 +76,44 @@
         "advisories",
         "lock-delta"
       ]
+    },
+    {
+      "name": "minimatch",
+      "version": "11.0.25",
+      "integrity": "sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==",
+      "source": "https://github.com/isaacs/minimatch/commit/055bd26ce7b7492db6f2280928607100df60e3df",
+      "reviewedAt": "2026-12-30T15:19:15Z",
+      "reason": "Development-only glob matcher used by ESLint and Mocha. This exact version fixes GHSA-p9q2-3w37-w9wr. Reviewed the changes to glob parsing, cache and matching limits, the shipped minified exports, and the required brace-expansion and nonrecursive-glob-match updates. All four shipped TypeScript sources match the attested commit. The npm registry signature and Sigstore attestation verify against the lock digest. Maintainer, repository, license and install behavior are unchanged. The lock delta changes only development packages. npm audit reports no matching advisory.",
+      "checks": [
+        "source",
+        "maintainers",
+        "license",
+        "contents",
+        "code-diff",
+        "registry-signature",
+        "provenance",
+        "advisories",
+        "lock-delta"
+      ]
+    },
+    {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.14",
+      "integrity": "sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==",
+      "source": "https://github.com/isaacs/nonrecursive-glob-match/commit/4dbe8f691b185c7a7f4e8a560065b45baa25bab0",
+      "reviewedAt": "2026-12-30T15:19:15Z",
+      "reason": "Development-only matcher required by minimatch 11.0.25. Reviewed the changes to normalization, character classes, numeric ranges and bounded matching. All three shipped TypeScript sources match the attested commit. The npm registry signature and Sigstore attestation verify against the lock digest. The same maintainer and repository publish through the signed upstream release workflow. The license and install behavior are unchanged. The archive has no dependencies or binary entry points. npm audit reports no matching advisory.",
+      "checks": [
+        "source",
+        "maintainers",
+        "license",
+        "contents",
+        "code-diff",
+        "registry-signature",
+        "provenance",
+        "advisories",
+        "lock-delta"
+      ]
     }
   ]
 }
