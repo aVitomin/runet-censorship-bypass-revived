@@ -2,13 +2,13 @@
 
 [English](#english-summary) · [Из магазина](#установить-из-магазина) · [Вручную для Chromium](#ручная-установка-chromium-zip) · [Вручную для Firefox](#ручная-установка-firefox-подписанный-xpi) · [Обновление](#обновить-расширение)
 
-Версия **1.4.1** доступна в Firefox Add-ons и на GitHub. В Chrome Web Store пока доступна **1.4.0**: обновление Chromium 1.4.1 проходит проверку. Если расширение установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.4.1** и **подписанный Firefox XPI 1.4.1**.
+Версия **1.4.1** доступна в Firefox Add-ons и на GitHub. В Chrome Web Store также доступна версия **1.4.1**. Если расширение установлено из магазина, [обновите его без удаления](#обновить-расширение). Для ручной установки с GitHub доступны **Chromium ZIP 1.4.1** и **подписанный Firefox XPI 1.4.1**.
 
 ## Установить из магазина
 
 | Браузер | Версия | Где установить |
 | --- | --- | --- |
-| Chrome, Brave и совместимые Chromium-браузеры | **1.4.0** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
+| Chrome, Brave и совместимые Chromium-браузеры | **1.4.1** | [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) |
 | Firefox **140+** | **1.4.1** | [Firefox Add-ons](https://addons.mozilla.org/ru/firefox/addon/runet-censorship-bypass-mv3/) |
 
 1. Откройте магазин в нужном браузере, нажмите кнопку установки и подтвердите разрешения.
@@ -140,7 +140,7 @@ Get-FileHash .\runet-censorship-bypass-chromium-1.4.1-091c3c6.zip -Algorithm SHA
 
 ## English summary
 
-[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers **RCB 1.4.1**. The [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) still offers **1.4.0** while the Chromium 1.4.1 update is in review. In Firefox, you need **version 140 or later** and must allow RCB
+[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/runet-censorship-bypass-mv3/) offers **RCB 1.4.1**. The [Chrome Web Store](https://chromewebstore.google.com/detail/poohkdbmgajmcifcaijdjgiihghlgbph) also offers **1.4.1**. In Firefox, you need **version 140 or later** and must allow RCB
 to run in private windows so it can control browser-wide proxy settings.
 
 If automatic updates are enabled, your browser updates the store version without a reinstall.
